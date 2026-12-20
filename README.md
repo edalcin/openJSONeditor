@@ -19,7 +19,7 @@ Editor gráfico interativo de arquivos JSON para Windows. Mostra o mesmo documen
 - **Várias abas em uma janela:** abas e alterações não salvas voltam ao reabrir o aplicativo.
 - **Local e autônomo:** sem conta nem nuvem.
 
-A interface será toda em Rust nativo, sem HTML, JavaScript ou WebView. A experiência de referência é a do [editor do ToDiagram](https://todiagram.com/editor), sem usar código, marca ou recursos gráficos dele.
+A interface será toda em Rust nativo, com [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md), sem HTML, JavaScript ou WebView. A experiência de referência é a do [editor do ToDiagram](https://todiagram.com/editor), sem usar código, marca ou recursos gráficos dele.
 
 ## Roteiro da primeira versão
 

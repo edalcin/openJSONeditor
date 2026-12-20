@@ -16,7 +16,7 @@ O conteúdo JSON aberto em uma aba, com ou sem arquivo correspondente em disco.
 _Avoid_: Projeto, arquivo (quando se trata do conteúdo aberto)
 
 **Texto**:
-O **Documento** na forma escrita, exibido no painel esquerdo.
+O **Documento** na forma escrita, exibido no painel esquerdo. É a fonte da verdade: o **Diagrama** sempre vem dele.
 _Avoid_: Código, fonte
 
 **Diagrama**:
@@ -52,7 +52,7 @@ Ocultar do **Diagrama** tudo o que parte de um **Campo**, sem alterar o **Docume
 _Avoid_: Fechar, minimizar
 
 **Erro**:
-Problema de sintaxe que torna o **Documento** inválido.
+Problema de sintaxe que torna o **Documento** inválido. Um **Texto** vazio, ou só com espaços e comentários, não é **Erro**.
 _Avoid_: Falha
 
 **Aviso**:

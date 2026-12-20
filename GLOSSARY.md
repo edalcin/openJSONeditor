@@ -24,16 +24,28 @@ O **Documento** na forma de **Nós** ligados por **Conexões**.
 _Avoid_: Grafo, fluxograma
 
 **Nó**:
-A caixa do **Diagrama** que representa um objeto do **Documento**, com uma linha para cada **Campo**.
+A caixa do **Diagrama** que representa um objeto ou array do **Documento**, ou o valor da raiz, com uma linha para cada **Campo**.
 _Avoid_: Card, bloco
 
+**Nó raiz**:
+O **Nó** que representa o topo do **Documento**, com o nome do arquivo no cabeçalho. Existe sempre, mesmo com o **Documento** vazio de campos.
+_Avoid_: Nó principal
+
+**Nó de lista**:
+O **Nó** que representa um array que não contém só objetos, com um **Campo** por item, identificado pelo índice.
+_Avoid_: Nó de array, lista
+
 **Campo**:
-Um par de chave e valor exibido como linha de um **Nó**.
+Uma linha de um **Nó**: um par de chave e valor de um objeto, ou um índice e valor de um **Nó de lista**.
 _Avoid_: Propriedade, atributo
 
 **Conexão**:
 A linha que liga um **Campo** com objeto ou array aos **Nós** que ele contém.
 _Avoid_: Aresta, seta
+
+**Lote**:
+Parte dos **Campos** de um **Nó** com milhares de linhas, exibida de cada vez; os demais ficam atrás de uma linha que mostra o próximo **Lote**.
+_Avoid_: Página
 
 **Recolher**:
 Ocultar do **Diagrama** tudo o que parte de um **Campo**, sem alterar o **Documento**.

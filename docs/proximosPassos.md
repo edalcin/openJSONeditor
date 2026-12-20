@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-20, ao fim da sessão que escolheu a biblioteca de interface.
+Atualizado em 2026-12-20, ao fim da sessão que definiu como o JSON vira nós e campos.
 
 ## Onde estamos
 
@@ -19,6 +19,7 @@ Já decidido pelo usuário:
 - **Acompanhamento:** GitHub Issues.
 - **Arquivos aceitos:** comentários e vírgulas finais com aviso, sem perda ao editar; fluidez garantida até 5 MB ou 50 mil nós e teto de 50 MB. Detalhes em [Definir quais arquivos JSON o editor aceita](https://github.com/edalcin/openJSONeditor/issues/7).
 - **Ciclo de vida:** janela única com abas, gravação segura por ação explícita e restauração completa ao reabrir. Detalhes em [Definir o ciclo de vida dos arquivos e das abas](https://github.com/edalcin/openJSONeditor/issues/8).
+- **Projeção no Diagrama:** arrays só de objetos ligam direto aos objetos; os demais arrays viram um Nó de lista; sempre há um Nó raiz; nós grandes aparecem em Lotes; textos longos têm limite de linhas. Detalhes em [Definir como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -27,7 +28,7 @@ Já decidido pelo usuário:
 
 ## Retomar aqui
 
-Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. O melhor próximo é [como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13): com o [modelo do documento e sincronização](https://github.com/edalcin/openJSONeditor/issues/12), ele abre caminho para o layout e as interações do diagrama.
+Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. O melhor próximo é o [modelo do documento e sincronização](https://github.com/edalcin/openJSONeditor/issues/12): junto com a projeção já decidida, ele libera o [protótipo do layout e do visual do diagrama](https://github.com/edalcin/openJSONeditor/issues/14) e as interações de edição.
 
 Também sem bloqueio: [nome, idioma e licença](https://github.com/edalcin/openJSONeditor/issues/9), [escopo do JSON Schema](https://github.com/edalcin/openJSONeditor/issues/16) e [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19), pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop.
 
@@ -51,9 +52,8 @@ Fatos para levar às conversas. Ainda não são decisões.
 
 - **O ToDiagram perde dados ao editar no diagrama.** Ele reescreve o texto inteiro: some com comentários e chaves duplicadas e altera números grandes. Alterar só o trecho editado é viável em Rust. Decidir em [modelo do documento e sincronização](https://github.com/edalcin/openJSONeditor/issues/12).
 - **Parser:** nenhuma crate cobre tudo o que foi decidido sobre os arquivos aceitos; um parser próprio é viável.
-- **O glossário precisa de ajuste.** `GLOSSARY.md` define Nó como um objeto, mas no ToDiagram todo item de array vira nó, inclusive valores simples. Acertar em [como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13).
 - **Interface:** resolvida com GPUI Kit. Com 44 MB só no Texto, o protótipo usou 1,3 GB de memória; falta decidir um limite.
-- **Layout:** calcular posições não é o gargalo. Arrays muito longos geram diagramas de milhões de pixels de altura e pedem tratamento próprio.
+- **Layout:** calcular posições não é o gargalo. Arrays muito longos geram diagramas de milhões de pixels de altura e pedem tratamento próprio. Nós com milhares de linhas já usam Lotes; arrays com milhares de objetos ficam para o protótipo do layout.
 - **JSON Schema:** validar é simples; gerar dados de exemplo não tem crate madura.
 
 ## Cuidados com o ambiente

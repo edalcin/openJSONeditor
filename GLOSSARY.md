@@ -39,3 +39,7 @@ _Avoid_: Falha
 **Aviso**:
 Sinal de algo válido no **Documento** que outros programas podem rejeitar ou interpretar de outra forma, como um comentário ou uma chave duplicada.
 _Avoid_: Alerta, erro
+
+**Rascunho**:
+Cópia das alterações não salvas de um **Documento**, guardada pelo aplicativo para restaurá-las ao reabrir.
+_Avoid_: Backup, cópia de segurança

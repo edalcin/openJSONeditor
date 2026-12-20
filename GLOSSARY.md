@@ -1,3 +1,10 @@
+---
+type: Glossary
+title: Glossário do openJSONeditor
+description: Termos do domínio do openJSONeditor e os sinônimos a evitar.
+tags: [glossario, dominio]
+---
+
 # openJSONeditor
 
 Edição de um arquivo JSON como texto e como diagrama ao mesmo tempo.

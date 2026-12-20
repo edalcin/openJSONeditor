@@ -1,0 +1,10 @@
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+
+# Compilação do Rust
+/target/
+
+# Estado local de ferramentas
+.remember/

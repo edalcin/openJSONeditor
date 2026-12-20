@@ -1,0 +1,15 @@
+---
+okf_version: "0.3"
+title: Documentação do openJSONeditor
+description: Estado do projeto e guias de trabalho do openJSONeditor. Use para retomar o planejamento ou orientar agentes.
+---
+
+# Documentação do openJSONeditor
+
+- [Próximos passos](./proximosPassos.md) - Estado atual do openJSONeditor e como continuar o trabalho na próxima sessão.
+- [Guias para agentes](./agents/index.md) - Como as skills usam as issues, o glossário e as ADRs deste repositório.
+
+Fora desta pasta, na raiz do repositório:
+
+- [Apresentação](../README.md) - Apresentação do editor gráfico de arquivos JSON para Windows, com o que está decidido para a primeira versão.
+- [Glossário](../GLOSSARY.md) - Termos do domínio do openJSONeditor e os sinônimos a evitar.

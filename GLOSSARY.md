@@ -31,3 +31,11 @@ _Avoid_: Aresta, seta
 **Recolher**:
 Ocultar do **Diagrama** tudo o que parte de um **Campo**, sem alterar o **Documento**.
 _Avoid_: Fechar, minimizar
+
+**Erro**:
+Problema de sintaxe que torna o **Documento** inválido.
+_Avoid_: Falha
+
+**Aviso**:
+Sinal de algo válido no **Documento** que outros programas podem rejeitar ou interpretar de outra forma, como um comentário ou uma chave duplicada.
+_Avoid_: Alerta, erro

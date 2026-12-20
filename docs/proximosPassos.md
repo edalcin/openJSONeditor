@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-20, ao fim da sessão que traçou o mapa.
+Atualizado em 2026-12-20, ao fim da sessão que definiu os arquivos aceitos.
 
 ## Onde estamos
 
@@ -17,16 +17,16 @@ Já decidido pelo usuário:
 - **Escopo da v1:** paridade local com o ToDiagram para JSON, em dois marcos (ver "Depois do mapa").
 - **Tecnologia:** Rust nativo puro, sem HTML, JavaScript ou WebView. Windows primeiro. A biblioteca de interface ainda não foi escolhida.
 - **Acompanhamento:** GitHub Issues.
+- **Arquivos aceitos:** comentários e vírgulas finais com aviso, sem perda ao editar; fluidez garantida até 5 MB ou 50 mil nós e teto de 50 MB. Detalhes em [Definir quais arquivos JSON o editor aceita](https://github.com/edalcin/openJSONeditor/issues/7).
 
 ## Retomar aqui
 
 1. Conferir as pesquisas de [bibliotecas de interface](https://github.com/edalcin/openJSONeditor/issues/3) e de [layout](https://github.com/edalcin/openJSONeditor/issues/5), que estavam sendo encerradas quando a sessão terminou:
    - **issue fechada:** confirmar que há uma linha para ela em "Decisions so far" no mapa; se não houver, acrescentar;
    - **issue aberta:** ler o comentário, se houver, e completar a pesquisa no branch `research/<nome>`. Ela está atribuída ao usuário desde a sessão anterior, por isso não aparece na fronteira.
-2. Executar `/wayfinder https://github.com/edalcin/openJSONeditor/issues/7` para resolver "Definir quais arquivos JSON o editor aceita e até que tamanho". É o melhor começo: destrava o protótipo das bibliotecas e o modelo do documento.
-3. Depois, um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`.
+2. Depois, um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`.
 
-Também não têm bloqueio: [ciclo de vida dos arquivos e das abas](https://github.com/edalcin/openJSONeditor/issues/8), [nome, idioma e licença](https://github.com/edalcin/openJSONeditor/issues/9) e [como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13).
+Sem bloqueio: [ciclo de vida dos arquivos e das abas](https://github.com/edalcin/openJSONeditor/issues/8), [nome, idioma e licença](https://github.com/edalcin/openJSONeditor/issues/9), [modelo do documento e sincronização](https://github.com/edalcin/openJSONeditor/issues/12), [como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13) e [escopo do JSON Schema](https://github.com/edalcin/openJSONeditor/issues/16).
 
 O mapa termina quando não restarem tickets nem itens em "Not yet specified".
 
@@ -47,7 +47,7 @@ Cada relatório fica em um branch próprio, que não é mesclado.
 Fatos para levar às conversas. Ainda não são decisões.
 
 - **O ToDiagram perde dados ao editar no diagrama.** Ele reescreve o texto inteiro: some com comentários e chaves duplicadas e altera números grandes. Alterar só o trecho editado é viável em Rust. Decidir em [modelo do documento e sincronização](https://github.com/edalcin/openJSONeditor/issues/12).
-- **JSON estrito ou com comentários e vírgulas finais** é a resposta que mais pesa na escolha do parser. Nenhuma crate cobre tudo; um parser próprio é viável.
+- **Parser:** nenhuma crate cobre tudo o que foi decidido sobre os arquivos aceitos; um parser próprio é viável.
 - **O glossário precisa de ajuste.** `GLOSSARY.md` define Nó como um objeto, mas no ToDiagram todo item de array vira nó, inclusive valores simples. Acertar em [como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13).
 - **JSON Schema:** validar é simples; gerar dados de exemplo não tem crate madura.
 

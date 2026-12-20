@@ -22,6 +22,7 @@ tags: [json, editor, windows, rust]
 - **Feito para arquivos grandes.** Fluido até 5 MB ou 50 mil nós. Acima disso, até 50 MB, abre o texto para você trabalhar.
 - **Tudo no lugar ao voltar.** Várias abas em uma janela; abas e alterações não salvas reaparecem quando você reabre o aplicativo.
 - **Local e autônomo.** Nada de login, assinatura ou conexão obrigatória.
+- **Em português e inglês.** Segue o idioma do Windows, com opção para trocar.
 
 A interface será toda em Rust nativo, com [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md), sem HTML, JavaScript ou WebView. A experiência de referência é a do [editor do ToDiagram](https://todiagram.com/editor), sem usar código, marca ou recursos gráficos dele.
 
@@ -41,4 +42,4 @@ Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versã
 
 ## Licença
 
-Ainda não definida. A escolha é acompanhada em [Definir nome, idioma da interface e licença](https://github.com/edalcin/openJSONeditor/issues/9).
+Licença dupla, à sua escolha: [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE).

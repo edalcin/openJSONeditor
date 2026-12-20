@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-20, ao fim da sessão que definiu o modelo do documento e a sincronização.
+Atualizado em 2026-12-20, ao fim da sessão que definiu nome, idioma e licença.
 
 ## Onde estamos
 
@@ -21,6 +21,7 @@ Já decidido pelo usuário:
 - **Ciclo de vida:** janela única com abas, gravação segura por ação explícita e restauração completa ao reabrir. Detalhes em [Definir o ciclo de vida dos arquivos e das abas](https://github.com/edalcin/openJSONeditor/issues/8).
 - **Projeção no Diagrama:** arrays só de objetos ligam direto aos objetos; os demais arrays viram um Nó de lista; sempre há um Nó raiz; nós grandes aparecem em Lotes; textos longos têm limite de linhas. Detalhes em [Definir como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13).
 - **Modelo do documento:** o Texto é a fonte única; o Diagrama é recalculado a cada análise e editado por troca de trechos que imitam a formatação dos vizinhos; com Erro, o Diagrama congela marcado e não aceita edição; um só desfazer por Documento; analisador próprio, sem crate. Ver [a decisão](./adr/0002-texto-como-fonte-unica.md) e [Definir o modelo do documento e a sincronização](https://github.com/edalcin/openJSONeditor/issues/12).
+- **Nome, idioma e licença:** o produto se chama openJSONeditor, com essa grafia em todo lugar; interface em português e inglês desde a v1, seguindo o idioma do Windows (inglês nos demais), com opção para trocar; licença MIT OR Apache-2.0, e dependências com copyleft forte ficam de fora. Detalhes em [Definir nome, idioma da interface e licença](https://github.com/edalcin/openJSONeditor/issues/9).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -31,7 +32,7 @@ Já decidido pelo usuário:
 
 Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Com o modelo do documento decidido, os melhores próximos são o [protótipo do layout e do visual do diagrama](https://github.com/edalcin/openJSONeditor/issues/14) e as [interações de edição no diagrama](https://github.com/edalcin/openJSONeditor/issues/15).
 
-Também sem bloqueio: [nome, idioma e licença](https://github.com/edalcin/openJSONeditor/issues/9), [escopo do JSON Schema](https://github.com/edalcin/openJSONeditor/issues/16) e [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19), pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop.
+Também sem bloqueio: [distribuição no Windows](https://github.com/edalcin/openJSONeditor/issues/17), desbloqueada pela escolha do nome e da licença, [escopo do JSON Schema](https://github.com/edalcin/openJSONeditor/issues/16) e [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19), pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop, e que agora inclui a troca de idioma.
 
 O mapa termina quando não restarem tickets nem itens em "Not yet specified".
 

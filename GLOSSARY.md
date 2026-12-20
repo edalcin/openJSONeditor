@@ -44,7 +44,7 @@ A linha que liga um **Campo** com objeto ou array aos **Nós** que ele contém.
 _Avoid_: Aresta, seta
 
 **Lote**:
-Parte dos **Campos** de um **Nó** com milhares de linhas, exibida de cada vez; os demais ficam atrás de uma linha que mostra o próximo **Lote**.
+Parte exibida de cada vez de algo grande demais para o **Diagrama**: os **Campos** de um **Nó** com milhares de linhas, ou os **Nós** de um array com milhares de objetos. O restante fica atrás de uma linha, ou de um **Nó**, que mostra o próximo **Lote**.
 _Avoid_: Página
 
 **Recolher**:

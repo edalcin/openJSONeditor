@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-20, ao fim da sessão que definiu nome, idioma e licença.
+Atualizado em 2026-12-20, ao fim da sessão que definiu o layout e o visual do Diagrama.
 
 ## Onde estamos
 
@@ -22,6 +22,7 @@ Já decidido pelo usuário:
 - **Projeção no Diagrama:** arrays só de objetos ligam direto aos objetos; os demais arrays viram um Nó de lista; sempre há um Nó raiz; nós grandes aparecem em Lotes; textos longos têm limite de linhas. Detalhes em [Definir como o JSON vira nós e campos](https://github.com/edalcin/openJSONeditor/issues/13).
 - **Modelo do documento:** o Texto é a fonte única; o Diagrama é recalculado a cada análise e editado por troca de trechos que imitam a formatação dos vizinhos; com Erro, o Diagrama congela marcado e não aceita edição; um só desfazer por Documento; analisador próprio, sem crate. Ver [a decisão](./adr/0002-texto-como-fonte-unica.md) e [Definir o modelo do documento e a sincronização](https://github.com/edalcin/openJSONeditor/issues/12).
 - **Nome, idioma e licença:** o produto se chama openJSONeditor, com essa grafia em todo lugar; interface em português e inglês desde a v1, seguindo o idioma do Windows (inglês nos demais), com opção para trocar; licença MIT OR Apache-2.0, e dependências com copyleft forte ficam de fora. Detalhes em [Definir nome, idioma da interface e licença](https://github.com/edalcin/openJSONeditor/issues/9).
+- **Layout e visual do Diagrama:** colunas com o pai no topo e Conexões ortogonais com tronco comum; Nós de até 320 px em Consolas 13 px, com 3 linhas por campo; Lotes de 100 campos e de 100 Nós; cor do cabeçalho pelo nome da chave, em 8 cores; cores dos valores iguais às do Texto; a vista fica presa ao Nó da ação; ao abrir, enquadra com zoom entre 75% e 100%. Detalhes em [Prototipar o layout e o visual do diagrama](https://github.com/edalcin/openJSONeditor/issues/14); protótipo no branch descartável `prototype/layout-diagrama`.
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -30,7 +31,7 @@ Já decidido pelo usuário:
 
 ## Retomar aqui
 
-Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Com o modelo do documento decidido, os melhores próximos são o [protótipo do layout e do visual do diagrama](https://github.com/edalcin/openJSONeditor/issues/14) e as [interações de edição no diagrama](https://github.com/edalcin/openJSONeditor/issues/15).
+Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Com o visual do Diagrama decidido, os melhores próximos são as [interações de edição no diagrama](https://github.com/edalcin/openJSONeditor/issues/15) e a [exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/18), desbloqueada agora.
 
 Também sem bloqueio: [distribuição no Windows](https://github.com/edalcin/openJSONeditor/issues/17), desbloqueada pela escolha do nome e da licença, [escopo do JSON Schema](https://github.com/edalcin/openJSONeditor/issues/16) e [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19), pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop, e que agora inclui a troca de idioma.
 
@@ -56,7 +57,7 @@ Fatos para levar às conversas. Ainda não são decisões.
 - **Parser:** nenhuma crate cobre tudo o que foi decidido sobre os arquivos aceitos. Resolvido: analisador próprio.
 - **Desfazer:** o editor do GPUI Kit tem desfazer próprio, que precisa ser substituído ou alimentado pelo histórico do Documento. Não testado no protótipo.
 - **Interface:** resolvida com GPUI Kit. Com 44 MB só no Texto, o protótipo usou 1,3 GB de memória; falta decidir um limite.
-- **Layout:** calcular posições não é o gargalo. Arrays muito longos geram diagramas de milhões de pixels de altura e pedem tratamento próprio. Nós com milhares de linhas já usam Lotes; arrays com milhares de objetos ficam para o protótipo do layout.
+- **Layout:** calcular posições não é o gargalo. Resolvido: arrays com milhares de objetos também usam Lotes, de 100 Nós.
 - **JSON Schema:** validar é simples; gerar dados de exemplo não tem crate madura.
 
 ## Cuidados com o ambiente

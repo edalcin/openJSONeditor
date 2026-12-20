@@ -1,0 +1,13 @@
+[package]
+name = "prototipo-layout"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui-kit = { version = "=1.0.0", features = ["tree-sitter", "profiler"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

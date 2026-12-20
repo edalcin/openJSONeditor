@@ -1,0 +1,55 @@
+{
+  // Exemplo do protótipo do ticket #14
+  "conjunto": "Herbário RB — coleta 2024",
+  "versao": 3,
+  "publicado": true,
+  "licenca": null,
+  "descricao": "Registros de ocorrência de plantas vasculares coletadas no Parque Nacional da Tijuca.\nInclui sinônimos, medições e fotografias. Texto longo para testar a quebra de linhas dentro do nó e o limite de linhas por campo.",
+  "tema": { "primaria": "#2f6f4e", "secundaria": "rgb(240, 200, 80)", "fundo": "#fafaf7", "destaque": "hsl(200, 70%, 45%)", "nome": "verde" },
+  "responsavel": {
+    "nome": "Maria da Silva",
+    "email": "maria@example.org",
+    "orcid": "0000-0002-1825-0097",
+    "instituicao": { "sigla": "JBRJ", "pais": "BR", "endereco": { "rua": "Rua Pacheco Leão, 915", "cidade": "Rio de Janeiro", "uf": "RJ" } }
+  },
+  "palavras": ["flora", "mata atlântica", "herbário", "tipos nomenclaturais"],
+  "coordenadas_limite": [[-22.95, -43.29], [-22.93, -43.22]],
+  "misto": [1, "dois", { "tres": 3 }, [4, 5], null, ""],
+  "vazio_obj": {},
+  "vazio_arr": [],
+  "ocorrencias": [
+    {
+      "id": 9007199254740993,
+      "especie": "Euterpe edulis",
+      "autor": "Mart.",
+      "familia": "Arecaceae",
+      "data": "2024-03-14",
+      "local": { "municipio": "Rio de Janeiro", "uf": "RJ", "altitude_m": 420, "lat": -22.9431, "lon": -43.2853 },
+      "sinonimos": ["Euterpe egusquizae", "Euterpe espiritosantensis"],
+      "medidas": [{ "parte": "folha", "cm": 180.5 }, { "parte": "fruto", "cm": 1.2 }],
+      "obs": ""
+    },
+    {
+      "id": 9007199254740994,
+      "especie": "Paubrasilia echinata",
+      "autor": "(Lam.) Gagnon, H.C.Lima & G.P.Lewis",
+      "familia": "Fabaceae",
+      "data": "2024-03-15",
+      "local": { "municipio": "Rio de Janeiro", "uf": "RJ", "altitude_m": 310, "lat": -22.9512, "lon": -43.2701 },
+      "sinonimos": ["Caesalpinia echinata"],
+      "medidas": [{ "parte": "folíolo", "cm": 1.8 }],
+      "obs": "Indivíduo adulto, com flores.\nFotografado."
+    },
+    {
+      "id": 9007199254740995,
+      "especie": "Tibouchina granulosa",
+      "autor": "(Desr.) Cogn.",
+      "familia": "Melastomataceae",
+      "data": "2024-03-16",
+      "local": { "municipio": "Rio de Janeiro", "uf": "RJ", "altitude_m": 150, "lat": -22.9601, "lon": -43.2588 },
+      "sinonimos": [],
+      "medidas": [],
+      "obs": "Cor da flor: #8e44ad"
+    }
+  ]
+}

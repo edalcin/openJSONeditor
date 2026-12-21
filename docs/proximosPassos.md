@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-21, ao fim da sessão que definiu a opção Sobre.
+Atualizado em 2026-12-21, ao fim da sessão que transformou a névoa do mapa em tickets.
 
 ## Onde estamos
 
@@ -37,7 +37,13 @@ Já decidido pelo usuário:
 
 ## Retomar aqui
 
-Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Não restam tickets abertos: o próximo passo é transformar os itens de "Not yet specified" do mapa em tickets, um por vez, com o usuário.
+Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. A névoa virou sete tickets (grilling), e "Not yet specified" está vazio:
+
+- Livres: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21), [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22), [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23), [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24), [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
+- [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25): bloqueado pela arquitetura.
+- [Montar a especificação da v1](https://github.com/edalcin/openJSONeditor/issues/27): bloqueado por todos os outros; é o último ticket do mapa.
+
+Sem ticket indicado, o `/wayfinder` pega o primeiro livre.
 
 O mapa termina quando não restarem tickets nem itens em "Not yet specified".
 

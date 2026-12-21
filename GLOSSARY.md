@@ -63,6 +63,10 @@ _Avoid_: Falha
 Sinal de algo válido no **Documento** que outros programas podem rejeitar ou interpretar de outra forma, como um comentário ou uma chave duplicada.
 _Avoid_: Alerta, erro
 
+**Violação**:
+Ponto em que um **Documento** sem **Erro** não cumpre o JSON Schema associado a ele. Não invalida o **Documento** nem impede a edição.
+_Avoid_: Erro de schema, falha de validação
+
 **Rascunho**:
 Cópia das alterações não salvas de um **Documento**, guardada pelo aplicativo para restaurá-las ao reabrir.
 _Avoid_: Backup, cópia de segurança

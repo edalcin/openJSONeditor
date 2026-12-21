@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-21, ao fim da sessão que definiu o escopo do JSON Schema.
+Atualizado em 2026-12-21, ao fim da sessão que definiu a distribuição no Windows.
 
 ## Onde estamos
 
@@ -25,6 +25,7 @@ Já decidido pelo usuário:
 - **Layout e visual do Diagrama:** colunas com o pai no topo e Conexões ortogonais com tronco comum; Nós de até 320 px em Consolas 13 px, com 3 linhas por campo; Lotes de 100 campos e de 100 Nós; cor do cabeçalho pelo nome da chave, em 8 cores; cores dos valores iguais às do Texto; a vista fica presa ao Nó da ação; ao abrir, enquadra com zoom entre 75% e 100%. Detalhes em [Prototipar o layout e o visual do diagrama](https://github.com/edalcin/openJSONeditor/issues/14); protótipo no branch descartável `prototype/layout-diagrama`.
 - **Interações de edição no Diagrama:** clique seleciona e esmaece só os ramos sem relação; o cursor no Texto leva a vista ao Nó; barra flutuante e menu do botão direito; edição no lugar com duplo clique, `F2` ou `Enter`, mantendo o tipo; troca de tipo e apagar com aviso e Desfazer; inserção provisória até confirmar; chave repetida recusada; mover só dentro do Nó; copiar sem colar; caminho em JSONPath normalizado; `Shift+clique` só para apagar vários; navegação por setas com dicas. Tudo no marco 1. Detalhes em [Definir as interações de edição no diagrama](https://github.com/edalcin/openJSONeditor/issues/15).
 - **JSON Schema (marco 2):** validar, gerar schema e resolver `$ref`; dados de exemplo fora da v1. O schema é um arquivo ou uma aba, associado no perfil; `$schema` local associa sozinho e a associação manual prevalece; nunca acessa a rede; `$ref` local usa o texto das abas; drafts 4 a 2020-12. As Violações aparecem no Texto, no Diagrama e numa lista, sem bloquear a edição; com Erro, a validação entra em pausa. Crate `jsonschema` sem HTTP, com versão fixada. Detalhes em [Definir o escopo do JSON Schema na v1](https://github.com/edalcin/openJSONeditor/issues/16).
+- **Distribuição no Windows:** só `.msi`, instalado só para o usuário, em `%LocalAppData%\Programs`, sem pedir administrador; Windows 10 1903+ e 11, só x64, com DirectX 11; sem assinatura na v1, com candidatura à SignPath em paralelo; o atualizador confere o SHA-256 contra o `digest` da API do GitHub e aplica com "Reiniciar e atualizar" (`msiexec` passivo, reabre com as abas); o `.msi` registra o aplicativo só como candidato a `.json`; CI com build, testes, `clippy` e `cargo-deny` a cada push e Release estável a cada tag `vX.Y.Z`; WiX v6 com o `.wxs` no repositório; a desinstalação mantém os dados do perfil; atalho só no menu Iniciar. Detalhes em [Definir a distribuição no Windows](https://github.com/edalcin/openJSONeditor/issues/17).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -33,9 +34,7 @@ Já decidido pelo usuário:
 
 ## Retomar aqui
 
-Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Com o visual e as interações do Diagrama decididos, o melhor próximo é a [exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/18).
-
-Também sem bloqueio: [distribuição no Windows](https://github.com/edalcin/openJSONeditor/issues/17), desbloqueada pela escolha do nome e da licença, e [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19), pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop, e que agora inclui a troca de idioma e a opção de a vista do Diagrama seguir o cursor do Texto.
+Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Restam dois tickets sem bloqueio: a [exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/18) e a [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19). A área de configurações foi pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop. Agora inclui a troca de idioma, a opção de a vista do Diagrama seguir o cursor do Texto e as consequências da distribuição, como atualizar com a restauração de abas desligada; ver o comentário no ticket.
 
 O mapa termina quando não restarem tickets nem itens em "Not yet specified".
 

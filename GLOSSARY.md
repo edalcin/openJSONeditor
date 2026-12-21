@@ -19,9 +19,21 @@ _Avoid_: Projeto, arquivo (quando se trata do conteúdo aberto)
 O **Documento** na forma escrita, exibido no painel esquerdo. É a fonte da verdade: o **Diagrama** sempre vem dele.
 _Avoid_: Código, fonte
 
+**Visão**:
+Uma forma de exibir o **Documento** ao lado do **Texto**: **Diagrama**, **Árvore** ou **Tabela**. Várias podem ficar ligadas ao mesmo tempo.
+_Avoid_: Modo, painel
+
 **Diagrama**:
-O **Documento** na forma de **Nós** ligados por **Conexões**.
+A **Visão** do **Documento** na forma de **Nós** ligados por **Conexões**.
 _Avoid_: Grafo, fluxograma
+
+**Árvore**:
+A **Visão** do **Documento** como lista de linhas recuadas, uma por **Campo**, que se expandem e recolhem.
+_Avoid_: Outline, hierarquia
+
+**Tabela**:
+A **Visão** de um array de objetos com uma linha por objeto e uma coluna por chave.
+_Avoid_: Grade, planilha
 
 **Nó**:
 A caixa do **Diagrama** que representa um objeto ou array do **Documento**, ou o valor da raiz, com uma linha para cada **Campo**.
@@ -52,8 +64,12 @@ O **Nó** ou o **Campo** escolhido no **Diagrama**, alvo das ações de edição
 _Avoid_: Foco, destaque
 
 **Recolher**:
-Ocultar do **Diagrama** tudo o que parte de um **Campo**, sem alterar o **Documento**.
+Esconder de uma **Visão** tudo o que parte de um **Campo**, sem alterar o **Documento**. Cada **Visão** recolhe por conta própria.
 _Avoid_: Fechar, minimizar
+
+**Campo oculto**:
+**Campo** que o **Diagrama** deixa de mostrar, junto com tudo o que parte dele, porque o usuário escolheu esconder o nome da sua chave. Vale para todas as chaves com esse nome no **Documento** e não o altera.
+_Avoid_: Campo filtrado, campo escondido
 
 **Erro**:
 Problema de sintaxe que torna o **Documento** inválido. Um **Texto** vazio, ou só com espaços e comentários, não é **Erro**.

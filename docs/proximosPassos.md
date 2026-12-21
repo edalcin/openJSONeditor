@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-21, ao fim da sessão que definiu a exportação do Diagrama em PNG e SVG.
+Atualizado em 2026-12-21, ao fim da sessão que definiu a área de configurações.
 
 ## Onde estamos
 
@@ -27,6 +27,7 @@ Já decidido pelo usuário:
 - **JSON Schema (marco 2):** validar, gerar schema e resolver `$ref`; dados de exemplo fora da v1. O schema é um arquivo ou uma aba, associado no perfil; `$schema` local associa sozinho e a associação manual prevalece; nunca acessa a rede; `$ref` local usa o texto das abas; drafts 4 a 2020-12. As Violações aparecem no Texto, no Diagrama e numa lista, sem bloquear a edição; com Erro, a validação entra em pausa. Crate `jsonschema` sem HTTP, com versão fixada. Detalhes em [Definir o escopo do JSON Schema na v1](https://github.com/edalcin/openJSONeditor/issues/16).
 - **Distribuição no Windows:** só `.msi`, instalado só para o usuário, em `%LocalAppData%\Programs`, sem pedir administrador; Windows 10 1903+ e 11, só x64, com DirectX 11; sem assinatura na v1, com candidatura à SignPath em paralelo; o atualizador confere o SHA-256 contra o `digest` da API do GitHub e aplica com "Reiniciar e atualizar" (`msiexec` passivo, reabre com as abas); o `.msi` registra o aplicativo só como candidato a `.json`; CI com build, testes, `clippy` e `cargo-deny` a cada push e Release estável a cada tag `vX.Y.Z`; WiX v6 com o `.wxs` no repositório; a desinstalação mantém os dados do perfil; atalho só no menu Iniciar. Detalhes em [Definir a distribuição no Windows](https://github.com/edalcin/openJSONeditor/issues/17).
 - **Exportação PNG/SVG (marco 1):** o Diagrama inteiro como está, com ramos recolhidos e só os Lotes abertos, sem Seleção, busca nem Violações; com Erro, exporta o Diagrama congelado depois de um Aviso; tema atual com fundo sólido, ou transparente por opção; PNG em 1x, 2x ou 3x (2x por padrão), com limite de 32 767 px por lado ou 100 MP e escala reduzida sozinha; SVG por código próprio, com `<text>` e `textLength`, e PNG gerado dele pelo `resvg`; comando "Exportar imagem…" (`Ctrl+Shift+E`) com "Salvar…" e "Copiar"; em segundo plano, com "Cancelar". Detalhes em [Definir a exportação do diagrama em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/18).
+- **Configurações (marco 1):** diálogo modal (`Ctrl+,`), uma página com as seções Geral, Edição, Sistema e Dados, e mudanças valendo na hora; "Abrir" e "Salvar como" começam na pasta do arquivo da aba, depois na última pasta usada, depois na pasta padrão (Documentos); idioma e tema com "Seguir o Windows" por padrão, trocados na hora; atualização só a pedido, com "Atualizar agora" que baixa, confere e reinicia; com a restauração desligada, atualizar pergunta como ao fechar; "Limpar dados locais" e "Restaurar padrões" separados; o arquivo de preferências vale ao ser salvo. Detalhes em [Definir a área de configurações](https://github.com/edalcin/openJSONeditor/issues/19).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -35,7 +36,7 @@ Já decidido pelo usuário:
 
 ## Retomar aqui
 
-Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Restam dois tickets sem bloqueio: a [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19) e a [opção Sobre](https://github.com/edalcin/openJSONeditor/issues/20). A opção Sobre foi pedida pelo usuário: informa que o aplicativo foi criado por Eduardo Dalcin, com a data do último build, a versão e o link do repositório; faltam os detalhes. A área de configurações foi pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop. Agora inclui a troca de idioma, a opção de a vista do Diagrama seguir o cursor do Texto e as consequências da distribuição, como atualizar com a restauração de abas desligada; ver o comentário no ticket.
+Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Resta um ticket sem bloqueio: a [opção Sobre](https://github.com/edalcin/openJSONeditor/issues/20). Ela foi pedida pelo usuário: informa que o aplicativo foi criado por Eduardo Dalcin, com a data do último build, a versão e o link do repositório; faltam os detalhes, inclusive a relação com "Procurar atualizações", que fica nas configurações. Depois dele, os itens de "Not yet specified" precisam virar tickets.
 
 O mapa termina quando não restarem tickets nem itens em "Not yet specified".
 

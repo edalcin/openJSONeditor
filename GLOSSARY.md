@@ -47,6 +47,10 @@ _Avoid_: Aresta, seta
 Parte exibida de cada vez de algo grande demais para o **Diagrama**: os **Campos** de um **Nó** com milhares de linhas, ou os **Nós** de um array com milhares de objetos. O restante fica atrás de uma linha, ou de um **Nó**, que mostra o próximo **Lote**.
 _Avoid_: Página
 
+**Seleção**:
+O **Nó** ou o **Campo** escolhido no **Diagrama**, alvo das ações de edição. Pode reunir vários itens apenas para apagar.
+_Avoid_: Foco, destaque
+
 **Recolher**:
 Ocultar do **Diagrama** tudo o que parte de um **Campo**, sem alterar o **Documento**.
 _Avoid_: Fechar, minimizar

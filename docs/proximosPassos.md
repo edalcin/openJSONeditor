@@ -10,7 +10,7 @@ Atualizado em 2026-12-21, ao fim da sessão que definiu a exportação do Diagra
 
 ## Onde estamos
 
-Fase de planejamento. Ainda não há código do produto. O [mapa da especificação da v1](https://github.com/edalcin/openJSONeditor/issues/1) guarda o destino, as decisões tomadas, o que falta definir e o que está fora do escopo. Os 18 tickets são sub-issues do mapa, com bloqueios nativos do GitHub.
+Fase de planejamento. Ainda não há código do produto. O [mapa da especificação da v1](https://github.com/edalcin/openJSONeditor/issues/1) guarda o destino, as decisões tomadas, o que falta definir e o que está fora do escopo. Os 19 tickets são sub-issues do mapa, com bloqueios nativos do GitHub.
 
 Já decidido pelo usuário:
 
@@ -35,7 +35,7 @@ Já decidido pelo usuário:
 
 ## Retomar aqui
 
-Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Resta um ticket sem bloqueio: a [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19). A área de configurações foi pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop. Agora inclui a troca de idioma, a opção de a vista do Diagrama seguir o cursor do Texto e as consequências da distribuição, como atualizar com a restauração de abas desligada; ver o comentário no ticket.
+Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. Restam dois tickets sem bloqueio: a [área de configurações](https://github.com/edalcin/openJSONeditor/issues/19) e a [opção Sobre](https://github.com/edalcin/openJSONeditor/issues/20). A opção Sobre foi pedida pelo usuário: informa que o aplicativo foi criado por Eduardo Dalcin, com a data do último build, a versão e o link do repositório; faltam os detalhes. A área de configurações foi pedida pelo usuário para definir a pasta padrão e procurar atualizações, como no MyProvenance-desktop. Agora inclui a troca de idioma, a opção de a vista do Diagrama seguir o cursor do Texto e as consequências da distribuição, como atualizar com a restauração de abas desligada; ver o comentário no ticket.
 
 O mapa termina quando não restarem tickets nem itens em "Not yet specified".
 

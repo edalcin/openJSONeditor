@@ -10,7 +10,7 @@ Atualizado em 2026-12-21, ao fim da sessão que definiu as visões Fields, árvo
 
 ## Onde estamos
 
-Fase de planejamento. Ainda não há código do produto. O [mapa da especificação da v1](https://github.com/edalcin/openJSONeditor/issues/1) guarda o destino, as decisões tomadas, o que falta definir e o que está fora do escopo. Os 27 tickets são sub-issues do mapa, com bloqueios nativos do GitHub.
+Fase de planejamento. Ainda não há código do produto. O [mapa da especificação da v1](https://github.com/edalcin/openJSONeditor/issues/1) guarda o destino, as decisões tomadas, o que falta definir e o que está fora do escopo. Os 26 tickets são sub-issues do mapa, com bloqueios nativos do GitHub.
 
 Já decidido pelo usuário:
 

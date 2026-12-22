@@ -128,6 +128,13 @@ sequenceDiagram
 - **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema.
 - **Log:** até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
 
+## Testes e desempenho
+
+- Os testes automáticos ficam na `core` e rodam a cada push: exemplos escolhidos, JSONTestSuite e testes de propriedade.
+- A `app` não tem testes automáticos. O ciclo completo de desfazer é conferido com o aplicativo em execução, no início da implementação e antes de cada versão.
+- Não há benchmarks. Os tempos e o limite de memória são metas de projeto, reunidas em [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25).
+- Acima de 5 MB, a validação por JSON Schema (marco 2) roda ao abrir e depois de 1 segundo sem digitar.
+
 ## A comprovar no início da implementação
 
 - O ciclo completo de desfazer: digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo. Foi verificado na leitura do código do GPUI Kit 1.0.0; em execução, só a troca de um trecho.

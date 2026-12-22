@@ -41,6 +41,15 @@ tags: [especificacao, marco-1, documento]
 - O congelamento bloqueia só a edição pelo Diagrama. Seleção, navegação, **Recolher**, busca, cópia e exportação continuam.
 - Arquivo que já abre com Erro mostra o Nó raiz vazio com a faixa.
 
+### Erros e Avisos na barra de estado
+
+- Com **Erro**, mostra a linha e o motivo. O clique seleciona o trecho no Texto e leva o foco até ele. A análise para no primeiro Erro, e um Documento com Erro não mostra **Avisos**.
+- Com Avisos, mostra um de cada vez, com a linha, o motivo e a contagem. O clique vai até o Aviso mostrado e, se ele já está selecionado, até o próximo.
+- Comentários e vírgulas finais geram um só Aviso por Documento. Cada repetição de uma chave no mesmo objeto gera um, comparada já sem escapes: `"a"` e `"\u0061"` são a mesma chave.
+- Um objeto, array ou comentário sem fechamento é apontado na sua abertura.
+- Um Erro novo só aparece depois de cerca de 0,5 s sem digitar. A correção aparece assim que a análise termina.
+- Sem Erro nem Aviso, mostra "JSON válido" ou "Documento vazio". As mudanças são anunciadas ao leitor de tela.
+
 ### Identidade do Nó
 
 - Um Nó é identificado pelo caminho no Documento, com o número da ocorrência quando a chave é duplicada.

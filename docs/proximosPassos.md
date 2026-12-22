@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-22, ao fim da sessão que criou a base do projeto.
+Atualizado em 2026-12-22, ao fim da sessão que criou a análise do Texto.
 
 ## Onde estamos
 
@@ -14,6 +14,7 @@ Marco 1 em implementação. Já existe:
 
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
 - a janela com o editor de Texto, que abre com `{}` e segue o tema e o idioma do Windows, ainda sem abrir nem salvar arquivos;
+- a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
 - a CI com build, testes, `clippy` e `cargo-deny`, e o Dependabot.
 
@@ -23,7 +24,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão. A próxima é [Analisar o Texto, com Erros e Avisos](https://github.com/edalcin/openJSONeditor/issues/29).
+Implementar uma issue por sessão. A próxima é [Mostrar o Diagrama, só para leitura](https://github.com/edalcin/openJSONeditor/issues/30).
 
 Para listar as que estão livres, em ordem:
 
@@ -63,4 +64,6 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Compilar com `CARGO_TARGET_DIR` em disco local: em `S:` é lento.
 - Atualizar o GPUI Kit exige mudar juntas as quatro versões `gpui-*` de `crates/app/Cargo.toml`. O Dependabot as ignora de propósito.
 - O gpui chama o observador de aparência uma vez ao abrir a janela. Um tema escolhido pelo usuário precisa ser respeitado nele, ou volta ao do Windows.
+- O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
+- Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Capturas de tela nunca entram no repositório.

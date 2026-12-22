@@ -1,0 +1,158 @@
+//! Análise do Texto: estrutura com posições, Erros e Avisos.
+
+mod leitor;
+mod numero;
+
+use std::{ops::Range, sync::atomic::AtomicBool};
+
+/// Níveis de aninhamento a partir dos quais o Documento só abre como Texto.
+pub const PROFUNDIDADE_MAXIMA: usize = 512;
+
+/// Trecho do Texto, em bytes UTF-8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trecho {
+    inicio: u32,
+    fim: u32,
+}
+
+impl Trecho {
+    /// As posições cabem em 32 bits, porque [`analisar`] recusa Textos maiores.
+    fn novo(inicio: usize, fim: usize) -> Self {
+        Self { inicio: inicio as u32, fim: fim as u32 }
+    }
+
+    pub fn intervalo(self) -> Range<usize> {
+        self.inicio as usize..self.fim as usize
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tipo {
+    Objeto,
+    Array,
+    Texto,
+    Numero,
+    Booleano,
+    Nulo,
+}
+
+/// Um valor do Documento.
+#[derive(Clone, Copy, Debug)]
+pub struct Item {
+    /// Chave como foi escrita, com as aspas. Só existe dentro de um objeto.
+    pub chave: Option<Trecho>,
+    /// Valor como foi escrito, com aspas, chaves ou colchetes.
+    pub valor: Trecho,
+    pub tipo: Tipo,
+    /// Índice seguinte ao do último descendente.
+    fim: u32,
+}
+
+/// Documento sem Erro.
+#[derive(Debug, Default)]
+pub struct Estrutura {
+    /// Em ordem de leitura: cada item vem logo antes dos que contém.
+    itens: Vec<Item>,
+    comentarios: Vec<Trecho>,
+    avisos: Vec<Aviso>,
+}
+
+impl Estrutura {
+    /// Índice do valor do topo. Ausente se o Texto está vazio ou só tem comentários.
+    pub fn raiz(&self) -> Option<usize> {
+        (!self.itens.is_empty()).then_some(0)
+    }
+
+    pub fn item(&self, indice: usize) -> &Item {
+        &self.itens[indice]
+    }
+
+    /// Índices dos itens contidos diretamente em `indice`, na ordem do Texto.
+    pub fn filhos(&self, indice: usize) -> impl Iterator<Item = usize> {
+        filhos(&self.itens, indice)
+    }
+
+    /// Comentários, com seus delimitadores, na ordem do Texto.
+    pub fn comentarios(&self) -> &[Trecho] {
+        &self.comentarios
+    }
+
+    /// Avisos na ordem do Texto.
+    pub fn avisos(&self) -> &[Aviso] {
+        &self.avisos
+    }
+}
+
+fn filhos(itens: &[Item], indice: usize) -> impl Iterator<Item = usize> {
+    let fim = itens[indice].fim as usize;
+    let dentro = move |proximo: usize| (proximo < fim).then_some(proximo);
+    std::iter::successors(dentro(indice + 1), move |&atual| dentro(itens[atual].fim as usize))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Aviso {
+    pub tipo: TipoDeAviso,
+    pub trecho: Trecho,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TipoDeAviso {
+    /// Há comentário ou vírgula final. Aparece uma vez, no primeiro deles.
+    NaoEstrito,
+    /// A chave repete outra anterior do mesmo objeto.
+    ChaveDuplicada,
+    /// O número mudaria de valor ao passar por `f64`.
+    NumeroSemPrecisao,
+    /// Há mais de [`PROFUNDIDADE_MAXIMA`] níveis. Aparece uma vez, no primeiro nível a mais.
+    MuitoProfundo,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Erro {
+    pub tipo: TipoDeErro,
+    /// Vazio quando falta algo no fim do Texto.
+    pub trecho: Trecho,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TipoDeErro {
+    FaltaValor,
+    FaltaChave,
+    FaltaDoisPontos,
+    /// Falta a vírgula ou o fechamento depois de um valor.
+    FaltaVirgula,
+    /// O objeto não foi fechado. O trecho é a sua abertura.
+    ObjetoAberto,
+    /// O array não foi fechado. O trecho é a sua abertura.
+    ArrayAberto,
+    TextoAberto,
+    ComentarioAberto,
+    /// Quebra de linha, tabulação ou outro caractere de controle dentro de um texto.
+    CaractereDeControle,
+    EscapeInvalido,
+    NumeroInvalido,
+    /// Palavra sem aspas que não é `true`, `false` nem `null`.
+    PalavraInvalida,
+    /// Há algo depois do fim do Documento.
+    ConteudoExtra,
+    /// O Texto passa de 4 GB.
+    GrandeDemais,
+}
+
+/// Motivo de a análise não produzir uma [`Estrutura`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Falha {
+    Cancelada,
+    Erro(Erro),
+}
+
+/// Analisa o Texto inteiro e para no primeiro Erro.
+///
+/// Aceita comentários e vírgulas finais. A memória da pilha não depende do aninhamento.
+pub fn analisar(texto: &str, cancelar: &AtomicBool) -> Result<Estrutura, Falha> {
+    if u32::try_from(texto.len()).is_err() {
+        let erro = Erro { tipo: TipoDeErro::GrandeDemais, trecho: Trecho::novo(0, 0) };
+        return Err(Falha::Erro(erro));
+    }
+    leitor::Leitor::novo(texto, cancelar).ler()
+}

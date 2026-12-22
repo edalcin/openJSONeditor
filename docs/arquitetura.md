@@ -100,7 +100,8 @@ sequenceDiagram
         A->>C: Texto da revisão N, em segundo plano
         C-->>A: Diagrama da revisão N
     else análise em andamento
-        A->>A: marca nova análise para o fim da atual
+        A->>C: cancela a atual
+        A->>A: analisa o Texto mais novo quando ela parar
     end
     alt revisão N ainda é a atual
         A->>A: mostra o Diagrama
@@ -110,7 +111,7 @@ sequenceDiagram
 ```
 
 - A `core` só tem funções síncronas. As demoradas recebem um sinal de cancelamento.
-- Cada Documento tem no máximo uma análise em andamento.
+- Cada Documento tem no máximo uma análise em andamento. Uma mudança no Texto a cancela, porque o resultado seria descartado.
 - A `core` recebe `&str`. A cópia da `Rope` do editor é convertida em segundo plano.
 - Gravações do mesmo arquivo rodam uma por vez, em ordem.
 - O layout mede os Nós por contagem de colunas da fonte monoespaçada, com `unicode-width`, sem depender da interface.

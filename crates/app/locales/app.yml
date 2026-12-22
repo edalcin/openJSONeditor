@@ -3,3 +3,84 @@ texto:
   nome:
     pt-BR: Texto
     en: Text
+estado:
+  analisando:
+    pt-BR: "Analisando…"
+    en: "Analyzing…"
+  valido:
+    pt-BR: "JSON válido"
+    en: "Valid JSON"
+  vazio:
+    pt-BR: "Documento vazio"
+    en: "Empty document"
+  erro:
+    pt-BR: "Erro na linha %{linha}: %{motivo}"
+    en: "Error on line %{linha}: %{motivo}"
+  aviso:
+    pt-BR: "Aviso na linha %{linha}: %{motivo}"
+    en: "Warning on line %{linha}: %{motivo}"
+  aviso_de_varios:
+    pt-BR: "Aviso %{atual} de %{total}, linha %{linha}: %{motivo}"
+    en: "Warning %{atual} of %{total}, line %{linha}: %{motivo}"
+  ir_ate_erro:
+    pt-BR: "Ir até o Erro"
+    en: "Go to error"
+  ir_ate_aviso:
+    pt-BR: "Ir até o Aviso; de novo, ao próximo"
+    en: "Go to warning; again for the next one"
+erro:
+  falta_valor:
+    pt-BR: "falta um valor"
+    en: "a value is missing"
+  falta_chave:
+    pt-BR: "falta uma chave entre aspas"
+    en: "a key in quotes is missing"
+  falta_dois_pontos:
+    pt-BR: "faltam os dois-pontos depois da chave"
+    en: "the colon after the key is missing"
+  falta_virgula:
+    pt-BR: "falta uma vírgula ou o fechamento"
+    en: "a comma or closing bracket is missing"
+  objeto_aberto:
+    pt-BR: "este objeto não foi fechado"
+    en: "this object is not closed"
+  array_aberto:
+    pt-BR: "este array não foi fechado"
+    en: "this array is not closed"
+  texto_aberto:
+    pt-BR: "faltam as aspas finais"
+    en: "the closing quote is missing"
+  comentario_aberto:
+    pt-BR: "este comentário não foi fechado"
+    en: "this comment is not closed"
+  caractere_de_controle:
+    pt-BR: "caractere não permitido dentro de um texto"
+    en: "character not allowed inside a string"
+  escape_invalido:
+    pt-BR: "sequência inválida depois da barra invertida"
+    en: "invalid escape sequence"
+  numero_invalido:
+    pt-BR: "número inválido"
+    en: "invalid number"
+  palavra_invalida:
+    pt-BR: "palavra sem aspas; só valem true, false e null"
+    en: "unquoted word; only true, false and null are allowed"
+  conteudo_extra:
+    pt-BR: "há conteúdo depois do fim do Documento"
+    en: "there is content after the end of the document"
+  grande_demais:
+    pt-BR: "o Texto é grande demais para ser analisado"
+    en: "the text is too large to analyze"
+aviso:
+  nao_estrito:
+    pt-BR: "comentários e vírgulas finais não são JSON estrito"
+    en: "comments and trailing commas are not strict JSON"
+  chave_duplicada:
+    pt-BR: "chave repetida no mesmo objeto"
+    en: "duplicate key in the same object"
+  numero_sem_precisao:
+    pt-BR: "outros programas podem mudar o valor deste número"
+    en: "other programs may change the value of this number"
+  muito_profundo:
+    pt-BR: "mais de 512 níveis de aninhamento"
+    en: "more than 512 levels of nesting"

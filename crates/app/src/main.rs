@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod barra_de_estado;
+mod documento;
 mod janela;
 mod tema;
 

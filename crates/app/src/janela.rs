@@ -1,5 +1,6 @@
 //! Janela principal.
 
+use crate::{barra_de_estado::BarraDeEstado, documento::Documento};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Theme,
@@ -13,7 +14,8 @@ use rust_i18n::t;
 const DOCUMENTO_NOVO: &str = "{}";
 
 pub struct Janela {
-    texto: Entity<EditorState>,
+    documento: Entity<Documento>,
+    barra_de_estado: Entity<BarraDeEstado>,
     _aparencia: Subscription,
 }
 
@@ -32,14 +34,26 @@ impl Janela {
         let aparencia = cx.observe_window_appearance(window, |_, window, cx| {
             Theme::sync_system_appearance(Some(window), cx);
         });
-        Self { texto, _aparencia: aparencia }
+        let documento = cx.new(|cx| Documento::novo(texto, cx));
+        let barra_de_estado = cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx));
+        Self { documento, barra_de_estado, _aparencia: aparencia }
     }
 }
 
 impl Render for Janela {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(cx.theme().background).text_color(cx.theme().foreground).child(
-            Editor::new(&self.texto).size_full().bordered(false).aria_label(t!("texto.nome")),
-        )
+        let texto = self.documento.read(cx).texto();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(
+                div().flex_1().min_h_0().child(
+                    Editor::new(texto).size_full().bordered(false).aria_label(t!("texto.nome")),
+                ),
+            )
+            .child(self.barra_de_estado.clone())
     }
 }

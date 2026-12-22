@@ -1,0 +1,3 @@
+# Embute o runtime do Visual C++, para o executável não depender do Redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

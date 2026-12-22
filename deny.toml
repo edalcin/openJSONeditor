@@ -1,0 +1,26 @@
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[licenses]
+# Permissivas e, no fim, a MPL-2.0, de copyleft fraco. Copyleft forte (GPL, AGPL) é recusado.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "0BSD",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

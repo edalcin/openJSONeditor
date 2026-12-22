@@ -1,0 +1,27 @@
+[package]
+name = "openjsoneditor"
+description = "Editor gráfico de arquivos JSON para Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "openJSONeditor"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+# Fixado: atualizar é uma tarefa própria (ADR 0001). Esta versão exige `gpui` =0.3.0.
+gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
+# O GPUI Kit aceita versões mais novas das próprias partes. Declaradas só para fixá-las.
+gpui-base = { version = "=1.0.0", default-features = false }
+gpui-component = { version = "=1.0.0", default-features = false }
+gpui-kit-assets = { version = "=1.0.0", default-features = false }
+openjsoneditor-core = { path = "../core" }
+rust-i18n = "4.2.4"
+serde_json = "1"

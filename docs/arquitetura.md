@@ -7,7 +7,7 @@ tags: [arquitetura, c4, rust]
 
 # Arquitetura da v1
 
-Arquitetura planejada; ainda não há código. O comportamento do produto está na [Especificação da v1](./especificacao/index.md). Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
+Arquitetura em implementação, uma fatia por vez; o que já existe está em [Próximos passos](./proximosPassos.md). O comportamento do produto está na [Especificação da v1](./especificacao/index.md). Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
 
 ## Contexto
 
@@ -78,6 +78,7 @@ C4Component
 | arquivos | mundo externo | Leitura, codificação, gravação segura e mudança no disco |
 | perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log |
 | atualização | mundo externo | Consulta, download, SHA-256 e `msiexec` |
+| idioma | mundo externo | Idioma de exibição do Windows e a tradução que ele escolhe |
 
 Regras de dependência:
 
@@ -125,7 +126,7 @@ sequenceDiagram
 ## Integração com o Windows
 
 - **Instância única:** mutex nomeado e *named pipe*, restritos ao usuário, que recebe os caminhos a abrir.
-- **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema.
+- **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema. O WinHTTP roda em modo assíncrono por dentro da função síncrona, para que o cancelamento funcione mesmo com o servidor parado. HTTP sem TLS só é aceito em `127.0.0.1`, para os testes.
 - **Log:** até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
 
 ## Testes e desempenho
@@ -138,4 +139,3 @@ sequenceDiagram
 ## A comprovar no início da implementação
 
 - O ciclo completo de desfazer: digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo. Foi verificado na leitura do código do GPUI Kit 1.0.0; em execução, só a troca de um trecho.
-- Consulta e download por WinHTTP, com progresso e cancelamento.

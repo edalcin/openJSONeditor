@@ -6,11 +6,16 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-22, ao fim da sessão que montou a especificação da v1.
+Atualizado em 2026-12-22, ao fim da sessão que criou a base do projeto.
 
 ## Onde estamos
 
-Planejamento concluído; ainda não há código do produto. O [mapa da especificação](https://github.com/edalcin/openJSONeditor/issues/1) está fechado.
+Marco 1 em implementação. Já existe:
+
+- o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
+- a janela com o editor de Texto, que abre com `{}` e segue o tema e o idioma do Windows, ainda sem abrir nem salvar arquivos;
+- o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
+- a CI com build, testes, `clippy` e `cargo-deny`, e o Dependabot.
 
 - **O que construir:** a [Especificação da v1](./especificacao/index.md), única fonte vigente das decisões de produto.
 - **Como construir:** a [Arquitetura da v1](./arquitetura.md) e as [Decisões de arquitetura](./adr/index.md).
@@ -18,7 +23,7 @@ Planejamento concluído; ainda não há código do produto. O [mapa da especific
 
 ## Retomar aqui
 
-Implementar uma issue por sessão. A primeira é [Base do projeto: janela com o Texto, CI e prova do WinHTTP](https://github.com/edalcin/openJSONeditor/issues/28).
+Implementar uma issue por sessão. A próxima é [Analisar o Texto, com Erros e Avisos](https://github.com/edalcin/openJSONeditor/issues/29).
 
 Para listar as que estão livres, em ordem:
 
@@ -37,7 +42,6 @@ O usuário avalia só os `.msi` do fim de cada marco. O marco 2 começa depois d
 ## Riscos a comprovar cedo
 
 - **Ciclo completo de desfazer** (digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo): verificado só na leitura do código do GPUI Kit. É provado em [Trocar trechos do Texto pelo Diagrama](https://github.com/edalcin/openJSONeditor/issues/31).
-- **WinHTTP** com progresso e cancelamento: provado na primeira issue.
 - **Fluidez em computador comum:** não foi medida, e só a avaliação do usuário vai conferi-la. Se falhar, a escolha da biblioteca de interface volta à discussão.
 - **Leitor de tela:** testado só pela UI Automation, em uma janela mínima. A fala do Narrator e do NVDA e o Diagrama real não foram testados.
 
@@ -56,4 +60,7 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 ## Cuidados com o ambiente
 
 - O repositório fica em um drive de rede (`S:`), onde subagentes com `isolation: "worktree"` falham. Para trabalho paralelo, usar um clone por agente em disco local.
+- Compilar com `CARGO_TARGET_DIR` em disco local: em `S:` é lento.
+- Atualizar o GPUI Kit exige mudar juntas as quatro versões `gpui-*` de `crates/app/Cargo.toml`. O Dependabot as ignora de propósito.
+- O gpui chama o observador de aparência uma vez ao abrir a janela. Um tema escolhido pelo usuário precisa ser respeitado nele, ou volta ao do Windows.
 - Capturas de tela nunca entram no repositório.

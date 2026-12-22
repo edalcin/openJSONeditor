@@ -11,7 +11,7 @@ tags: [json, editor, windows, rust]
 
 É um aplicativo leve para Windows, que roda no seu computador, sem conta, sem nuvem e sem enviar seus arquivos para lugar nenhum.
 
-> **Especificado, ainda sem código.** Não há versão para baixar. Este documento resume a [especificação da primeira versão](docs/especificacao/index.md).
+> **Em desenvolvimento.** Não há versão para baixar. Este documento resume a [especificação da primeira versão](docs/especificacao/index.md).
 
 ## Por que você vai gostar
 
@@ -32,6 +32,15 @@ A interface será toda em Rust nativo, com [GPUI Kit](docs/adr/0001-interface-co
 2. **Paridade:** JSON Schema, ocultar campos e visões em árvore e em tabela.
 
 Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versão.
+
+## Compilar
+
+Requer Windows x64, as Build Tools do Visual Studio com o SDK do Windows e o [rustup](https://rustup.rs), que instala a versão do Rust fixada no repositório.
+
+```sh
+cargo run --release
+cargo test -p openjsoneditor-core
+```
 
 ## Acompanhar o projeto
 

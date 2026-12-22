@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-22, ao fim da sessão que definiu desempenho e testes.
+Atualizado em 2026-12-22, ao fim da sessão que definiu acessibilidade e atalhos de teclado.
 
 ## Onde estamos
 
@@ -34,8 +34,9 @@ Já decidido pelo usuário:
 - **Temas (marco 1):** só Claro e Escuro; temas personalizados ficam fora da v1. A interface usa as cores padrão do GPUI Kit; o Diagrama e as chaves e valores do Texto usam as cores do protótipo aprovado, iguais nos dois lados. Consolas fixa; o tamanho da letra do Texto é uma preferência em Configurações → Edição, de 10 a 24 px, com padrão de 13 px. Detalhes, com a tabela de cores, em [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23).
 - **Arquitetura:** duas crates: `core`, sem gpui, com a lógica e o acesso a disco, rede e Windows, e `app`, com a interface. A `core` só tem funções síncronas, rodadas pelo executor do gpui, com uma análise por vez em cada Documento. O desfazer é o do editor do GPUI Kit; o atualizador usa WinHTTP; log local de até 1 MB, sem conteúdo nem caminhos, com "Abrir registro de falhas" em Configurações → Dados e apagado por "Limpar dados locais". Ver [Arquitetura da v1](./arquitetura.md) e [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
 - **Desempenho e testes:** os números são metas de projeto, sem benchmarks: até 1,5 GB de memória com 50 MB só no Texto, e validação por JSON Schema em até 500 ms com 5 MB e 3 s com 50 MB. Acima de 5 MB, ela roda ao abrir e após 1 s sem digitar. Testes automáticos só na `core`, a cada push, com exemplos, JSONTestSuite e testes de propriedade. O agente confere o ciclo de desfazer no aplicativo no início da implementação e antes de cada versão. Detalhes em [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25).
+- **Acessibilidade e atalhos (marco 1):** o leitor de tela lê a interface, o Texto e o item selecionado do Diagrama, mas não o Diagrama inteiro; acima de 1 MB, só o trecho do Texto perto do cursor. `F6` alterna entre áreas, com foco visível. Temas de contraste e "Tamanho do texto" do Windows não são tratados. O cinza esmaecido passa a `#8b919c` no Claro e `#6b7280` no Escuro. Atalhos fixos, listados no aplicativo com `F1`; `Ctrl` com `+`, `-` e `0` age no Texto ou no Diagrama, conforme o foco. Lista completa em [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
-- **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
+- **Leitor de tela:** testado só pela UI Automation, numa janela mínima com GPUI Kit. A fala do Narrator e do NVDA e o Diagrama real ainda não foram testados.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
 - **Testes do usuário:** o agente executa os protótipos. O usuário avalia a versão final, instalada por `.msi`.
 - **Risco aceito:** a fluidez não foi medida em um computador comum, e só a avaliação do usuário vai conferi-la. Se a versão instalada falhar nisso, a escolha da biblioteca volta à discussão.
@@ -44,9 +45,8 @@ Já decidido pelo usuário:
 
 Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. A névoa virou sete tickets (grilling), e "Not yet specified" está vazio:
 
-- Fechados: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21), [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22), [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23), [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24), [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25).
-- Livre: [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
-- [Montar a especificação da v1](https://github.com/edalcin/openJSONeditor/issues/27): bloqueado pelo ticket acima; é o último ticket do mapa.
+- Fechados: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21), [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22), [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23), [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24), [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25), [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
+- Livre: [Montar a especificação da v1](https://github.com/edalcin/openJSONeditor/issues/27), o último ticket do mapa.
 
 Sem ticket indicado, o `/wayfinder` pega o primeiro livre.
 

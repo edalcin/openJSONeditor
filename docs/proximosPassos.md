@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-21, ao fim da sessão que definiu as visões Fields, árvore e tabela.
+Atualizado em 2026-12-22, ao fim da sessão que definiu a busca.
 
 ## Onde estamos
 
@@ -30,6 +30,7 @@ Já decidido pelo usuário:
 - **Configurações (marco 1):** diálogo modal (`Ctrl+,`), uma página com as seções Geral, Edição, Sistema e Dados, e mudanças valendo na hora; "Abrir" e "Salvar como" começam na pasta do arquivo da aba, depois na última pasta usada, depois na pasta padrão (Documentos); idioma e tema com "Seguir o Windows" por padrão, trocados na hora; atualização só a pedido, com "Atualizar agora" que baixa, confere e reinicia; com a restauração desligada, atualizar pergunta como ao fechar; "Limpar dados locais" e "Restaurar padrões" separados; o arquivo de preferências vale ao ser salvo. Detalhes em [Definir a área de configurações](https://github.com/edalcin/openJSONeditor/issues/19).
 - **Opção Sobre (marco 1):** último item do menu principal, "Sobre o openJSONeditor", abre um diálogo modal; versão vinda do `Cargo.toml`, com a CI recusando tag divergente e `X.Y.Z-dev (SHA)` fora de tag; data da compilação, em UTC, por extenso no idioma da interface; licença numa linha e "Licenças de terceiros" geradas pelo `cargo-about` na CI e embutidas no executável; "Copiar informações" com versão, data em ISO, Windows e idioma; "Procurar atualizações…" leva a Configurações → Sistema. Detalhes em [Definir a opção Sobre](https://github.com/edalcin/openJSONeditor/issues/20).
 - **Visões Fields, árvore e tabela (marco 2):** ocultar Campos vale pelo nome da chave em todo o Documento, guardado por arquivo no perfil, com contagem no botão e linha "N Campos ocultos" no Nó (também na imagem exportada); painel não modal que aplica na hora. Visões combináveis como no ToDiagram (só o Diagrama por padrão), arranjo guardado por arquivo, uma Seleção compartilhada. Com Erro, o congelamento bloqueia só a edição: Fields, Recolher, navegação e cópia seguem livres. A Árvore tem as ações de edição do Diagrama, mostra os Campos ocultos, recolhe por conta própria e rola sem Lotes. A Tabela segue a Seleção, aceita só arrays de objetos, sem limite de linhas, edita células e linhas, distingue chave ausente de `null` e não ordena. Detalhes em [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21).
+- **Busca (marco 1):** duas buscas, conforme o foco (`Ctrl+F`). A do Texto é a embutida no GPUI Kit, com substituir (`Ctrl+H`), sem expressão regular e sem igualar maiúsculas acentuadas. A do Diagrama acha trechos em chaves e valores, sem diferenciar maiúsculas nem acentos, ou caminhos começados por `$`, com ponto, colchetes, curinga e `..`; mostra lista com contagem, marca quantos resultados há em ramos recolhidos e Lotes fechados e, ao ir até um resultado, abre só o caminho até ele e o seleciona, sem esmaecer. Com Erro, procura no Diagrama congelado e leva o Texto junto. Detalhes em [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -40,8 +41,8 @@ Já decidido pelo usuário:
 
 Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. A névoa virou sete tickets (grilling), e "Not yet specified" está vazio:
 
-- Fechado: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21).
-- Livres: [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22), [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23), [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24), [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
+- Fechados: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21), [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22).
+- Livres: [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23), [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24), [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
 - [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25): bloqueado pela arquitetura.
 - [Montar a especificação da v1](https://github.com/edalcin/openJSONeditor/issues/27): bloqueado por todos os outros; é o último ticket do mapa.
 

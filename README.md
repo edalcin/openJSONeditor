@@ -29,7 +29,7 @@ A interface será toda em Rust nativo, com [GPUI Kit](docs/adr/0001-interface-co
 ## Roteiro da primeira versão
 
 1. **Núcleo:** texto e diagrama sincronizados, edição no diagrama, recolher ramos, busca, abas, abrir e salvar arquivos, tema claro/escuro e exportação PNG/SVG.
-2. **Paridade:** JSON Schema, ocultar campos, visões em árvore e em tabela e temas personalizados.
+2. **Paridade:** JSON Schema, ocultar campos e visões em árvore e em tabela.
 
 Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versão.
 

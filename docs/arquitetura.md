@@ -1,0 +1,134 @@
+---
+type: Architecture
+title: Arquitetura da v1
+description: Divisão do openJSONeditor em crates e módulos, execução em segundo plano e fronteiras testáveis, em diagramas C4.
+tags: [arquitetura, c4, rust]
+---
+
+# Arquitetura da v1
+
+Arquitetura planejada; ainda não há código. Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
+
+## Contexto
+
+```mermaid
+C4Context
+    title Contexto do openJSONeditor
+    Person(usuario, "Usuário", "Edita arquivos JSON")
+    System(editor, "openJSONeditor", "Editor de JSON como Texto e Diagrama")
+    System_Ext(windows, "Windows", "Arquivos, área de transferência, aplicativos padrão e instalador")
+    System_Ext(github, "GitHub Releases", "Versões publicadas em .msi")
+    Rel(usuario, editor, "Abre, edita e salva")
+    Rel(editor, windows, "Lê, grava e registra")
+    Rel(editor, github, "Procura e baixa versões, só a pedido", "HTTPS")
+```
+
+## Contêineres
+
+Um só processo, com uma instância por usuário.
+
+```mermaid
+C4Container
+    title Contêineres do openJSONeditor
+    System_Ext(arquivos, "Arquivos do usuário", "Documentos e schemas em disco")
+    Person(usuario, "Usuário", "Edita arquivos JSON")
+    System_Ext(github, "GitHub Releases", "Versões em .msi")
+    System_Boundary(sistema, "openJSONeditor") {
+        ContainerDb(preferencias, "Preferências", "JSON em %APPDATA%", "Configurações do usuário")
+        Container(exe, "openJSONeditor.exe", "Rust, GPUI Kit", "Interface e núcleo no mesmo processo")
+        ContainerDb(dados, "Dados locais", "Arquivos em %LOCALAPPDATA%", "Recentes, sessão, Rascunhos e log")
+    }
+    Rel(usuario, exe, "Usa")
+    Rel(exe, preferencias, "Lê e grava")
+    Rel(exe, dados, "Lê e grava")
+    Rel(exe, arquivos, "Lê; grava só por ação explícita")
+    Rel(exe, github, "Baixa a pedido", "WinHTTP")
+    UpdateRelStyle(exe, github, $offsetX="-60", $offsetY="-50")
+```
+
+## Componentes
+
+O workspace tem duas crates. A `app` depende da `core`; a `core` não depende de gpui.
+
+```mermaid
+C4Component
+    title Componentes do executável
+    Container_Boundary(app, "Crate app") {
+        Component(interface, "Interface", "GPUI Kit", "Texto, Visões, abas, diálogos e tradução")
+        Component(tarefas, "Tarefas", "Executor do gpui", "Roda o núcleo em segundo plano e descarta resultados antigos")
+    }
+    Container_Boundary(core, "Crate core") {
+        Component(logica, "Lógica pura", "Rust", "Análise, edição, projeção, layout, busca, exportação e JSON Schema")
+        Component(externo, "Mundo externo", "Rust, API do Windows", "Arquivos, perfil e atualização")
+    }
+    Rel(interface, tarefas, "Pede trabalho")
+    Rel(tarefas, logica, "Chama")
+    Rel(tarefas, externo, "Chama")
+```
+
+| Módulo da `core` | Grupo | Responsabilidade |
+|---|---|---|
+| análise | lógica pura | Texto para estrutura com posições, **Erros** e **Avisos** |
+| edição | lógica pura | Ação do usuário para troca de um trecho do Texto |
+| projeção | lógica pura | Estrutura para **Nós**, **Campos** e **Conexões** |
+| layout | lógica pura | Tamanho e posição dos Nós |
+| busca | lógica pura | Busca do Diagrama |
+| exportação | lógica pura | SVG próprio, e PNG pelo `resvg` |
+| JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |
+| arquivos | mundo externo | Leitura, codificação, gravação segura e mudança no disco |
+| perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log |
+| atualização | mundo externo | Consulta, download, SHA-256 e `msiexec` |
+
+Regras de dependência:
+
+- A lógica pura não usa os módulos do mundo externo.
+- Os módulos do mundo externo recebem as pastas por parâmetro, e os testes usam pastas temporárias.
+- `unsafe` é proibido fora dos módulos que chamam a API do Windows.
+- A `core` devolve erros estruturados. Só a `app` traduz, com `rust-i18n`.
+
+## Da tecla ao Diagrama
+
+```mermaid
+sequenceDiagram
+    participant E as Editor de Texto
+    participant A as app
+    participant C as core
+    E->>A: trechos alterados
+    A->>A: revisão + 1 e remapeia Seleção e Recolher
+    alt nenhuma análise em andamento
+        A->>C: Texto da revisão N, em segundo plano
+        C-->>A: Diagrama da revisão N
+    else análise em andamento
+        A->>A: marca nova análise para o fim da atual
+    end
+    alt revisão N ainda é a atual
+        A->>A: mostra o Diagrama
+    else Texto já mudou
+        A->>A: descarta e analisa de novo
+    end
+```
+
+- A `core` só tem funções síncronas. As demoradas recebem um sinal de cancelamento.
+- Cada Documento tem no máximo uma análise em andamento.
+- A `core` recebe `&str`. A cópia da `Rope` do editor é convertida em segundo plano.
+- Gravações do mesmo arquivo rodam uma por vez, em ordem.
+- O layout mede os Nós por contagem de colunas da fonte monoespaçada, com `unicode-width`, sem depender da interface.
+
+## Edição e desfazer
+
+- Toda mudança entra pelo editor de Texto do GPUI Kit, que guarda o único histórico do Documento.
+- Uma ação no Diagrama vira a troca de um trecho contínuo. Se a revisão mudou desde o cálculo, a edição é recalculada ou recusada.
+- `Ctrl+Z` com foco em outra Visão aciona o desfazer do editor.
+- Uma recarga do disco troca só o trecho que mudou.
+- O editor nunca fica em somente leitura, porque isso apaga o histórico.
+
+## Integração com o Windows
+
+- **Instância única:** mutex nomeado e *named pipe*, restritos ao usuário, que recebe os caminhos a abrir.
+- **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema.
+- **Log:** até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
+
+## A comprovar no início da implementação
+
+- O ciclo completo de desfazer: digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo. Foi verificado na leitura do código do GPUI Kit 1.0.0; em execução, só a troca de um trecho.
+- Consulta e download por WinHTTP, com progresso e cancelamento.

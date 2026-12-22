@@ -7,6 +7,7 @@ description: Estado do projeto e guias de trabalho do openJSONeditor. Use para r
 # Documentação do openJSONeditor
 
 - [Próximos passos](./proximosPassos.md) - Estado atual do openJSONeditor e como continuar o trabalho na próxima sessão.
+- [Arquitetura da v1](./arquitetura.md) - Divisão do openJSONeditor em crates e módulos, execução em segundo plano e fronteiras testáveis, em diagramas C4.
 - [Decisões de arquitetura](./adr/index.md) - Decisões difíceis de reverter e seus motivos.
 - [Guias para agentes](./agents/index.md) - Como as skills usam as issues, o glossário e as ADRs deste repositório.
 

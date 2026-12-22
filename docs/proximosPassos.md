@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-22, ao fim da sessão que definiu os temas.
+Atualizado em 2026-12-22, ao fim da sessão que definiu a arquitetura.
 
 ## Onde estamos
 
@@ -32,6 +32,7 @@ Já decidido pelo usuário:
 - **Visões Fields, árvore e tabela (marco 2):** ocultar Campos vale pelo nome da chave em todo o Documento, guardado por arquivo no perfil, com contagem no botão e linha "N Campos ocultos" no Nó (também na imagem exportada); painel não modal que aplica na hora. Visões combináveis como no ToDiagram (só o Diagrama por padrão), arranjo guardado por arquivo, uma Seleção compartilhada. Com Erro, o congelamento bloqueia só a edição: Fields, Recolher, navegação e cópia seguem livres. A Árvore tem as ações de edição do Diagrama, mostra os Campos ocultos, recolhe por conta própria e rola sem Lotes. A Tabela segue a Seleção, aceita só arrays de objetos, sem limite de linhas, edita células e linhas, distingue chave ausente de `null` e não ordena. Detalhes em [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21).
 - **Busca (marco 1):** duas buscas, conforme o foco (`Ctrl+F`). A do Texto é a embutida no GPUI Kit, com substituir (`Ctrl+H`), sem expressão regular e sem igualar maiúsculas acentuadas. A do Diagrama acha trechos em chaves e valores, sem diferenciar maiúsculas nem acentos, ou caminhos começados por `$`, com ponto, colchetes, curinga e `..`; mostra lista com contagem, marca quantos resultados há em ramos recolhidos e Lotes fechados e, ao ir até um resultado, abre só o caminho até ele e o seleciona, sem esmaecer. Com Erro, procura no Diagrama congelado e leva o Texto junto. Detalhes em [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22).
 - **Temas (marco 1):** só Claro e Escuro; temas personalizados ficam fora da v1. A interface usa as cores padrão do GPUI Kit; o Diagrama e as chaves e valores do Texto usam as cores do protótipo aprovado, iguais nos dois lados. Consolas fixa; o tamanho da letra do Texto é uma preferência em Configurações → Edição, de 10 a 24 px, com padrão de 13 px. Detalhes, com a tabela de cores, em [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23).
+- **Arquitetura:** duas crates: `core`, sem gpui, com a lógica e o acesso a disco, rede e Windows, e `app`, com a interface. A `core` só tem funções síncronas, rodadas pelo executor do gpui, com uma análise por vez em cada Documento. O desfazer é o do editor do GPUI Kit; o atualizador usa WinHTTP; log local de até 1 MB, sem conteúdo nem caminhos, com "Abrir registro de falhas" em Configurações → Dados e apagado por "Limpar dados locais". Ver [Arquitetura da v1](./arquitetura.md) e [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
 - **Editor de texto:** o do GPUI Kit. Escrever um próprio, com egui, é o plano B.
 - **Leitor de tela:** desejável, não obrigatório. Ainda não foi testado.
 - **Tamanho:** executável final da v1 até 30 MB. O número de crates é acompanhado, sem teto. Passar do limite reabre a discussão.
@@ -42,9 +43,8 @@ Já decidido pelo usuário:
 
 Executar um ticket por sessão, com `/wayfinder https://github.com/edalcin/openJSONeditor/issues/1`. A névoa virou sete tickets (grilling), e "Not yet specified" está vazio:
 
-- Fechados: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21), [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22), [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23).
-- Livres: [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24), [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
-- [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25): bloqueado pela arquitetura.
+- Fechados: [Definir as visões Fields, árvore e tabela](https://github.com/edalcin/openJSONeditor/issues/21), [Definir a busca](https://github.com/edalcin/openJSONeditor/issues/22), [Definir os temas](https://github.com/edalcin/openJSONeditor/issues/23), [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
+- Livres: [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25), [Definir acessibilidade e atalhos de teclado](https://github.com/edalcin/openJSONeditor/issues/26).
 - [Montar a especificação da v1](https://github.com/edalcin/openJSONeditor/issues/27): bloqueado por todos os outros; é o último ticket do mapa.
 
 Sem ticket indicado, o `/wayfinder` pega o primeiro livre.
@@ -69,7 +69,7 @@ Fatos para levar às conversas. Ainda não são decisões.
 
 - **O ToDiagram perde dados ao editar no diagrama.** Ele reescreve o texto inteiro: some com comentários e chaves duplicadas e altera números grandes. Alterar só o trecho editado é viável em Rust. Resolvido: o Texto é a fonte única e só o trecho editado muda.
 - **Parser:** nenhuma crate cobre tudo o que foi decidido sobre os arquivos aceitos. Resolvido: analisador próprio.
-- **Desfazer:** o editor do GPUI Kit tem desfazer próprio, que precisa ser substituído ou alimentado pelo histórico do Documento. Não testado no protótipo.
+- **Desfazer:** resolvido: o histórico é o do próprio editor do GPUI Kit. O ciclo completo (digitar, editar pelo Diagrama, recarregar, desfazer) deve ser o primeiro teste da implementação.
 - **Interface:** resolvida com GPUI Kit. Com 44 MB só no Texto, o protótipo usou 1,3 GB de memória; falta decidir um limite.
 - **Layout:** calcular posições não é o gargalo. Resolvido: arrays com milhares de objetos também usam Lotes, de 100 Nós.
 - **JSON Schema:** validar é simples; gerar dados de exemplo não tem crate madura. Resolvido: dados de exemplo fora da v1.

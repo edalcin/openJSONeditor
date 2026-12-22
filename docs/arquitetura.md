@@ -7,7 +7,7 @@ tags: [arquitetura, c4, rust]
 
 # Arquitetura da v1
 
-Arquitetura planejada; ainda não há código. Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
+Arquitetura planejada; ainda não há código. O comportamento do produto está na [Especificação da v1](./especificacao/index.md). Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
 
 ## Contexto
 
@@ -132,7 +132,7 @@ sequenceDiagram
 
 - Os testes automáticos ficam na `core` e rodam a cada push: exemplos escolhidos, JSONTestSuite e testes de propriedade.
 - A `app` não tem testes automáticos. O ciclo completo de desfazer é conferido com o aplicativo em execução, no início da implementação e antes de cada versão.
-- Não há benchmarks. Os tempos e o limite de memória são metas de projeto, reunidas em [Definir desempenho e testes](https://github.com/edalcin/openJSONeditor/issues/25).
+- Não há benchmarks. Os tempos e o limite de memória são metas de projeto, reunidas em [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#metas-de-desempenho).
 - Acima de 5 MB, a validação por JSON Schema (marco 2) roda ao abrir e depois de 1 segundo sem digitar.
 
 ## A comprovar no início da implementação

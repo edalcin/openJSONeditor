@@ -1,0 +1,76 @@
+---
+type: Specification
+title: Seleção e edição no Diagrama
+description: Seleção sincronizada com o Texto, edição no lugar, troca de tipo, inserir, mover, copiar, apagar e navegar.
+tags: [especificacao, marco-1, edicao]
+---
+
+# Seleção e edição no Diagrama
+
+Teclas em [Acessibilidade e atalhos](./acessibilidade-e-atalhos.md#atalhos).
+
+## Seleção
+
+- Clicar seleciona um **Nó** ou um **Campo**. Os ramos sem relação esmaecem; os ancestrais até o **Nó raiz** e a subárvore ficam nítidos. O **Texto** destaca o trecho e rola até ele.
+- `Esc` sobe do Campo para o Nó e depois limpa a **Seleção**.
+- **Do Texto para o Diagrama:** o cursor no Texto leva a vista ao Nó correspondente e marca levemente o Campo sob o cursor, sem selecionar nem esmaecer. A vista só se move quando o cursor muda de Nó. Uma [preferência](./configuracoes.md#configurações) desliga isso.
+- **Várias:** `Shift+clique` soma Nós ou Campos. A única ação em conjunto é apagar, em um só passo do desfazer. Com vários selecionados, nada esmaece.
+
+## Ações
+
+Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho fixo em qualquer zoom. O botão direito abre um menu com todas as ações e seus atalhos.
+
+## Edição no lugar
+
+- Duplo clique na chave ou no valor. Com o Campo selecionado, `F2` edita a chave e `Enter` edita o valor.
+- `Enter` na chave confirma e passa ao valor. `Enter` no valor confirma. `Esc` cancela.
+- **O tipo se mantém.** Texto ganha aspas e escapes automáticos. Em número, só um número JSON válido é aceito, gravado como foi digitado; se for inválido, o erro aparece no próprio Campo e a edição não confirma.
+- **Texto longo:** a caixa cresce até cerca de 10 linhas e depois rola, sobrepondo os Campos de baixo sem refazer o layout. `Shift+Enter` insere uma quebra de linha, gravada como `\n`.
+- **Chaves:** uma chave igual a outra do mesmo objeto é recusada, com mensagem no Campo e a edição aberta. A chave vazia `""` é aceita. Duplicadas vindas do Texto são preservadas, e uma delas pode ser renomeada para um nome livre. O índice de um item em **Nó de lista** não é editável.
+
+## Troca de tipo
+
+- **Sem perda,** converte direto: `"42"` vira `42`, `true` vira `"true"`.
+- **Com perda,** o valor vira o padrão do novo tipo (`""`, `0`, `false`, `null`, `{}`, `[]`), e um aviso não bloqueante diz o que se perdeu e oferece "Desfazer".
+- **Objeto para array** mantém os valores em ordem e perde as chaves, com aviso.
+- **Array para objeto** usa as chaves `"0"`, `"1"`, … sem perda.
+
+## Inserir
+
+- Dentro do Nó, antes ou depois do Campo: valor, objeto ou array.
+- Surge uma linha provisória, só no Diagrama, com a chave em edição (num array, o valor).
+- Ela só entra no Texto ao confirmar, como um passo do desfazer. `Esc` ou um clique no Texto a descartam sem deixar rastro.
+
+## Mover
+
+Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar nem mover entre Nós.
+
+## Copiar
+
+- Copia o Campo ou o Nó como JSON, o valor, a chave ou o caminho.
+- O caminho é o JSONPath normalizado do RFC 9535, sempre com colchetes: `$['itens'][1]['nome']`.
+- Não há recortar, colar nem duplicar no Diagrama; colar se faz no Texto.
+
+## Apagar
+
+- Sem confirmação. Um aviso não bloqueante diz o que saiu ("Nó `det` e 12 Campos removidos") e oferece "Desfazer".
+- O Nó raiz não pode ser apagado.
+- Os [comentários do Campo](./documento.md#comentários) saem junto.
+
+## Navegação por teclado
+
+- `↑` e `↓` passam ao Campo anterior ou seguinte; `→` entra no Nó ligado ao Campo; `←` volta ao Campo pai. A vista acompanha.
+- Sem Seleção, as setas movem o canvas.
+- O canto do canvas mostra dicas de teclado conforme a Seleção.
+
+## Com Erro no Texto
+
+Seleção, navegação e cópia funcionam. As ações de edição aparecem desabilitadas, com a dica "Corrija o Erro na linha N".
+
+## Fora da v1
+
+Do menu do ToDiagram, ficam de fora a janela de edição estruturada, "abrir em nova aba" e "ir para Nó ligado".
+
+## Histórico
+
+Ticket: [interações de edição](https://github.com/edalcin/openJSONeditor/issues/15).

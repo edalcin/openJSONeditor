@@ -2,7 +2,7 @@
 
 Editor gráfico interativo de arquivos JSON, stand-alone para Windows, em Rust nativo puro (sem HTML, JavaScript ou WebView).
 
-O projeto está em planejamento. Comece por `docs/proximosPassos.md`.
+Comece por `docs/proximosPassos.md`. O comportamento do produto está em `docs/especificacao/`, única fonte vigente: ao mudar um comportamento, atualize-a no mesmo commit.
 
 ## Agent skills
 

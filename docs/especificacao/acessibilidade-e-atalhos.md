@@ -1,0 +1,90 @@
+---
+type: Specification
+title: Acessibilidade e atalhos
+description: O que o leitor de tela lê, foco por teclado, contraste e a lista completa de atalhos.
+tags: [especificacao, marco-1, acessibilidade, atalhos]
+---
+
+# Acessibilidade e atalhos
+
+## Leitor de tela
+
+- Todo controle tem nome, no idioma da interface. **Avisos** e **Erros** também são anunciados.
+- O **Texto** é lido. Limitação do GPUI Kit: acima de 1 MB, o leitor recebe só um trecho de até 4 KB em volta do cursor.
+- No **Diagrama**, só o item selecionado é anunciado ao navegar por setas: chave, valor, tipo e posição. O Diagrama inteiro não é exposto como árvore.
+- A v1 não declara conformidade com norma de acessibilidade. A conferência é feita pela UI Automation, não ouvindo o leitor de tela.
+
+## Foco
+
+- `F6` e `Shift+F6` percorrem em ciclo menu e barra, abas, Texto, Diagrama e outros painéis abertos.
+- `Tab` indenta no Texto e, fora dele, passa pelos controles da área.
+- A área e o controle com foco têm contorno. Diálogos prendem o foco e o devolvem ao fechar.
+
+## Contraste e tamanho
+
+- Temas de contraste do Windows não são tratados: o aplicativo segue com Claro ou Escuro.
+- "Tamanho do texto" do Windows não é seguido. Nos menus e diálogos vale só a escala de tela.
+
+## Atalhos
+
+Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do menu principal, logo antes de "Sobre", e por `F1`: um diálogo só de leitura, agrupado por área.
+
+### Em toda a janela
+
+| Ação | Atalho |
+|---|---|
+| Nova aba; abrir | `Ctrl+N`; `Ctrl+O` |
+| Salvar; salvar como | `Ctrl+S`; `Ctrl+Shift+S` |
+| Fechar aba | `Ctrl+W` |
+| Próxima aba; anterior | `Ctrl+Tab`; `Ctrl+Shift+Tab` |
+| Exportar imagem | `Ctrl+Shift+E` |
+| Configurações | `Ctrl+,` |
+| Próxima área; anterior | `F6`; `Shift+F6` |
+| Menu principal | `F10` |
+| Menu de contexto | `Shift+F10` ou tecla Menu |
+| Atalhos de teclado | `F1` |
+
+### No Texto e no Diagrama, conforme o foco
+
+| Ação | Atalho |
+|---|---|
+| Desfazer; refazer | `Ctrl+Z`; `Ctrl+Y` ou `Ctrl+Shift+Z` |
+| Buscar | `Ctrl+F` |
+| Na busca: próximo; anterior; fechar | `Enter`; `Shift+Enter`; `Esc` |
+| Aumentar; diminuir; voltar ao padrão | `Ctrl++`; `Ctrl+-`; `Ctrl+0` |
+
+- No Texto, os três últimos mudam a preferência de tamanho da letra em 1 px, e `Ctrl+0` volta a 13 px. A mudança fica salva e vale para todas as abas.
+- No Diagrama, mudam o zoom, e `Ctrl+0` volta a 100%.
+- `Ctrl` com a roda do mouse age no painel sob o ponteiro.
+- Na lista de resultados do Diagrama, `↓` e `↑` também passam ao próximo e ao anterior.
+
+### Só no Texto
+
+`Ctrl+H` substitui, `Tab` e `Shift+Tab` indentam, e valem as demais teclas de edição do GPUI Kit.
+
+### Só no Diagrama
+
+| Ação | Atalho |
+|---|---|
+| Navegar | setas |
+| Editar chave; editar valor | `F2`; `Enter` |
+| Inserir valor depois do **Campo** | `Insert` |
+| Mover | `Alt+↑` e `Alt+↓` |
+| **Recolher** ou expandir | `Espaço` |
+| Abrir o próximo **Lote**, na linha dele | `Espaço` ou `Enter` |
+| Copiar | `Ctrl+C` |
+| Apagar | `Delete` ou `Backspace` |
+| Subir a **Seleção** e limpar | `Esc` |
+| Enquadrar tudo | `Ctrl+9` |
+
+### Só no menu
+
+"Salvar tudo", inserir antes, inserir objeto ou array e trocar tipo.
+
+### Marco 2
+
+A **Árvore** usa as teclas do Diagrama, com `←` e `→` para recolher e expandir. A Árvore, a **Tabela** e a lista de **Violações** entram no ciclo do `F6`.
+
+## Histórico
+
+Ticket: [acessibilidade e atalhos](https://github.com/edalcin/openJSONeditor/issues/26).

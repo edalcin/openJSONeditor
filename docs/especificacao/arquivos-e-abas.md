@@ -1,0 +1,54 @@
+---
+type: Specification
+title: Arquivos e abas
+description: Abrir, salvar com segurança, reagir a mudanças no disco, fechar, restaurar e guardar dados do aplicativo.
+tags: [especificacao, marco-1, arquivos]
+---
+
+# Arquivos e abas
+
+## Abrir
+
+- Janela única com abas e uma só instância por usuário. Abrir pelo Explorer ou pela linha de comando cria uma aba na janela existente. Se o arquivo já estiver aberto, sua aba é ativada.
+- Formas de abrir:
+  - menu e `Ctrl+O`, com seleção de vários arquivos;
+  - arrastar e soltar um ou mais arquivos, um por aba;
+  - linha de comando com um ou mais caminhos;
+  - lista dos 10 recentes, que pode ser limpa;
+  - aba nova (`Ctrl+N`), para colar ou digitar.
+- "Abrir" e "Salvar como" começam na pasta do arquivo da aba ativa. Se a aba não tem arquivo, na última pasta usada, inclusive em sessões anteriores. Se nunca houve, na [pasta padrão](./configuracoes.md#pasta-padrão).
+
+## Salvar
+
+- Sempre por ação explícita: "Salvar", "Salvar como" e "Salvar tudo". O aplicativo nunca grava sozinho no arquivo do usuário.
+- **Documento** com **Erro** é salvo sem interromper; a barra de estado informa o Erro e leva até ele. Documento só com **Aviso** é salvo sem mensagem extra.
+- **Gravação segura:** grava um temporário na mesma pasta e o troca pelo original com `ReplaceFile`, que mantém permissões e atributos. Se a troca não for possível, guarda o conteúdo na área de recuperação e só então grava direto.
+- **Somente leitura ou sem permissão:** nada é forçado. A mensagem explica e oferece "Salvar como".
+- O Documento só deixa de constar como alterado depois da gravação confirmada.
+
+## Alteração por outro programa
+
+- **Aba sem alterações:** recarrega sozinha, com aviso discreto. A recarga entra no desfazer.
+- **Aba com alterações:** uma faixa oferece "Recarregar" ou "Manter a minha versão".
+- **Antes de salvar,** o disco é conferido outra vez. Se o arquivo mudou, o aplicativo pergunta antes de sobrescrever.
+- **Arquivo apagado ou movido:** a aba continua aberta, marcada como inexistente no disco, e salvar o recria.
+- A verificação ocorre por aviso do Windows e quando a janela recebe o foco, porque pastas de rede nem sempre avisam.
+
+## Fechar e restaurar
+
+- Fechar o aplicativo não pergunta nada. Ao abrir, voltam todas as abas, com alterações não salvas, Documentos sem arquivo e a vista que o **Diagrama** tinha. O mesmo vale após falha.
+- **Rascunhos** são gravados até 2 segundos após a última alteração, fora da thread da interface, só para Documentos com alterações não salvas. São apagados ao salvar ou descartar.
+- Fechar uma aba alterada pergunta: "Salvar", "Descartar" ou "Cancelar".
+- Se o arquivo mudou no disco entre as sessões, vale a faixa de "Alteração por outro programa".
+- **Com a restauração desligada,** fechar o aplicativo pergunta pelos Documentos alterados, e nenhum Rascunho é gravado, nem para recuperar após falha.
+
+## Dados do aplicativo
+
+- Preferências em `%APPDATA%`. Recentes, sessão, Rascunhos e log em `%LOCALAPPDATA%`.
+- As preferências são um arquivo JSON legível, que o próprio aplicativo abre para editar.
+- Rascunhos podem conter dados sensíveis e ficam no perfil do Windows sem criptografia extra. Risco aceito.
+- Regras do log em [Arquitetura](../arquitetura.md#integração-com-o-windows).
+
+## Histórico
+
+Tickets: [ciclo de vida dos arquivos](https://github.com/edalcin/openJSONeditor/issues/8), [configurações](https://github.com/edalcin/openJSONeditor/issues/19).

@@ -1,0 +1,47 @@
+---
+type: Specification
+title: Busca
+description: Busca e substituição no Texto e busca de Campos no Diagrama por trecho ou caminho.
+tags: [especificacao, marco-1, busca]
+---
+
+# Busca
+
+`Ctrl+F` abre a busca do painel com foco. Sem foco em nenhum, abre a do último usado. Sem **Diagrama**, por causa dos [limites de tamanho](./documento.md#limites-de-tamanho), só existe a do **Texto**.
+
+## No Texto
+
+- É a embutida no editor do GPUI Kit: diferenciar maiúsculas, palavra inteira e substituir. Sem expressão regular.
+- Limitação aceita: ao ignorar maiúsculas, só trata letras ASCII (`ação` não acha `AÇÃO`).
+- `Ctrl+H` substitui um ou todos, cada comando em um só passo do desfazer. Só o Texto substitui.
+- Funciona normalmente com **Erro**.
+
+## No Diagrama
+
+### Comparação
+
+- Sem opções: qualquer trecho, em chaves e valores juntos, sem diferenciar maiúsculas nem acentos (`acao` acha `Ação`).
+- Termo começado por `$` é um caminho: aceita ponto, colchetes, índice, curinga (`$.itens[*].nome`) e qualquer profundidade (`$..nome`), inclusive o formato de "Copiar caminho". Sem filtros, fatias nem funções. Caminho incompleto ou inválido mostra "Caminho inválido".
+- Compara o valor como o Diagrama o mostra (escapes decodificados, números como escritos), por inteiro mesmo se cortado na tela. Resumos como `{3 chaves}` não contam. Cada **Campo** conta uma vez.
+
+### Resultados
+
+- Lista rolável com contagem ("3 de 27"), caminho e valor, na ordem do **Documento**. Clicar vai direto ao resultado.
+- Digitar só destaca, com a procura em segundo plano. A vista se move no primeiro `Enter`, para o primeiro resultado depois da **Seleção**. No fim, dá a volta.
+- O Campo recolhido ou a linha do **Lote** mostra quantos resultados esconde. Ir até um resultado abre só o caminho até ele, que continua aberto depois.
+- Ir até um resultado o seleciona, e o Texto acompanha. Com a busca aberta, nada esmaece. `Esc` fecha a busca e mantém o Campo selecionado.
+- Se o Documento muda com a busca aberta, os resultados se atualizam, e o atual é mantido se ainda existir.
+- O termo é guardado por aba até fechá-la e vem selecionado ao reabrir a caixa. Não vai para o perfil.
+
+### Com Erro
+
+- Procura e seleciona na última versão válida, congelada. A faixa "Desatualizado" serve de aviso.
+- O Texto acompanha, com a posição corrigida pelas edições feitas desde essa versão. Se o trecho foi apagado, o Texto fica parado.
+
+## Marco 2
+
+A mesma busca de Campos vale para a **Árvore** e a **Tabela**. Um **Campo oculto** aparece na lista com uma marca; ir até ele leva ao **Nó** pai e à linha "N Campos ocultos".
+
+## Histórico
+
+Ticket: [busca](https://github.com/edalcin/openJSONeditor/issues/22).

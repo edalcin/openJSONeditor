@@ -1,0 +1,49 @@
+---
+type: Specification
+title: Distribuição no Windows
+description: Instalador .msi por usuário, integridade da atualização, integração contínua e publicação de versões.
+tags: [especificacao, marco-1, distribuicao, windows]
+---
+
+# Distribuição no Windows
+
+## Requisitos
+
+Windows 10 1903 ou mais novo e Windows 11, x64, com placa de vídeo DirectX 11. O Arm64 roda o `.msi` x64 por emulação, sem garantia.
+
+## Instalador
+
+- Cada versão publica só o `.msi`, sem executável solto.
+- Instala só para o usuário atual, em `%LocalAppData%\Programs\openJSONeditor`, com registro no HKCU, sem pedir administrador.
+- Cria atalho só no menu Iniciar.
+- Registra o openJSONeditor só como candidato no "Abrir com" de `.json` (ProgID, OpenWithProgids e Capabilities), sem mudar o padrão.
+- Atualiza a versão anterior (MajorUpgrade) e recusa instalar uma mais antiga por cima de uma mais nova.
+- A desinstalação remove o registro e mantém os dados do perfil. O README diz quais pastas apagar.
+- É feito com WiX v6, como `dotnet tool` na CI, com o `.wxs` no repositório.
+
+## Integridade da atualização
+
+- Só HTTPS, só domínios do GitHub e só o Release estável mais recente do próprio repositório. Pré-lançamentos e rascunhos são ignorados.
+- O SHA-256 do `.msi` baixado é conferido contra o `digest` que a API do GitHub informa.
+
+Fluxo na interface: [Atualização pelo aplicativo](./configuracoes.md#atualização-pelo-aplicativo).
+
+## Assinatura
+
+A v1 sai sem assinatura, e o README explica o aviso do SmartScreen. A candidatura à SignPath Foundation corre em paralelo, sem atrasar a v1.
+
+## Integração contínua
+
+GitHub Actions:
+
+- **A cada push em `main`:** build, testes, `clippy`, `cargo-deny` (vulnerabilidades e licenças, recusando copyleft forte) e o `.msi` como artefato, sem Release.
+- **A cada tag `vX.Y.Z`:** gera o `.msi` e publica um GitHub Release estável. A CI recusa uma tag diferente da versão do `Cargo.toml`.
+- **Dependabot** semanal para crates e actions.
+
+## Limite de tamanho
+
+Executável de até 30 MB. Passar disso reabre a discussão. O número de crates é acompanhado, sem teto.
+
+## Histórico
+
+Tickets: [distribuição](https://github.com/edalcin/openJSONeditor/issues/17), [bibliotecas candidatas](https://github.com/edalcin/openJSONeditor/issues/10).

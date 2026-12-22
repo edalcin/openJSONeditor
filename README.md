@@ -11,7 +11,7 @@ tags: [json, editor, windows, rust]
 
 É um aplicativo leve para Windows, que roda no seu computador, sem conta, sem nuvem e sem enviar seus arquivos para lugar nenhum.
 
-> **Em planejamento.** Ainda não há código nem versão para baixar. Este documento descreve o que está decidido para a primeira versão.
+> **Especificado, ainda sem código.** Não há versão para baixar. Este documento resume a [especificação da primeira versão](docs/especificacao/index.md).
 
 ## Por que você vai gostar
 
@@ -36,7 +36,8 @@ Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versã
 ## Acompanhar o projeto
 
 - [Próximos passos](docs/proximosPassos.md): estado atual e o que falta.
-- [Mapa da especificação](https://github.com/edalcin/openJSONeditor/issues/1): decisões tomadas e em aberto.
+- [Especificação da v1](docs/especificacao/index.md): como o aplicativo vai se comportar.
+- [Milestones](https://github.com/edalcin/openJSONeditor/milestones): o que falta implementar em cada marco.
 - [Glossário](GLOSSARY.md): termos usados no projeto.
 - [Índice da documentação](docs/index.md).
 

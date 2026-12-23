@@ -50,7 +50,6 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 ## Provisório
 
 - Fechar a janela pergunta por cada Documento alterado, e as abas não voltam ao reabrir. Com os [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34), vale a especificação.
-- Arrastar e soltar arquivos na janela não foi conferido em execução, porque exigiria tomar o mouse do usuário. A issue das [abas](https://github.com/edalcin/openJSONeditor/issues/33) só fecha depois disso.
 - Salvar ainda não confere se outro programa mudou o arquivo, o que também faz parte dos Rascunhos.
 - Reiniciar o Windows ou sair da sessão fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento. Os Rascunhos resolvem.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.

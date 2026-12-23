@@ -48,7 +48,6 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 - Só há um Documento por vez. Abrir outro ou fechar a janela com alterações pergunta "Salvar", "Descartar" ou "Cancelar". Com [abas](https://github.com/edalcin/openJSONeditor/issues/33) e [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34), vale a especificação.
 - Salvar ainda não confere se outro programa mudou o arquivo, o que também faz parte dos Rascunhos.
 - Reiniciar o Windows ou sair da sessão fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento. Os Rascunhos resolvem.
-- O teto de tamanho está em 512 MB, só para avaliação, e acima de 50 MB o Texto fica sem cores. A especificação ainda diz 50 MB: o valor final sai do [mapa dos arquivos com mais de 50 MB](https://github.com/edalcin/openJSONeditor/issues/54), que espera o retorno do usuário.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
 
 ## Riscos a comprovar cedo

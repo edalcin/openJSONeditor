@@ -19,7 +19,7 @@ tags: [json, editor, windows, rust]
 - **Seu arquivo continua seu.** Editar pelo diagrama altera só o trecho tocado e imita a formatação ao redor. Comentários, recuo, fins de linha, chaves duplicadas e números escritos à mão ficam exatamente como estavam, e um `git diff` mostra só o que você mudou.
 - **Sem sustos com erros de digitação.** Enquanto o texto está incompleto, o diagrama espera, marcado como desatualizado, e aponta a linha do problema. Você pode salvar mesmo assim.
 - **Um único desfazer.** Ctrl+Z volta qualquer mudança, feita no texto, no diagrama ou por outro programa que alterou o arquivo.
-- **Feito para arquivos grandes.** Fluido até 5 MB ou 50 mil nós. Acima disso, até 50 MB, abre o texto para você trabalhar.
+- **Feito para arquivos grandes.** Fluido até 5 MB ou 50 mil nós. Acima disso, até 512 MB, abre o texto para você trabalhar e gera o diagrama quando você pedir.
 - **Tudo no lugar ao voltar.** Várias abas em uma janela; abas e alterações não salvas reaparecem quando você reabre o aplicativo.
 - **Local e autônomo.** Nada de login, assinatura ou conexão obrigatória.
 - **Em português e inglês.** Segue o idioma do Windows, com opção para trocar.

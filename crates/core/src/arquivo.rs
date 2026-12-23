@@ -9,7 +9,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-/// Maior arquivo que o aplicativo abre, em bytes. Provisório, até a decisão da issue #57.
+/// Maior arquivo que o aplicativo abre, em bytes.
 pub const TAMANHO_MAXIMO: u64 = 512 * 1024 * 1024;
 
 const BOM_UTF8: &[u8] = &[0xEF, 0xBB, 0xBF];

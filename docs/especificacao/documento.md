@@ -24,8 +24,9 @@ tags: [especificacao, marco-1, documento]
 | Faixa | Comportamento |
 |---|---|
 | Até 5 MB e até 50 mil **Nós** | Edição fluida, com Texto e Diagrama. |
-| Acima de um desses limites, até 50 MB | Abre só o Texto, editável. O Diagrama fica desligado, com aviso e a ação "Gerar mesmo assim", sem garantia de fluidez. Se o limite for cruzado durante a edição, o Diagrama continua ligado e só aparece o aviso. |
-| Acima de 50 MB | Não abre. A mensagem informa o limite. |
+| Acima de um desses limites, até 512 MB | Abre só o Texto, editável. O Diagrama fica desligado, com aviso e a ação "Gerar mesmo assim", sem garantia de fluidez. Se o limite for cruzado durante a edição, o Diagrama continua ligado e só aparece o aviso. |
+| Acima de 50 MB, até 512 MB | Como na faixa anterior, e o Texto fica sem cores, para economizar memória. |
+| Acima de 512 MB | Não abre. A mensagem informa o limite. |
 | Mais de 512 níveis de aninhamento | Abre só o Texto, com aviso e sem opção de gerar o Diagrama. |
 
 ## Sincronização

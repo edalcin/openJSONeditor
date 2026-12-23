@@ -13,7 +13,7 @@ Teclas em [Acessibilidade e atalhos](./acessibilidade-e-atalhos.md#atalhos).
 
 - Clicar seleciona um **Nó** ou um **Campo**. Os ramos sem relação esmaecem; os ancestrais até o **Nó raiz** e a subárvore ficam nítidos. O **Texto** destaca o trecho e rola até ele.
 - `Esc` sobe do Campo para o Nó e depois limpa a **Seleção**.
-- **Do Texto para o Diagrama:** o cursor no Texto leva a vista ao Nó correspondente e marca levemente o Campo sob o cursor, sem selecionar nem esmaecer. A vista só se move quando o cursor muda de Nó. Uma [preferência](./configuracoes.md#configurações) desliga isso.
+- **Do Texto para o Diagrama:** o cursor no Texto leva a vista ao Nó correspondente e marca levemente o Campo sob o cursor, sem selecionar nem esmaecer. A vista só se move quando o cursor muda de Nó. No espaço antes de um item, como a indentação, vale o item. Um Campo recolhido continua recolhido, e a marca fica nele. Uma [preferência](./configuracoes.md#configurações) desliga isso.
 - **Várias:** `Shift+clique` soma Nós ou Campos. A única ação em conjunto é apagar, em um só passo do desfazer. Com vários selecionados, nada esmaece.
 
 ## Ações
@@ -60,7 +60,7 @@ Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar
 
 ## Navegação por teclado
 
-- `↑` e `↓` passam ao Campo anterior ou seguinte; `→` entra no Nó ligado ao Campo; `←` volta ao Campo pai. A vista acompanha.
+- `↑` e `↓` passam ao Campo anterior ou seguinte; `→` entra no Nó ligado ao Campo; `←` volta ao Campo pai. A vista acompanha. Ao fim de um Nó de array, `↑` e `↓` passam ao Nó vizinho do mesmo array. Em um Campo recolhido, `→` o expande.
 - Sem Seleção, as setas movem o canvas.
 - O canto do canvas mostra dicas de teclado conforme a Seleção.
 

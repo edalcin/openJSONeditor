@@ -2,12 +2,13 @@
 
 mod desenho;
 mod edicao;
+mod selecao;
 
 use crate::{
     documento::{DiagramaTrocado, Documento},
     tema::CoresDoDiagrama,
 };
-use desenho::Desenho;
+use desenho::{Desenho, ZOOM_DO_TEXTO};
 use edicao::Edicao;
 use gpui_kit::{
     assets::IconName,
@@ -22,6 +23,7 @@ use gpui_kit::{
 use openjsoneditor_core::{
     layout::{Diagrama, Retangulo},
     projecao::{Limite, Linha},
+    selecao::Direcao,
 };
 use rust_i18n::t;
 use std::sync::Arc;
@@ -36,7 +38,10 @@ actions!(
         MoverParaCima,
         MoverParaBaixo,
         MoverParaEsquerda,
-        MoverParaDireita
+        MoverParaDireita,
+        Alternar,
+        Entrar,
+        Subir
     ]
 );
 
@@ -71,6 +76,9 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("down", MoverParaBaixo, contexto),
         KeyBinding::new("left", MoverParaEsquerda, contexto),
         KeyBinding::new("right", MoverParaDireita, contexto),
+        KeyBinding::new("space", Alternar, contexto),
+        KeyBinding::new("enter", Entrar, contexto),
+        KeyBinding::new("escape", Subir, contexto),
         KeyBinding::new("ctrl-z", Undo, contexto),
         KeyBinding::new("ctrl-y", Redo, contexto),
     ]);
@@ -131,6 +139,20 @@ struct Arraste {
     moveu: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Revelar {
+    Selecao,
+    Cursor,
+}
+
+/// O que um clique faz em um ponto do Diagrama, além de selecionar.
+enum Acao {
+    /// Abrir o próximo Lote do objeto ou array.
+    Lote(usize),
+    /// Recolher ou expandir o Campo do item.
+    Recolher(usize),
+}
+
 pub struct VisaoDoDiagrama {
     documento: Entity<Documento>,
     /// Ausente até o primeiro Diagrama aparecer.
@@ -141,20 +163,35 @@ pub struct VisaoDoDiagrama {
     foco: FocusHandle,
     /// Valor em edição no próprio Diagrama.
     edicao: Option<Edicao>,
-    _assinaturas: [Subscription; 2],
+    /// Item do Nó com o cursor do Texto. A vista só o segue quando ele muda.
+    no_do_cursor: Option<usize>,
+    /// Campo com o cursor do Texto.
+    marca: Option<usize>,
+    /// O que levar para a vista no próximo Diagrama.
+    a_revelar: Option<Revelar>,
+    _assinaturas: [Subscription; 3],
 }
 
 impl VisaoDoDiagrama {
-    pub fn nova(documento: Entity<Documento>, cx: &mut Context<Self>) -> Self {
+    pub fn nova(documento: Entity<Documento>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mudancas = cx.observe(&documento, |_, _, cx| cx.notify());
-        let trocas = cx.subscribe(&documento, |visao, _, troca: &DiagramaTrocado, cx| {
-            visao.acompanhar_edicao(troca, cx);
-            // O Nó que está sendo editado continua no mesmo lugar da tela.
-            if let Some(vista) = &mut visao.vista {
-                vista.x += troca.deslocamento.0;
-                vista.y += troca.deslocamento.1;
+        let trocas =
+            cx.subscribe_in(&documento, window, |visao, _, troca: &DiagramaTrocado, window, cx| {
+                visao.acompanhar_edicao(troca, cx);
+                // O Nó que está sendo editado continua no mesmo lugar da tela.
+                if let Some(vista) = &mut visao.vista {
+                    vista.x += troca.deslocamento.0;
+                    vista.y += troca.deslocamento.1;
+                }
+                visao.acompanhar_cursor(troca, window, cx);
+                cx.notify();
+            });
+        let texto = documento.read(cx).texto().clone();
+        let cursor = cx.observe_in(&texto, window, |visao, texto, window, cx| {
+            // Só o que o usuário faz no Texto. Selecionar no Diagrama também move o cursor.
+            if texto.focus_handle(cx).is_focused(window) {
+                visao.seguir_cursor(true, cx);
             }
-            cx.notify();
         });
         Self {
             documento,
@@ -163,7 +200,10 @@ impl VisaoDoDiagrama {
             arraste: None,
             foco: cx.focus_handle(),
             edicao: None,
-            _assinaturas: [mudancas, trocas],
+            no_do_cursor: None,
+            marca: None,
+            a_revelar: None,
+            _assinaturas: [mudancas, trocas, cursor],
         }
     }
 
@@ -173,21 +213,28 @@ impl VisaoDoDiagrama {
         *self.vista.get_or_insert_with(|| Vista::enquadrada(diagrama, area, ZOOM_AO_ABRIR))
     }
 
-    /// Objeto ou array cujo próximo Lote é aberto por um clique no ponto.
-    fn lote_em(&self, diagrama: &Diagrama, na_tela: Point<Pixels>) -> Option<usize> {
-        let (x, y) = self.vista?.ponto(na_tela, self.area);
+    fn acao_em(&self, diagrama: &Diagrama, na_tela: Point<Pixels>) -> Option<Acao> {
+        let vista = self.vista?;
+        let (x, y) = vista.ponto(na_tela, self.area);
         let (no, campo) = diagrama.em(x, y)?;
-        let projecao = diagrama.projecao();
-        matches!(projecao.campos()[campo?].linha, Linha::Mais { .. })
-            .then(|| projecao.nos()[no].item)
-            .flatten()
+        let campo = campo?;
+        match diagrama.projecao().campos()[campo].linha {
+            Linha::Mais { .. } => diagrama.projecao().nos()[no].item.map(Acao::Lote),
+            Linha::Valor { item, .. } => {
+                // O botão some junto com o texto.
+                let botao = diagrama.botao(no, campo).filter(|_| vista.zoom >= ZOOM_DO_TEXTO)?;
+                botao.contem(x, y).then_some(Acao::Recolher(item))
+            }
+            Linha::DocumentoVazio => None,
+        }
     }
 
     /// Faz no Texto uma ação do desfazer. Durante uma edição, ela é do valor em edição.
-    fn no_texto(&self, acao: &dyn Action, window: &mut Window, cx: &mut App) {
+    fn no_texto(&mut self, acao: &dyn Action, window: &mut Window, cx: &mut App) {
         if self.edicao.is_none() {
             let foco = self.documento.read(cx).texto().focus_handle(cx);
             foco.dispatch_action(acao, window, cx);
+            self.a_revelar = Some(Revelar::Cursor);
         }
     }
 
@@ -242,9 +289,15 @@ impl VisaoDoDiagrama {
             return;
         }
         let Some(diagrama) = self.documento.read(cx).diagrama().cloned() else { return };
-        if let Some(item) = self.lote_em(&diagrama, evento.position) {
-            self.documento.update(cx, |documento, cx| documento.abrir_lote(&diagrama, item, cx));
-        } else if evento.click_count == 2 {
+        if let Some(acao) = self.acao_em(&diagrama, evento.position) {
+            self.documento.update(cx, |documento, cx| match acao {
+                Acao::Lote(item) => documento.abrir_lote(&diagrama, item, cx),
+                Acao::Recolher(item) => documento.recolher(&diagrama, item, cx),
+            });
+            return;
+        }
+        self.selecionar_em(&diagrama, evento.position, evento.modifiers.shift, cx);
+        if evento.click_count == 2 {
             self.editar_em(&diagrama, evento.position, window, cx);
         }
     }
@@ -253,6 +306,7 @@ impl VisaoDoDiagrama {
         let desatualizado = self.documento.read(cx).erro().is_some();
         let cores = CoresDoDiagrama::do_tema(cx);
         let visao = cx.entity();
+        let destaques = self.destaques(&diagrama, cx);
         let arrastando = self.arraste.as_ref().is_some_and(|arraste| arraste.moveu);
         let para_preparar = (visao.clone(), diagrama.clone());
         canvas(
@@ -262,16 +316,17 @@ impl VisaoDoDiagrama {
                 (vista, window.insert_hitbox(area, HitboxBehavior::Normal))
             },
             move |area, (vista, hitbox), window, cx| {
-                Desenho { diagrama: &diagrama, vista, area, cores }.pintar(window, cx);
+                Desenho { diagrama: &diagrama, vista, area, cores, destaques: &destaques }
+                    .pintar(window, cx);
                 if desatualizado {
                     window.paint_quad(fill(area, cores.fundo.opacity(0.55)));
                 }
 
-                let sobre_lote =
-                    visao.read(cx).lote_em(&diagrama, window.mouse_position()).is_some();
+                let sobre_acao =
+                    visao.read(cx).acao_em(&diagrama, window.mouse_position()).is_some();
                 if arrastando {
                     window.set_cursor_style(CursorStyle::ClosedHand, &hitbox);
-                } else if sobre_lote {
+                } else if sobre_acao {
                     window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
                 }
                 // Na janela toda, porque o arraste pode sair do Diagrama.
@@ -285,8 +340,8 @@ impl VisaoDoDiagrama {
                             visao.arrastar(evento, cx);
                             // Só para trocar o cursor do mouse.
                             let agora = hitbox.is_hovered(window)
-                                && visao.lote_em(&diagrama, evento.position).is_some();
-                            if agora != sobre_lote {
+                                && visao.acao_em(&diagrama, evento.position).is_some();
+                            if agora != sobre_acao {
                                 cx.notify();
                             }
                         });
@@ -393,7 +448,8 @@ impl Render for VisaoDoDiagrama {
             .id("diagrama")
             .role(Role::Canvas)
             .aria_label(t!("diagrama.nome"))
-            .key_context(CONTEXTO)
+            // Na caixa de edição, as teclas são dela.
+            .when(self.edicao.is_none(), |tela| tela.key_context(CONTEXTO))
             .track_focus(&self.foco)
             .relative()
             .size_full()
@@ -425,18 +481,24 @@ impl Render for VisaoDoDiagrama {
             }))
             .on_action(cx.listener(|visao, _: &EnquadrarTudo, _, cx| visao.enquadrar_tudo(cx)))
             .on_action(cx.listener(|visao, _: &MoverParaCima, _, cx| {
-                visao.mover(0., -PASSO_DA_SETA, cx);
+                visao.seta(Direcao::Acima, cx);
             }))
             .on_action(cx.listener(|visao, _: &MoverParaBaixo, _, cx| {
-                visao.mover(0., PASSO_DA_SETA, cx);
+                visao.seta(Direcao::Abaixo, cx);
             }))
             .on_action(cx.listener(|visao, _: &MoverParaEsquerda, _, cx| {
-                visao.mover(-PASSO_DA_SETA, 0., cx);
+                visao.seta(Direcao::Fora, cx);
             }))
             .on_action(cx.listener(|visao, _: &MoverParaDireita, _, cx| {
-                visao.mover(PASSO_DA_SETA, 0., cx);
+                visao.seta(Direcao::Dentro, cx);
             }))
+            .on_action(cx.listener(|visao, _: &Alternar, _, cx| visao.alternar(cx)))
+            .on_action(cx.listener(|visao, _: &Entrar, window, cx| visao.entrar(window, cx)))
+            .on_action(cx.listener(|visao, _: &Subir, _, cx| visao.subir(cx)))
             .children(diagrama.map(|diagrama| self.tela(diagrama, cx)))
+            .children(self.para_o_leitor(cx))
+            .children(self.valor_inteiro(cx))
+            .child(self.dicas(cx))
             .children(self.campo_em_edicao(cx))
             .children(self.faixa(cx))
             .into_any_element()

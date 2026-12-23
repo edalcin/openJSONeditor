@@ -31,6 +31,10 @@ const ENTRE_CHAVE_E_VALOR: f64 = 14.;
 const ENTRE_AMOSTRA_E_VALOR: f64 = 5.;
 const LINHAS_POR_CAMPO: usize = 3;
 
+/// Lado do botão de Recolher, e o seu espaço até o valor.
+pub const BOTAO: f64 = 14.;
+const ENTRE_VALOR_E_BOTAO: f64 = 10.;
+
 const ENTRE_COLUNAS: f64 = 72.;
 const ENTRE_SUBARVORES: f64 = 18.;
 const ENTRE_TRONCOS: f64 = 7.;
@@ -93,7 +97,7 @@ impl Retangulo {
             && outro.y <= self.baixo()
     }
 
-    fn contem(self, x: f64, y: f64) -> bool {
+    pub fn contem(self, x: f64, y: f64) -> bool {
         self.x <= x && x <= self.direita() && self.y <= y && y <= self.baixo()
     }
 }
@@ -132,6 +136,13 @@ pub struct Conexao {
     tronco: f64,
     /// Nós ligados, em sequência de cima para baixo.
     pub filhos: Range<usize>,
+}
+
+impl Conexao {
+    /// Só a parte que chega a estes Nós.
+    pub fn ate(&self, filhos: Range<usize>) -> Self {
+        Self { filhos, ..self.clone() }
+    }
 }
 
 /// Parte de uma Conexão.
@@ -239,6 +250,23 @@ impl Diagrama {
     /// Topo do Campo, no Diagrama.
     pub fn topo_do_campo(&self, no: usize, campo: usize) -> f64 {
         self.caixas[no].y + self.posicoes[campo].y
+    }
+
+    /// Linha inteira do Campo, de borda a borda do Nó.
+    pub fn linha_do_campo(&self, no: usize, campo: usize) -> Retangulo {
+        let altura = self.posicoes[campo].linhas as f64 * ALTURA_DA_LINHA;
+        Retangulo { y: self.topo_do_campo(no, campo), altura, ..self.caixas[no] }
+    }
+
+    /// Botão de Recolher. Ausente se nada parte do Campo.
+    pub fn botao(&self, no: usize, campo: usize) -> Option<Retangulo> {
+        let Campo { filhos, recolhido, .. } = self.campo(campo);
+        (*recolhido || !filhos.is_empty()).then(|| Retangulo {
+            x: self.caixas[no].direita() - MARGEM - BOTAO,
+            y: self.topo_do_campo(no, campo) + (ALTURA_DA_LINHA - BOTAO) / 2.,
+            largura: BOTAO,
+            altura: BOTAO,
+        })
     }
 
     /// Onde começam os valores dos Campos com chave, no Diagrama.
@@ -446,7 +474,10 @@ impl Diagrama {
             let maior = exibido.valor.iter().map(|linha| colunas(linha)).max().unwrap_or(0);
             let antes = if exibido.chave.is_some() { largura_das_chaves } else { 0. };
             let recuo = if exibido.amostra.is_some() { Self::recuo_da_amostra() } else { 0. };
-            largura = largura.max(antes + recuo + maior as f64 * COLUNA);
+            let Campo { filhos, recolhido, .. } = self.campo(campo);
+            let com_botao = *recolhido || !filhos.is_empty();
+            let botao = if com_botao { ENTRE_VALOR_E_BOTAO + BOTAO } else { 0. };
+            largura = largura.max(antes + recuo + maior as f64 * COLUNA + botao);
             let linhas = exibido.valor.len();
             self.posicoes.push(Posicao { y, linhas });
             y += linhas as f64 * ALTURA_DA_LINHA;

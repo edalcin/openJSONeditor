@@ -53,6 +53,13 @@ pub struct Item {
     fim: u32,
 }
 
+impl Item {
+    /// Do começo da chave, se houver, ao fim do valor.
+    pub fn trecho(&self) -> Range<usize> {
+        self.chave.unwrap_or(self.valor).intervalo().start..self.valor.intervalo().end
+    }
+}
+
 /// Documento sem Erro.
 #[derive(Debug, Default)]
 pub struct Estrutura {

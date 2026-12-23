@@ -217,8 +217,7 @@ impl<'a> Membros<'a> {
     }
 
     fn inicio_do_item(&self, indice: usize) -> usize {
-        let item = self.conteudo.item(self.itens[indice]);
-        item.chave.unwrap_or(item.valor).intervalo().start
+        self.conteudo.item(self.itens[indice]).trecho().start
     }
 
     fn comentarios(&self, trecho: Range<usize>) -> &'a [Trecho] {
@@ -426,8 +425,7 @@ impl<'a> Membros<'a> {
             .take(AMOSTRA_DO_RECUO);
         for (aberto, filho) in com_filho {
             let abertura = self.conteudo.item(aberto).valor.intervalo().start;
-            let filho = self.conteudo.item(filho);
-            let inicio = filho.chave.unwrap_or(filho.valor).intervalo().start;
+            let inicio = self.conteudo.item(filho).trecho().start;
             if !self.texto[abertura..inicio].contains(QUEBRA) {
                 continue;
             }

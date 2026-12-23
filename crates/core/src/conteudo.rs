@@ -205,6 +205,17 @@ pub fn origem(
     seguir(indice, novo, antigo, mudancas.iter().rev().map(|mudanca| mudanca.invertida()))
 }
 
+/// Onde uma posição do Texto antigo ficou no novo. Ausente se ela foi reescrita.
+pub fn avancar(posicao: usize, mudancas: &[Mudanca]) -> Option<usize> {
+    mudancas.iter().try_fold(posicao, |posicao, mudanca| mudanca.mover(posicao)).ok()
+}
+
+/// Onde uma posição do Texto novo estava no antigo. Inverso de [`avancar`].
+pub fn recuar(posicao: usize, mudancas: &[Mudanca]) -> Option<usize> {
+    let mut inversas = mudancas.iter().rev().map(|mudanca| mudanca.invertida());
+    inversas.try_fold(posicao, |posicao, mudanca| mudanca.mover(posicao)).ok()
+}
+
 fn seguir(
     indice: usize,
     de: &Conteudo,

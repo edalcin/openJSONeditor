@@ -13,3 +13,4 @@ pub mod idioma;
 pub mod layout;
 pub mod projecao;
 mod quebra;
+pub mod selecao;

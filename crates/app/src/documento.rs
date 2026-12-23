@@ -2,19 +2,27 @@
 
 use crate::janela::nome_de;
 use gpui_kit::{
-    component::input::{EditorState, InputEditsEvent, RopeExt as _},
+    component::{
+        ActiveTheme as _, Theme,
+        input::{
+            EditorState, InputEditsEvent, RangeDecoration, RangeDecorationCollection,
+            RangeDecorationStyle, RopeExt as _,
+        },
+    },
     *,
 };
 use openjsoneditor_core::{
     analise::{Erro, Falha, Trecho},
     arquivo::{self, Codificacao, FalhaAoGravar},
-    conteudo::{Conteudo, Mudanca},
+    conteudo::{Conteudo, Mudanca, avancar, recuar},
     edicao::{Recusa, Troca},
     layout::{Contagem, Diagrama, Rotulos},
-    projecao::{Cores, Limite, Lotes, Projecao, TAMANHO_FLUIDO},
+    projecao::{Cores, Dobras, Limite, Projecao, TAMANHO_FLUIDO, TipoDeNo},
+    selecao::Alvo,
 };
 use rust_i18n::t;
 use std::{
+    ops::Range,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
@@ -28,6 +36,9 @@ const ESPERA_DO_ERRO: Duration = Duration::from_millis(500);
 
 /// Tempo sem digitar até analisar um Texto acima do tamanho fluido, que é copiado por inteiro.
 const ESPERA_DO_TEXTO_GRANDE: Duration = Duration::from_millis(500);
+
+/// Quantos Lotes o cursor do Texto pode abrir de uma vez. Mostrar mais deixaria o Diagrama lento.
+const LOTES_PELO_CURSOR: usize = 50;
 
 /// De onde o Documento veio, e para onde volta ao ser salvo.
 pub struct Origem {
@@ -62,13 +73,18 @@ pub struct Documento {
     ligado: bool,
     /// O usuário pediu o Diagrama apesar do limite.
     forcado: bool,
-    /// Lotes abertos, na versão mostrada no Diagrama.
-    lotes: Lotes,
+    /// Lotes abertos e Campos recolhidos, na versão mostrada no Diagrama.
+    dobras: Dobras,
     cores: Cores,
+    /// O que está selecionado, na versão mostrada no Diagrama.
+    selecao: Vec<Alvo>,
+    /// A Seleção, no Texto.
+    destaque: RangeDecorationCollection,
     /// Aviso mostrado na barra de estado.
     aviso_atual: usize,
     espera_do_erro: Option<Task<()>>,
     _mudancas: Subscription,
+    _tema: Subscription,
 }
 
 /// Por que uma edição do Diagrama não foi feita.
@@ -94,21 +110,21 @@ impl EventEmitter<DiagramaTrocado> for Documento {}
 enum Trabalho {
     /// Analisar o Texto e refazer o Diagrama.
     Texto,
-    /// Refazer o Diagrama da mesma versão, com outros Lotes.
-    Lotes,
+    /// Refazer o Diagrama da mesma versão, com outros Lotes ou Campos recolhidos.
+    Dobras,
 }
 
 #[derive(Default)]
 struct Pendente {
     texto: bool,
-    lotes: bool,
+    dobras: bool,
 }
 
 /// O que um trabalho precisa para refazer o Diagrama.
 struct Pedido {
     anterior: Option<Arc<Diagrama>>,
     mudancas: Vec<Mudanca>,
-    lotes: Lotes,
+    dobras: Dobras,
     cores: Cores,
     cursor: usize,
     rotulos: Rotulos,
@@ -121,14 +137,14 @@ struct Resultado {
     limite: Option<Limite>,
     /// Ausente se o limite o desliga.
     diagrama: Option<Diagrama>,
-    lotes: Lotes,
+    dobras: Dobras,
     cores: Cores,
     deslocamento: (f64, f64),
 }
 
 impl Pedido {
     fn executar(self, conteudo: Arc<Conteudo>, cancelar: &AtomicBool) -> Result<Resultado, Falha> {
-        let Self { anterior, mudancas, lotes, mut cores, cursor, rotulos, ligado, forcado } = self;
+        let Self { anterior, mudancas, dobras, mut cores, cursor, rotulos, ligado, forcado } = self;
         let limite = Limite::de(&conteudo);
         let gerar = ligado
             || match limite {
@@ -138,22 +154,22 @@ impl Pedido {
             };
         if !gerar {
             let deslocamento = (0., 0.);
-            return Ok(Resultado { conteudo, limite, diagrama: None, lotes, cores, deslocamento });
+            return Ok(Resultado { conteudo, limite, diagrama: None, dobras, cores, deslocamento });
         }
-        let lotes = match &anterior {
+        let dobras = match &anterior {
             Some(anterior) if !Arc::ptr_eq(anterior.projecao().conteudo(), &conteudo) => {
-                lotes.acompanhar(anterior.projecao().conteudo(), &conteudo, &mudancas)
+                dobras.acompanhar(anterior.projecao().conteudo(), &conteudo, &mudancas)
             }
-            _ => lotes,
+            _ => dobras,
         };
-        let projecao = Projecao::nova(conteudo.clone(), &lotes, &mut cores, cancelar);
+        let projecao = Projecao::nova(conteudo.clone(), &dobras, &mut cores, cancelar);
         let diagrama = projecao
             .and_then(|projecao| Diagrama::novo(projecao, rotulos, cancelar))
             .ok_or(Falha::Cancelada)?;
         let deslocamento = anterior
             .map_or((0., 0.), |anterior| diagrama.deslocamento(&anterior, &mudancas, cursor));
         let diagrama = Some(diagrama);
-        Ok(Resultado { conteudo, limite, diagrama, lotes, cores, deslocamento })
+        Ok(Resultado { conteudo, limite, diagrama, dobras, cores, deslocamento })
     }
 }
 
@@ -169,6 +185,8 @@ impl Documento {
             }));
             documento.texto_mudou(cx);
         });
+        let destaque =
+            texto.update(cx, |texto, cx| texto.create_range_decorations_collection(Vec::new(), cx));
         let mut documento = Self {
             texto,
             origem,
@@ -178,18 +196,21 @@ impl Documento {
             ultima_mudanca: Instant::now(),
             mudancas: Vec::new(),
             edicao: None,
-            pendente: Pendente { texto: true, lotes: false },
+            pendente: Pendente { texto: true, dobras: false },
             em_andamento: None,
             analise: None,
             diagrama: None,
             limite: None,
             ligado: false,
             forcado: false,
-            lotes: Lotes::default(),
+            dobras: Dobras::default(),
             cores: Cores::default(),
+            selecao: Vec::new(),
+            destaque,
             aviso_atual: 0,
             espera_do_erro: None,
             _mudancas: mudancas,
+            _tema: cx.observe_global::<Theme>(|documento, cx| documento.destacar(cx)),
         };
         documento.trabalhar(cx);
         documento
@@ -258,7 +279,7 @@ impl Documento {
                     documento.versao_salva = versao;
                     documento.origem.caminho = Some(caminho);
                     // O Nó raiz mostra o nome do arquivo.
-                    documento.pendente.lotes = documento.diagrama.is_some();
+                    documento.pendente.dobras = documento.diagrama.is_some();
                     documento.trabalhar(cx);
                 }
                 cx.notify();
@@ -360,11 +381,111 @@ impl Documento {
         if !self.diagrama.as_ref().is_some_and(|atual| Arc::ptr_eq(atual, diagrama)) {
             return;
         }
-        self.lotes.abrir(item);
-        self.pendente.lotes = true;
-        // Um trabalho em andamento usa os Lotes de antes.
+        // A linha selecionada dá lugar ao primeiro item do Lote.
+        if self.selecao == [Alvo::Mais(item)] {
+            let primeiro = primeiro_do_lote(diagrama.projecao(), item);
+            self.selecionar(primeiro.into_iter().collect(), cx);
+        }
+        self.dobras.abrir(item);
+        self.redobrar(cx);
+    }
+
+    /// Recolhe ou expande o Campo do item.
+    pub fn recolher(&mut self, diagrama: &Arc<Diagrama>, item: usize, cx: &mut Context<Self>) {
+        if !self.diagrama.as_ref().is_some_and(|atual| Arc::ptr_eq(atual, diagrama)) {
+            return;
+        }
+        self.dobras.alternar(item);
+        // O que ficou escondido não continua selecionado: vale o Campo que o esconde.
+        let conteudo = diagrama.projecao().conteudo();
+        let escondido = conteudo.item(item).valor.intervalo();
+        let mut selecao: Vec<Alvo> = Vec::new();
+        for &alvo in &self.selecao {
+            let dentro = escondido.contains(&conteudo.item(alvo.item()).valor.intervalo().start);
+            let alvo = if dentro { Alvo::Campo(item) } else { alvo };
+            if !selecao.contains(&alvo) {
+                selecao.push(alvo);
+            }
+        }
+        self.selecao = selecao;
+        self.destacar(cx);
+        self.redobrar(cx);
+    }
+
+    /// Abre os Lotes que faltam para a posição do Texto aparecer. Informa se abriu algum.
+    pub fn abrir_ate(&mut self, posicao: usize, cx: &mut Context<Self>) -> bool {
+        let Some(diagrama) = &self.diagrama else { return false };
+        let conteudo = diagrama.projecao().conteudo();
+        let abriu = self.dobras.abrir_ate(conteudo, posicao, LOTES_PELO_CURSOR);
+        if abriu {
+            self.redobrar(cx);
+        }
+        abriu
+    }
+
+    fn redobrar(&mut self, cx: &mut Context<Self>) {
+        self.pendente.dobras = true;
+        // Um trabalho em andamento usa as dobras de antes.
         self.cancelar();
         self.trabalhar(cx);
+    }
+
+    pub fn selecao(&self) -> &[Alvo] {
+        &self.selecao
+    }
+
+    /// Troca a Seleção e a destaca no Texto. Se ela é uma só, o Texto rola até ela.
+    pub fn selecionar(&mut self, selecao: Vec<Alvo>, cx: &mut Context<Self>) {
+        self.selecao = selecao;
+        if let [alvo] = *self.selecao
+            && let Some(trecho) = self.trecho_do_alvo(alvo)
+        {
+            self.texto.update(cx, |texto, cx| texto.set_selected_range(trecho, cx));
+        }
+        self.destacar(cx);
+        cx.notify();
+    }
+
+    /// Onde o alvo está no Texto, que pode estar à frente do Diagrama.
+    fn trecho_do_alvo(&self, alvo: Alvo) -> Option<Range<usize>> {
+        let item = self.diagrama.as_ref()?.projecao().conteudo().item(alvo.item());
+        let trecho = match alvo {
+            Alvo::Campo(_) => item.trecho(),
+            Alvo::No(_) | Alvo::Mais(_) => item.valor.intervalo(),
+        };
+        let inicio = avancar(trecho.start, &self.mudancas)?;
+        let ultimo = avancar(trecho.end - 1, &self.mudancas)?;
+        Some(inicio..ultimo + 1)
+    }
+
+    /// Marca a Seleção no Texto. O editor só pinta a seleção dele quando tem o foco.
+    fn destacar(&self, cx: &mut Context<Self>) {
+        let trechos = self.selecao.iter().filter_map(|&alvo| self.trecho_do_alvo(alvo));
+        let cor = cx.theme().selection;
+        let marcar = |trecho| {
+            RangeDecoration::new(trecho).with_style(RangeDecorationStyle::Fill).with_color(cor)
+        };
+        self.destaque.set(trechos.map(marcar).collect(), cx);
+    }
+
+    /// Posição do cursor na versão mostrada no Diagrama. Ausente se o trecho foi reescrito.
+    ///
+    /// No espaço antes de um item, como o do começo da linha, vale o começo do item.
+    pub fn cursor(&self, cx: &App) -> Option<usize> {
+        let texto = self.texto.read(cx);
+        let cursor = texto.cursor();
+        let (antes, depois) = (texto.text().slice(..cursor), texto.text().slice(cursor..));
+        let espaco = |letra: &char| matches!(letra, ' ' | '\t');
+        let avanco = match antes.chars_at(antes.len()).prev() {
+            Some(letra) if !espaco(&letra) && letra != '\n' => 0,
+            _ => depois.chars().take_while(espaco).count(),
+        };
+        recuar(cursor + avanco, &self.mudancas)
+    }
+
+    /// Trocas no Texto que o Diagrama ainda não acompanha.
+    pub fn mudancas(&self) -> &[Mudanca] {
+        &self.mudancas
     }
 
     fn texto_mudou(&mut self, cx: &mut Context<Self>) {
@@ -393,8 +514,8 @@ impl Documento {
         if self.em_andamento.is_some() {
             return;
         }
-        let trabalho = if std::mem::take(&mut self.pendente.lotes) {
-            Trabalho::Lotes
+        let trabalho = if std::mem::take(&mut self.pendente.dobras) {
+            Trabalho::Dobras
         } else if std::mem::take(&mut self.pendente.texto) {
             Trabalho::Texto
         } else {
@@ -407,7 +528,7 @@ impl Documento {
         let mut pedido = Pedido {
             anterior: self.diagrama.clone(),
             mudancas: Vec::new(),
-            lotes: self.lotes.clone(),
+            dobras: self.dobras.clone(),
             cores: self.cores.clone(),
             cursor: texto.cursor(),
             rotulos: rotulos(self.nome()),
@@ -415,8 +536,8 @@ impl Documento {
             forcado: self.forcado,
         };
         let resultado = match (trabalho, &self.diagrama) {
-            (Trabalho::Lotes, Some(diagrama)) => {
-                // Abrir um Lote só acrescenta Nós abaixo e à direita: nada precisa ser compensado.
+            (Trabalho::Dobras, Some(diagrama)) => {
+                // Abrir um Lote ou Recolher só muda o que está abaixo e à direita: nada a compensar.
                 pedido.anterior = None;
                 let conteudo = diagrama.projecao().conteudo().clone();
                 let cancelar = cancelar.clone();
@@ -449,7 +570,7 @@ impl Documento {
                     // O pedido mudou enquanto ele era atendido.
                     _ if cancelar.load(Ordering::Relaxed) => match trabalho {
                         Trabalho::Texto => documento.pendente.texto = true,
-                        Trabalho::Lotes => documento.pendente.lotes = true,
+                        Trabalho::Dobras => documento.pendente.dobras = true,
                     },
                     Ok(resultado) => documento.mostrar_resultado(trabalho, resultado, cx),
                     Err(Falha::Erro(erro)) => documento.mostrar_erro_apos_a_espera(erro, cx),
@@ -467,16 +588,20 @@ impl Documento {
         resultado: Resultado,
         cx: &mut Context<Self>,
     ) {
-        let Resultado { conteudo, limite, diagrama, lotes, cores, deslocamento } = resultado;
+        let Resultado { conteudo, limite, diagrama, dobras, cores, deslocamento } = resultado;
         self.limite = limite;
         self.ligado = diagrama.is_some();
         let anterior = std::mem::replace(&mut self.diagrama, diagrama.map(Arc::new));
-        self.lotes = lotes;
+        self.dobras = dobras;
         self.cores = cores;
         let mut mudancas = Vec::new();
         if trabalho == Trabalho::Texto {
             mudancas = std::mem::take(&mut self.mudancas);
+            let antigo = anterior.as_ref().map(|anterior| anterior.projecao().conteudo());
+            let acompanhar = |alvo: &Alvo| alvo.acompanhar(antigo?, &conteudo, &mudancas);
+            self.selecao = self.selecao.iter().filter_map(acompanhar).collect();
             self.mostrar_analise(Ok(conteudo));
+            self.destacar(cx);
         }
         cx.emit(DiagramaTrocado { anterior, mudancas, deslocamento });
         cx.notify();
@@ -514,6 +639,20 @@ impl Drop for Documento {
     fn drop(&mut self) {
         self.cancelar();
     }
+}
+
+/// Primeiro alvo que o próximo Lote do objeto ou array vai mostrar.
+fn primeiro_do_lote(projecao: &Projecao, item: usize) -> Option<Alvo> {
+    let (no, _) = Alvo::Mais(item).posicao(projecao)?;
+    let nos_a_mais = projecao.nos()[no].tipo == TipoDeNo::Mais;
+    // A própria linha, ou o próprio Nó, vem no lugar dele.
+    let mostrados = if nos_a_mais {
+        projecao.campos()[projecao.campo_pai(no)?].filhos.len() - 1
+    } else {
+        projecao.nos()[no].campos.len() - 1
+    };
+    let novo = projecao.conteudo().estrutura().filhos(item).nth(mostrados)?;
+    Some(if nos_a_mais { Alvo::No(novo) } else { Alvo::Campo(novo) })
 }
 
 /// Onde fica a cópia do conteúdo durante uma gravação direta.

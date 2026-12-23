@@ -5,7 +5,7 @@ use crate::{
     conteudo::{Conteudo, Mudanca, acompanhar},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Range,
     sync::{
         Arc,
@@ -82,6 +82,8 @@ pub struct Campo {
     pub linha: Linha,
     /// Nós ligados a este Campo.
     pub filhos: Range<usize>,
+    /// Os Nós ligados estão escondidos.
+    pub recolhido: bool,
 }
 
 /// Limites de um Documento com Diagrama fluido.
@@ -150,27 +152,75 @@ pub struct Projecao {
     campos: Vec<Campo>,
 }
 
-/// Lotes abertos além do primeiro, por item do Documento.
+/// O que o usuário abriu e escondeu no Diagrama, por item do Documento.
 #[derive(Clone, Debug, Default)]
-pub struct Lotes(HashMap<usize, usize>);
+pub struct Dobras {
+    /// Lotes abertos além do primeiro.
+    lotes: HashMap<usize, usize>,
+    /// Itens cujo Campo está recolhido.
+    recolhidos: HashSet<usize>,
+}
 
-impl Lotes {
+impl Dobras {
     /// Mostra mais um Lote do objeto ou array.
     pub fn abrir(&mut self, item: usize) {
-        *self.0.entry(item).or_default() += 1;
+        *self.lotes.entry(item).or_default() += 1;
     }
 
-    /// Os mesmos Lotes em outra versão do Documento.
+    /// Recolhe o Campo do item ou, se ele já está recolhido, o expande.
+    pub fn alternar(&mut self, item: usize) {
+        if !self.recolhidos.remove(&item) {
+            self.recolhidos.insert(item);
+        }
+    }
+
+    /// Abre os Lotes que faltam para a posição do Texto aparecer, até `maximo` ao todo. Para em um
+    /// Campo recolhido. Informa se abriu algum.
+    pub fn abrir_ate(&mut self, conteudo: &Conteudo, posicao: usize, maximo: usize) -> bool {
+        let mut novos = Vec::new();
+        let mut quantos = 0;
+        let mut atual = conteudo.estrutura().raiz();
+        while let Some(aberto) = atual.filter(|item| !self.recolhidos.contains(item)) {
+            // Os itens estão em ordem: o que contém a posição é o último que começa antes dela.
+            let antes = conteudo
+                .estrutura()
+                .filhos(aberto)
+                .take_while(|&filho| conteudo.item(filho).trecho().start <= posicao);
+            let Some((indice, filho)) = antes.enumerate().last() else { break };
+            if posicao > conteudo.item(filho).trecho().end {
+                break;
+            }
+            let faltam =
+                (indice / LOTE).saturating_sub(self.lotes.get(&aberto).copied().unwrap_or(0));
+            if faltam > 0 {
+                quantos += faltam;
+                novos.push((aberto, indice / LOTE));
+            }
+            atual = Some(filho);
+        }
+        if quantos == 0 || quantos > maximo {
+            return false;
+        }
+        self.lotes.extend(novos);
+        true
+    }
+
+    /// As mesmas dobras em outra versão do Documento.
     pub fn acompanhar(&self, antigo: &Conteudo, novo: &Conteudo, mudancas: &[Mudanca]) -> Self {
-        let novos = self.0.iter().filter_map(|(&item, &abertos)| {
-            Some((acompanhar(item, antigo, novo, mudancas)?, abertos))
-        });
-        Self(novos.collect())
+        let achar = |&item: &usize| acompanhar(item, antigo, novo, mudancas);
+        Self {
+            lotes: self
+                .lotes
+                .iter()
+                .filter_map(|(item, &abertos)| Some((achar(item)?, abertos)))
+                .collect(),
+            recolhidos: self.recolhidos.iter().filter_map(achar).collect(),
+        }
     }
 
     /// Quantos itens mostrar, de um total.
     fn limite(&self, item: usize, total: usize) -> usize {
-        total.min(LOTE * (1 + self.0.get(&item).copied().unwrap_or(0)))
+        total.min(LOTE * (1 + self.lotes.get(&item).copied().unwrap_or(0)))
     }
 }
 
@@ -182,7 +232,7 @@ impl Projecao {
     /// Projeta o Documento. Devolve `None` se for cancelada.
     pub fn nova(
         conteudo: Arc<Conteudo>,
-        lotes: &Lotes,
+        dobras: &Dobras,
         cores: &mut Cores,
         cancelar: &AtomicBool,
     ) -> Option<Self> {
@@ -194,7 +244,7 @@ impl Projecao {
             if atual.is_multiple_of(NOS_POR_CONSULTA) && cancelar.load(Ordering::Relaxed) {
                 return None;
             }
-            projecao.preencher(atual, lotes);
+            projecao.preencher(atual, dobras);
             atual += 1;
         }
         projecao.colorir(cores);
@@ -236,11 +286,11 @@ impl Projecao {
         Some((nome, no.indice.map_or_else(String::new, |indice| format!("[{indice}]"))))
     }
 
-    /// Nó mais interno que contém a posição do Texto. Vale o Nó raiz se nenhum a contém.
+    /// Nó mais interno que contém a posição do Texto, inclusive nas bordas. Vale o Nó raiz se nenhum a contém.
     pub fn no_da_posicao(&self, posicao: usize) -> usize {
         let contem = |no: &No| {
             let trecho = self.conteudo.item(no.item?).valor.intervalo();
-            (no.tipo != TipoDeNo::Mais && trecho.start < posicao && posicao < trecho.end)
+            (no.tipo != TipoDeNo::Mais && trecho.start <= posicao && posicao <= trecho.end)
                 .then_some(trecho.start)
         };
         let dentro = self.nos.iter().enumerate();
@@ -258,9 +308,51 @@ impl Projecao {
         let campo = self.campos.iter().position(
             |campo| matches!(campo.linha, Linha::Valor { item: do_campo, .. } if do_campo == item),
         )?;
+        Some((self.no_do_campo(campo), campo))
+    }
+
+    /// Nó que contém o Campo.
+    pub fn no_do_campo(&self, campo: usize) -> usize {
         // Os Campos de cada Nó vêm logo depois dos do anterior.
-        let no = self.nos.partition_point(|no| no.campos.end <= campo);
-        Some((no, campo))
+        self.nos.partition_point(|no| no.campos.end <= campo)
+    }
+
+    /// Campo do Nó que contém a posição do Texto.
+    pub fn campo_da_posicao(&self, no: usize, posicao: usize) -> Option<usize> {
+        self.nos[no].campos.clone().find(|&campo| match self.campos[campo].linha {
+            Linha::Valor { item, .. } => {
+                let trecho = self.conteudo.item(item).trecho();
+                trecho.start <= posicao && posicao <= trecho.end
+            }
+            _ => false,
+        })
+    }
+
+    /// Campo ligado ao Nó. Ausente no Nó raiz.
+    pub fn campo_pai(&self, no: usize) -> Option<usize> {
+        let pai = self.nos[no].pai?;
+        self.nos[pai].campos.clone().find(|&campo| self.campos[campo].filhos.contains(&no))
+    }
+
+    /// Para cada Nó, se ele é um ancestral do Nó dado, ele mesmo, ou parte do Campo dado. Sem Campo,
+    /// tudo o que parte do Nó conta.
+    pub fn relacionados(&self, no: usize, campo: Option<usize>) -> Vec<bool> {
+        let mut relacionados = vec![false; self.nos.len()];
+        match campo {
+            Some(campo) => relacionados[self.campos[campo].filhos.clone()].fill(true),
+            None => relacionados[no] = true,
+        }
+        // O pai vem sempre antes dos filhos.
+        for filho in no + 1..self.nos.len() {
+            let do_pai = self.nos[filho].pai.is_some_and(|pai| relacionados[pai]);
+            relacionados[filho] |= do_pai;
+        }
+        let mut ancestral = Some(no);
+        while let Some(atual) = ancestral {
+            relacionados[atual] = true;
+            ancestral = self.nos[atual].pai;
+        }
+        relacionados
     }
 
     fn criar_raiz(&mut self) {
@@ -293,7 +385,7 @@ impl Projecao {
     }
 
     /// Cria os Campos do Nó e os Nós ligados a eles.
-    fn preencher(&mut self, no: usize, lotes: &Lotes) {
+    fn preencher(&mut self, no: usize, dobras: &Dobras) {
         let conteudo = self.conteudo.clone();
         let No { tipo, item, base, origem, .. } = self.nos[no];
         let primeiro_campo = self.campos.len();
@@ -301,22 +393,26 @@ impl Projecao {
         match (tipo, item) {
             (TipoDeNo::Mais, Some(array)) => {
                 let quantos = self.quantos(array);
-                self.linha_mais(quantos - lotes.limite(array, quantos));
+                self.linha_mais(quantos - dobras.limite(array, quantos));
             }
-            (_, None) => self.campos.push(Campo { linha: Linha::DocumentoVazio, filhos: 0..0 }),
-            (TipoDeNo::Raiz, Some(item)) => self.campo(no, item, Base::Raiz, None, None, lotes),
+            (_, None) => self.campos.push(Campo {
+                linha: Linha::DocumentoVazio,
+                filhos: 0..0,
+                recolhido: false,
+            }),
+            (TipoDeNo::Raiz, Some(item)) => self.campo(no, item, Base::Raiz, None, None, dobras),
             (TipoDeNo::Objeto, Some(objeto)) => {
                 let quantos = self.quantos(objeto);
-                let limite = lotes.limite(objeto, quantos);
+                let limite = dobras.limite(objeto, quantos);
                 for item in conteudo.estrutura().filhos(objeto).take(limite) {
                     let chave = item as u32;
-                    self.campo(no, item, Base::Chave(chave), None, Some(chave), lotes);
+                    self.campo(no, item, Base::Chave(chave), None, Some(chave), dobras);
                 }
                 self.linha_mais(quantos - limite);
             }
             (TipoDeNo::Lista, Some(lista)) => {
                 let quantos = self.quantos(lista);
-                let limite = lotes.limite(lista, quantos);
+                let limite = dobras.limite(lista, quantos);
                 let itens = conteudo.estrutura().filhos(lista).take(limite);
                 for (indice, item) in (0..).zip(itens) {
                     // Um objeto leva o nome da lista e o índice; um array, só o índice.
@@ -324,7 +420,7 @@ impl Projecao {
                         Tipo::Objeto => (base, Some(indice)),
                         _ => (Base::Indice(indice), None),
                     };
-                    self.campo(no, item, base, indice, origem, lotes);
+                    self.campo(no, item, base, indice, origem, dobras);
                 }
                 self.linha_mais(quantos - limite);
             }
@@ -335,7 +431,11 @@ impl Projecao {
 
     fn linha_mais(&mut self, quantos: usize) {
         if quantos > 0 {
-            self.campos.push(Campo { linha: Linha::Mais { quantos }, filhos: 0..0 });
+            self.campos.push(Campo {
+                linha: Linha::Mais { quantos },
+                filhos: 0..0,
+                recolhido: false,
+            });
         }
     }
 
@@ -347,10 +447,11 @@ impl Projecao {
         base: Base,
         indice: Option<u32>,
         origem: Option<u32>,
-        lotes: &Lotes,
+        dobras: &Dobras,
     ) {
         let conteudo = self.conteudo.clone();
         let quantos = self.quantos(item);
+        let recolhido = quantos > 0 && dobras.recolhidos.contains(&item);
         let primeiro = self.nos.len();
         let filho = |tipo, item, indice| No {
             tipo,
@@ -366,10 +467,10 @@ impl Projecao {
         };
         let mut novos = Vec::new();
         match conteudo.item(item).tipo {
-            _ if quantos == 0 => {}
+            _ if quantos == 0 || recolhido => {}
             Tipo::Objeto => novos.push(filho(TipoDeNo::Objeto, item, indice)),
             _ if self.so_de_objetos(item) => {
-                let limite = lotes.limite(item, quantos);
+                let limite = dobras.limite(item, quantos);
                 let objetos = conteudo.estrutura().filhos(item).take(limite);
                 novos.extend(
                     (0..).zip(objetos).map(|(i, item)| filho(TipoDeNo::Objeto, item, Some(i))),
@@ -381,8 +482,8 @@ impl Projecao {
             _ => novos.push(filho(TipoDeNo::Lista, item, indice)),
         }
         self.nos.append(&mut novos);
-        let filhos = if quantos == 0 { 0..0 } else { primeiro..self.nos.len() };
-        self.campos.push(Campo { linha: Linha::Valor { item, quantos }, filhos });
+        let filhos = if self.nos.len() == primeiro { 0..0 } else { primeiro..self.nos.len() };
+        self.campos.push(Campo { linha: Linha::Valor { item, quantos }, filhos, recolhido });
     }
 
     /// Dá a cada Nó a cor da sua chave de origem, na ordem em que as chaves aparecem no Texto.

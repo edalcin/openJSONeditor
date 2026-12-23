@@ -35,7 +35,7 @@ Existe sempre, com o nome do arquivo no cabeçalho (`Sem título 1` em Documento
 - **Resumo:** com singular, no idioma da interface: `{1 key}`, `{2 keys}`, `[1 item]`, `[3 items]`; em português, `{3 chaves}`.
 - **Valores:** sem aspas, com escapes decodificados e a cor do tipo. Texto vazio aparece como `""` esmaecido.
 - **Chave longa:** uma linha só, cortada com reticências em 40% da largura máxima do Nó. No nome de um Nó, o índice nunca é cortado.
-- **Texto longo:** quebra entre palavras e em `\n`, até 3 linhas por Campo; depois, reticências. O valor inteiro aparece ao selecionar ou editar.
+- **Texto longo:** quebra entre palavras e em `\n`, até 3 linhas por Campo; depois, reticências. O valor inteiro aparece ao editar e, ao selecionar, em um painel na borda do canvas mais distante do Campo.
 - **Amostra de cor:** só quando o valor inteiro é `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()`, `hsl()` ou `hsla()`. Nomes como `red` não contam.
 
 ## Layout
@@ -55,11 +55,11 @@ Só o que está na área visível é desenhado.
 
 - Nó com muitas linhas: 100 Campos por **Lote**. A linha "mais N campos ▸" acrescenta o próximo.
 - Array de objetos: 100 Nós por Lote. Um Nó tracejado "mais N itens ▸" acrescenta os próximos.
-- Busca e seleção pelo Texto abrem o Lote necessário.
+- Busca e seleção pelo Texto abrem o Lote necessário. Para o cursor do Texto, só se faltarem até 50 Lotes.
 
 ## Recolher
 
-Botão −/+ na ponta direita da linha do Campo, junto da saída da Conexão. Não altera o Documento.
+Botão −/+ na ponta direita da linha do Campo, junto da saída da Conexão. Não altera o Documento. Se a **Seleção** ficar escondida, passa ao Campo recolhido.
 
 ## Vista e zoom
 

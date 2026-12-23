@@ -96,6 +96,30 @@ diagrama:
   gerar_mesmo_assim:
     pt-BR: "Gerar mesmo assim"
     en: "Generate anyway"
+  campo:
+    pt-BR: "%{valor}, %{tipo}, Campo %{posicao} de %{total}"
+    en: "%{valor}, %{tipo}, field %{posicao} of %{total}"
+  no:
+    pt-BR: "Nó %{nome}, Campos: %{campos}"
+    en: "Node %{nome}, fields: %{campos}"
+  dicas_sem_selecao:
+    pt-BR: "Clique seleciona · Setas movem · Ctrl+roda muda o zoom"
+    en: "Click to select · Arrows pan · Ctrl+wheel zooms"
+  dicas_do_no:
+    pt-BR: "↓ primeiro Campo · ← Campo pai · Esc limpa"
+    en: "↓ first field · ← parent field · Esc clears"
+  dicas_do_valor:
+    pt-BR: "↑ ↓ Campos · ← Campo pai · Enter edita · Esc sobe"
+    en: "↑ ↓ fields · ← parent field · Enter edits · Esc goes up"
+  dicas_do_grupo:
+    pt-BR: "↑ ↓ Campos · → entra · ← Campo pai · Espaço recolhe ou expande · Esc sobe"
+    en: "↑ ↓ fields · → enters · ← parent field · Space collapses or expands · Esc goes up"
+  dicas_do_lote:
+    pt-BR: "Espaço ou Enter mostra mais · ↑ ↓ Campos · Esc limpa"
+    en: "Space or Enter shows more · ↑ ↓ fields · Esc clears"
+  dicas_de_varios:
+    pt-BR: "%{quantos} selecionados · Shift+clique soma ou tira · Esc limpa"
+    en: "%{quantos} selected · Shift+click adds or removes · Esc clears"
   pode_ficar_lento:
     pt-BR: "O Diagrama pode ficar lento: o Documento tem %{motivo}."
     en: "The diagram may be slow: the document has %{motivo}."
@@ -233,3 +257,23 @@ aviso:
   muito_profundo:
     pt-BR: "mais de 512 níveis de aninhamento"
     en: "more than 512 levels of nesting"
+
+tipo:
+  objeto:
+    pt-BR: "objeto"
+    en: "object"
+  array:
+    pt-BR: "array"
+    en: "array"
+  texto:
+    pt-BR: "texto"
+    en: "string"
+  numero:
+    pt-BR: "número"
+    en: "number"
+  booleano:
+    pt-BR: "booleano"
+    en: "boolean"
+  nulo:
+    pt-BR: "nulo"
+    en: "null"

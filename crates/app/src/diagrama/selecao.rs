@@ -1,0 +1,356 @@
+//! Seleção no Diagrama, navegação por teclado e o cursor do Texto.
+
+use super::{PASSO_DA_SETA, Revelar, VisaoDoDiagrama, desenho::Destaques};
+use crate::documento::DiagramaTrocado;
+use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
+use openjsoneditor_core::{
+    analise::Tipo,
+    conteudo::acompanhar,
+    layout::{ALTURA_DO_CABECALHO, Diagrama, Retangulo},
+    projecao::Linha,
+    selecao::{Alvo, Direcao},
+};
+use rust_i18n::t;
+use std::sync::Arc;
+
+/// Espaço mantido em volta do que é levado para a vista, em pixels da tela. Cabem as dicas.
+const FOLGA: f64 = 40.;
+/// Quanto de um valor longo é mostrado ao selecionar, em caracteres.
+const VALOR_MOSTRADO: usize = 5000;
+
+impl VisaoDoDiagrama {
+    /// Seleciona o que está no ponto ou, com `somar`, o acrescenta à Seleção ou o tira dela.
+    pub(super) fn selecionar_em(
+        &mut self,
+        diagrama: &Diagrama,
+        na_tela: Point<Pixels>,
+        somar: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((x, y)) = self.vista.map(|vista| vista.ponto(na_tela, self.area)) else { return };
+        let alvo =
+            diagrama.em(x, y).and_then(|(no, campo)| Alvo::em(diagrama.projecao(), no, campo));
+        self.esquecer_cursor();
+        self.documento.update(cx, |documento, cx| {
+            let mut selecao = documento.selecao().to_vec();
+            match alvo {
+                Some(alvo) if somar => match selecao.iter().position(|&outro| outro == alvo) {
+                    Some(indice) => drop(selecao.remove(indice)),
+                    None => selecao.push(alvo),
+                },
+                None if somar => {}
+                alvo => selecao = alvo.into_iter().collect(),
+            }
+            documento.selecionar(selecao, cx);
+        });
+    }
+
+    /// A única coisa selecionada, com o Diagrama em que ela está.
+    fn alvo(&self, cx: &App) -> Option<(Arc<Diagrama>, Alvo)> {
+        let documento = self.documento.read(cx);
+        let &[alvo] = documento.selecao() else { return None };
+        Some((documento.diagrama()?.clone(), alvo))
+    }
+
+    /// Selecionar no Diagrama leva o cursor do Texto junto, e a marca dele perde o sentido.
+    fn esquecer_cursor(&mut self) {
+        self.marca = None;
+        self.no_do_cursor = None;
+    }
+
+    fn selecionar(&mut self, alvo: Alvo, cx: &mut Context<Self>) {
+        self.esquecer_cursor();
+        self.documento.update(cx, |documento, cx| documento.selecionar(vec![alvo], cx));
+        self.revelar(Revelar::Selecao, cx);
+    }
+
+    /// Passa ao vizinho ou, sem Seleção, move o canvas.
+    pub(super) fn seta(&mut self, direcao: Direcao, cx: &mut Context<Self>) {
+        if self.documento.read(cx).selecao().is_empty() {
+            let (x, y) = match direcao {
+                Direcao::Acima => (0., -PASSO_DA_SETA),
+                Direcao::Abaixo => (0., PASSO_DA_SETA),
+                Direcao::Fora => (-PASSO_DA_SETA, 0.),
+                Direcao::Dentro => (PASSO_DA_SETA, 0.),
+            };
+            return self.mover(x, y, cx);
+        }
+        let Some((diagrama, alvo)) = self.alvo(cx) else { return };
+        let projecao = diagrama.projecao();
+        if let Some(vizinho) = alvo.vizinho(projecao, direcao) {
+            self.selecionar(vizinho, cx);
+        } else if direcao == Direcao::Dentro
+            && let Some((_, Some(campo))) = alvo.posicao(projecao)
+            && projecao.campos()[campo].recolhido
+        {
+            self.alternar(cx);
+        }
+    }
+
+    /// Recolhe ou expande o Campo selecionado, ou abre o Lote da linha selecionada.
+    pub(super) fn alternar(&mut self, cx: &mut Context<Self>) {
+        let Some((diagrama, alvo)) = self.alvo(cx) else { return };
+        let Some((no, campo)) = alvo.posicao(diagrama.projecao()) else { return };
+        self.documento.update(cx, |documento, cx| match (alvo, campo) {
+            (Alvo::Mais(item), _) => {
+                self.a_revelar = Some(Revelar::Selecao);
+                documento.abrir_lote(&diagrama, item, cx);
+            }
+            (Alvo::Campo(item), Some(campo)) if diagrama.botao(no, campo).is_some() => {
+                documento.recolher(&diagrama, item, cx);
+            }
+            _ => {}
+        });
+    }
+
+    /// Edita o valor selecionado, ou abre o Lote da linha selecionada.
+    pub(super) fn entrar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.alvo(cx) {
+            Some((_, Alvo::Mais(_))) => self.alternar(cx),
+            Some((diagrama, Alvo::Campo(item))) => self.editar_item(&diagrama, item, window, cx),
+            _ => {}
+        }
+    }
+
+    /// Passa do Campo ao seu Nó, e do Nó a nada.
+    pub(super) fn subir(&mut self, cx: &mut Context<Self>) {
+        let no = self.alvo(cx).and_then(|(diagrama, alvo)| {
+            let (no, _) = alvo.posicao(diagrama.projecao())?;
+            matches!(alvo, Alvo::Campo(_)).then(|| Alvo::em(diagrama.projecao(), no, None))?
+        });
+        match no {
+            Some(no) => self.selecionar(no, cx),
+            None => self.documento.update(cx, |documento, cx| documento.selecionar(vec![], cx)),
+        }
+    }
+
+    /// Marca o Campo com o cursor do Texto. Com `mover`, leva a vista ao Nó dele, se é outro.
+    pub(super) fn seguir_cursor(&mut self, mover: bool, cx: &mut Context<Self>) {
+        let documento = self.documento.read(cx);
+        let Some(diagrama) = documento.diagrama().cloned() else { return };
+        let em_dia = documento.mudancas().is_empty();
+        let Some(posicao) = documento.cursor(cx) else { return };
+        if mover
+            && em_dia
+            && self.documento.update(cx, |documento, cx| documento.abrir_ate(posicao, cx))
+        {
+            self.a_revelar = Some(Revelar::Cursor);
+            return;
+        }
+        let projecao = diagrama.projecao();
+        let no = projecao.no_da_posicao(posicao);
+        let marca = projecao.campo_da_posicao(no, posicao);
+        if marca != self.marca {
+            self.marca = marca;
+            cx.notify();
+        }
+        let item = projecao.nos()[no].item;
+        if mover && item != self.no_do_cursor {
+            self.revelar(Revelar::Cursor, cx);
+        }
+        self.no_do_cursor = item;
+    }
+
+    /// Refaz o que depende do cursor e da Seleção em um Diagrama novo.
+    pub(super) fn acompanhar_cursor(
+        &mut self,
+        troca: &DiagramaTrocado,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let documento = self.documento.read(cx);
+        let novo = documento.diagrama().map(|diagrama| diagrama.projecao().conteudo().clone());
+        let antigo = troca.anterior.as_ref().map(|anterior| anterior.projecao().conteudo());
+        self.no_do_cursor = self.no_do_cursor.and_then(|item| {
+            let (antigo, novo) = (antigo?, novo.as_ref()?);
+            if Arc::ptr_eq(antigo, novo) {
+                return Some(item);
+            }
+            acompanhar(item, antigo, novo, &troca.mudancas)
+        });
+        self.marca = None;
+        let no_texto = documento.texto().focus_handle(cx).is_focused(window);
+        let a_revelar = self.a_revelar.take();
+        self.seguir_cursor(no_texto || a_revelar == Some(Revelar::Cursor), cx);
+        if let Some(a_revelar) = a_revelar {
+            self.revelar(a_revelar, cx);
+        }
+    }
+
+    /// Move a vista só o necessário para mostrar a Seleção ou o Campo com o cursor.
+    fn revelar(&mut self, o_que: Revelar, cx: &mut Context<Self>) {
+        let documento = self.documento.read(cx);
+        let Some(diagrama) = documento.diagrama() else { return };
+        let projecao = diagrama.projecao();
+        let posicao = match o_que {
+            Revelar::Selecao => {
+                let &[alvo] = documento.selecao() else { return };
+                alvo.posicao(projecao)
+            }
+            Revelar::Cursor => documento.cursor(cx).map(|posicao| {
+                let no = projecao.no_da_posicao(posicao);
+                (no, projecao.campo_da_posicao(no, posicao))
+            }),
+        };
+        let (Some((no, campo)), Some(vista)) = (posicao, &mut self.vista) else { return };
+        let caixa = diagrama.caixa(no);
+        let folga = FOLGA / vista.zoom;
+        let visivel = vista.visivel(self.area);
+        // O Nó inteiro, se ele cabe. Senão, a linha.
+        let cabe = caixa.altura + 2. * folga <= visivel.altura;
+        let area = match campo {
+            _ if cabe => caixa,
+            Some(campo) => diagrama.linha_do_campo(no, campo),
+            None => Retangulo { altura: ALTURA_DO_CABECALHO, ..caixa },
+        };
+        let ajustar = |inicio: f64, tamanho: f64, da_vista: f64, na_vista: f64| {
+            let (primeiro, ultimo) = (inicio - folga, inicio + tamanho + folga);
+            da_vista.max(ultimo - na_vista).min(primeiro)
+        };
+        vista.x = ajustar(area.x, area.largura, vista.x, visivel.largura);
+        vista.y = ajustar(area.y, area.altura, vista.y, visivel.altura);
+        cx.notify();
+    }
+
+    pub(super) fn destaques(&self, diagrama: &Diagrama, cx: &App) -> Destaques {
+        let projecao = diagrama.projecao();
+        let selecao: Vec<_> = self
+            .documento
+            .read(cx)
+            .selecao()
+            .iter()
+            .filter_map(|alvo| alvo.posicao(projecao))
+            .collect();
+        let relacionados = match *selecao {
+            [(no, campo)] => Some(projecao.relacionados(no, campo)),
+            _ => None,
+        };
+        Destaques { selecao, relacionados, marca: self.marca }
+    }
+
+    /// O que está selecionado, para o leitor de tela. Não aparece na tela.
+    pub(super) fn para_o_leitor(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let (diagrama, alvo) = self.alvo(cx)?;
+        let projecao = diagrama.projecao();
+        let (no, campo) = alvo.posicao(projecao)?;
+        let campos = projecao.nos()[no].campos.clone();
+        let nome = match (alvo, campo) {
+            (Alvo::Campo(item), Some(campo)) => {
+                let exibido = diagrama.exibido(no, campo);
+                let valor = exibido.valor.join(" ");
+                let valor = match exibido.chave {
+                    Some(chave) => format!("{chave}: {valor}"),
+                    None => valor,
+                };
+                let tipo = match projecao.conteudo().item(item).tipo {
+                    Tipo::Objeto => t!("tipo.objeto"),
+                    Tipo::Array => t!("tipo.array"),
+                    Tipo::Texto => t!("tipo.texto"),
+                    Tipo::Numero => t!("tipo.numero"),
+                    Tipo::Booleano => t!("tipo.booleano"),
+                    Tipo::Nulo => t!("tipo.nulo"),
+                };
+                let (posicao, total) = (campo - campos.start + 1, campos.len());
+                t!("diagrama.campo", valor = valor, tipo = tipo, posicao = posicao, total = total)
+                    .to_string()
+            }
+            (Alvo::Mais(_), Some(campo)) => diagrama.exibido(no, campo).valor.join(" "),
+            _ => {
+                let nome = diagrama.cabecalho(no).unwrap_or_default();
+                t!("diagrama.no", nome = nome, campos = campos.len()).to_string()
+            }
+        };
+        Some(
+            div()
+                .id(("selecionado", alvo.item()))
+                .absolute()
+                .size_full()
+                .role(Role::TreeItem)
+                .aria_label(nome)
+                .aria_selected(true)
+                .aria_active_descendant()
+                .when_some(
+                    campo.filter(|&campo| diagrama.botao(no, campo).is_some()),
+                    |item, campo| item.aria_expanded(!projecao.campos()[campo].recolhido),
+                ),
+        )
+    }
+
+    /// O valor selecionado por inteiro, se ele não cabe no Campo.
+    pub(super) fn valor_inteiro(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        if self.edicao.is_some() {
+            return None;
+        }
+        let (diagrama, alvo) = self.alvo(cx)?;
+        let Alvo::Campo(item) = alvo else { return None };
+        let (no, campo) = alvo.posicao(diagrama.projecao())?;
+        let campo = campo?;
+        let cortado = diagrama.exibido(no, campo).valor.last()?.ends_with('…');
+        let conteudo = diagrama.projecao().conteudo();
+        if !cortado || !matches!(conteudo.item(item).tipo, Tipo::Texto | Tipo::Numero) {
+            return None;
+        }
+        let vista = self.vista?;
+        let valor: String = conteudo.valor_editavel(item)?.chars().take(VALOR_MOSTRADO).collect();
+        // Na borda mais distante da linha, para não cobrir os Campos vizinhos.
+        let linha = diagrama.linha_do_campo(no, campo);
+        let em_cima = {
+            let visivel = vista.visivel(self.area);
+            linha.y > visivel.y + visivel.altura / 2.
+        };
+        let tema = cx.theme();
+        Some(
+            div()
+                .id("valor-inteiro")
+                .absolute()
+                .left_2()
+                .right_2()
+                .map(|painel| if em_cima { painel.top_2() } else { painel.bottom_8() })
+                .max_h(px(160.))
+                .overflow_y_scroll()
+                .occlude()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(tema.border)
+                .bg(tema.popover)
+                .text_color(tema.popover_foreground)
+                .text_sm()
+                .shadow_md()
+                .child(valor),
+        )
+    }
+
+    /// Teclas úteis para o que está selecionado.
+    pub(super) fn dicas(&self, cx: &App) -> impl IntoElement + use<> {
+        let selecao = self.documento.read(cx).selecao();
+        let dica = match self.alvo(cx) {
+            None if selecao.is_empty() => t!("diagrama.dicas_sem_selecao"),
+            None => t!("diagrama.dicas_de_varios", quantos = selecao.len()),
+            Some((_, Alvo::No(_))) => t!("diagrama.dicas_do_no"),
+            Some((_, Alvo::Mais(_))) => t!("diagrama.dicas_do_lote"),
+            Some((diagrama, Alvo::Campo(item))) => {
+                let projecao = diagrama.projecao();
+                let com_botao = projecao.campo_do_item(item).is_some_and(|(_, campo)| {
+                    matches!(projecao.campos()[campo].linha, Linha::Valor { quantos: 1.., .. })
+                });
+                if com_botao {
+                    t!("diagrama.dicas_do_grupo")
+                } else {
+                    t!("diagrama.dicas_do_valor")
+                }
+            }
+        };
+        let tema = cx.theme();
+        div()
+            .absolute()
+            .bottom_2()
+            .left_2()
+            .px_2()
+            .rounded_md()
+            .bg(tema.background.opacity(0.85))
+            .text_xs()
+            .text_color(tema.muted_foreground)
+            .child(dica.to_string())
+    }
+}

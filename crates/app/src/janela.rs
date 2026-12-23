@@ -85,7 +85,7 @@ impl Painel {
             janela.atualizar_titulo(window, cx);
         });
         Self {
-            diagrama: cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), cx)),
+            diagrama: cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), window, cx)),
             barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
             documento,
             _mudancas: mudancas,

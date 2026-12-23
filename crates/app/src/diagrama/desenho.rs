@@ -5,25 +5,39 @@ use crate::tema::CoresDoDiagrama;
 use gpui_kit::*;
 use openjsoneditor_core::{
     layout::{
-        ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, Diagrama, Estilo, FONTE, MARGEM, Retangulo,
-        Traco,
+        ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, BOTAO, Conexao, Diagrama, Estilo, FONTE,
+        MARGEM, Retangulo, Traco,
     },
     projecao::TipoDeNo,
 };
 
 const FAMILIA: &str = "Consolas";
 /// Abaixo destes zooms somem o texto e, depois, as Conexões.
-const ZOOM_DO_TEXTO: f64 = 0.35;
+pub(super) const ZOOM_DO_TEXTO: f64 = 0.35;
 const ZOOM_DAS_CONEXOES: f64 = 0.2;
 const RAIO_DO_NO: f64 = 6.;
+/// Quanto se vê dos ramos sem relação com a Seleção.
+const OPACIDADE_DO_ESMAECIDO: f32 = 0.35;
 const RAIO_DA_AMOSTRA: f64 = 2.;
 const ESPESSURA_DA_CONEXAO: f64 = 1.5;
+
+/// O que se destaca no Diagrama.
+#[derive(Default)]
+pub(super) struct Destaques {
+    /// Nós e linhas selecionados.
+    pub selecao: Vec<(usize, Option<usize>)>,
+    /// Para cada Nó, se ele fica nítido. Ausente se nenhum esmaece.
+    pub relacionados: Option<Vec<bool>>,
+    /// Campo com o cursor do Texto.
+    pub marca: Option<usize>,
+}
 
 pub(super) struct Desenho<'a> {
     pub diagrama: &'a Diagrama,
     pub vista: Vista,
     pub area: Bounds<Pixels>,
     pub cores: CoresDoDiagrama,
+    pub destaques: &'a Destaques,
 }
 
 impl Desenho<'_> {
@@ -32,13 +46,32 @@ impl Desenho<'_> {
             let visivel = self.vista.visivel(self.area);
             if self.vista.zoom >= ZOOM_DAS_CONEXOES {
                 for conexao in self.diagrama.conexoes() {
-                    self.diagrama.tracar(conexao, visivel, |traco| self.traco(traco, window));
+                    self.conexao(conexao, visivel, window);
                 }
             }
             for no in self.diagrama.nos_em(visivel) {
                 self.no(no, visivel, window, cx);
             }
         });
+    }
+
+    fn conexao(&self, conexao: &Conexao, visivel: Retangulo, window: &mut Window) {
+        let mut tracar = |conexao: &Conexao, cor: Hsla| {
+            self.diagrama.tracar(conexao, visivel, |traco| self.traco(traco, cor, window));
+        };
+        let cor = self.cores.conexao;
+        let Some(relacionados) = &self.destaques.relacionados else { return tracar(conexao, cor) };
+        // Os Nós relacionados do mesmo Campo são todos ou um só.
+        let inicio = conexao.filhos.start;
+        let nitidos = &relacionados[conexao.filhos.clone()];
+        let Some(primeiro) = nitidos.iter().position(|&nitido| nitido) else {
+            return tracar(conexao, cor.opacity(OPACIDADE_DO_ESMAECIDO));
+        };
+        let quantos = nitidos[primeiro..].iter().take_while(|&&nitido| nitido).count();
+        if quantos < nitidos.len() {
+            tracar(conexao, cor.opacity(OPACIDADE_DO_ESMAECIDO));
+        }
+        tracar(&conexao.ate(inicio + primeiro..inicio + primeiro + quantos), cor);
     }
 
     fn medida(&self, valor: f64) -> Pixels {
@@ -53,7 +86,7 @@ impl Desenho<'_> {
         Bounds::new(self.ponto((x, y)), size(self.medida(largura), self.medida(altura)))
     }
 
-    fn traco(&self, traco: Traco, window: &mut Window) {
+    fn traco(&self, traco: Traco, cor: Hsla, window: &mut Window) {
         // Alinhada aos pixels da tela, para todas as linhas terem a mesma espessura.
         let espessura = window.pixel_snap(self.medida(ESPESSURA_DA_CONEXAO)).max(px(1.));
         match traco {
@@ -70,14 +103,14 @@ impl Desenho<'_> {
                     reta.origin.x = window.pixel_snap(de.x - espessura / 2.);
                     reta.size.width = espessura;
                 }
-                window.paint_quad(fill(reta, self.cores.conexao));
+                window.paint_quad(fill(reta, cor));
             }
             Traco::Canto { de, canto, ate } => {
                 let mut curva = PathBuilder::stroke(espessura);
                 curva.move_to(self.ponto(de));
                 curva.curve_to(self.ponto(ate), self.ponto(canto));
                 if let Ok(curva) = curva.build() {
-                    window.paint_path(curva, self.cores.conexao);
+                    window.paint_path(curva, cor);
                 }
             }
         }
@@ -122,8 +155,16 @@ impl Desenho<'_> {
                 }
             }
         });
+        let selecionado = self.destaques.selecao.contains(&(no, None));
+        let (espessura, cor_da_borda) =
+            if selecionado { (px(2.), cores.destaque) } else { (px(1.), cor_da_borda) };
         // Por último, para o cabeçalho não cobrir a borda.
-        window.paint_quad(quad(limites, raio, transparent_black(), px(1.), cor_da_borda, borda));
+        window.paint_quad(quad(limites, raio, transparent_black(), espessura, cor_da_borda, borda));
+        let nitido = self.destaques.relacionados.as_ref().is_none_or(|nitidos| nitidos[no]);
+        if !nitido {
+            let veu = cores.fundo.opacity(1. - OPACIDADE_DO_ESMAECIDO);
+            window.paint_quad(fill(limites, veu).corner_radii(raio));
+        }
     }
 
     fn campo(
@@ -152,6 +193,20 @@ impl Desenho<'_> {
             Estilo::Resumo => cores.resumo,
             Estilo::Mais => cores.destaque,
         };
+        let linha = self.diagrama.linha_do_campo(no, campo);
+        let fundo = if self.destaques.selecao.contains(&(no, Some(campo))) {
+            Some(cores.destaque.opacity(0.22))
+        } else {
+            (self.destaques.marca == Some(campo)).then(|| cores.destaque.opacity(0.09))
+        };
+        if let Some(fundo) = fundo {
+            let caixa = self.caixa(linha.x, linha.y, linha.largura, linha.altura);
+            window.paint_quad(fill(caixa, fundo));
+        }
+        if let Some(botao) = self.diagrama.botao(no, campo) {
+            let recolhido = self.diagrama.projecao().campos()[campo].recolhido;
+            self.botao(botao, recolhido, window);
+        }
         let inicio = self.diagrama.caixa(no).x + MARGEM;
         let mut x = inicio;
         if let Some(chave) = exibido.chave {
@@ -173,6 +228,32 @@ impl Desenho<'_> {
         for linha in exibido.valor {
             self.texto(linha, (x, y), cor, font(FAMILIA), window, cx);
             y += ALTURA_DA_LINHA;
+        }
+    }
+
+    /// Um "+" no Campo recolhido, e um "−" no expandido.
+    fn botao(&self, botao: Retangulo, recolhido: bool, window: &mut Window) {
+        let Retangulo { x, y, largura, altura } = botao;
+        let cores = &self.cores;
+        window.paint_quad(quad(
+            self.caixa(x, y, largura, altura),
+            self.medida(RAIO_DA_AMOSTRA),
+            cores.fundo_do_no,
+            px(1.),
+            cores.conexao,
+            BorderStyle::Solid,
+        ));
+        let espessura = window.pixel_snap(self.medida(1.5)).max(px(1.));
+        let centro = self.ponto((x + BOTAO / 2., y + BOTAO / 2.));
+        let metade = self.medida(BOTAO * 0.28);
+        let mut barra = |x: Pixels, y: Pixels| {
+            let de = point(window.pixel_snap(centro.x - x), window.pixel_snap(centro.y - y));
+            window
+                .paint_quad(fill(Bounds::new(de, size(x * 2., y * 2.)), cores.texto_do_cabecalho));
+        };
+        barra(metade, espessura / 2.);
+        if recolhido {
+            barra(espessura / 2., metade);
         }
     }
 

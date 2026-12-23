@@ -49,7 +49,20 @@ impl VisaoDoDiagrama {
         let Linha::Valor { item, .. } = diagrama.projecao().campos()[campo].linha else { return };
         let na_chave =
             diagrama.exibido(no, campo).chave.is_some() && x < diagrama.x_dos_valores(no);
-        if na_chave || self.documento.read(cx).erro().is_some() {
+        if !na_chave {
+            self.editar_item(diagrama, item, window, cx);
+        }
+    }
+
+    /// Abre a edição do item, se ele é um valor simples.
+    pub(super) fn editar_item(
+        &mut self,
+        diagrama: &Arc<Diagrama>,
+        item: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.documento.read(cx).erro().is_some() {
             return;
         }
         let Some(original) = diagrama.projecao().conteudo().valor_editavel(item) else { return };

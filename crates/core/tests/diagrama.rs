@@ -1,9 +1,10 @@
 //! Projeção, layout e estabilidade do Diagrama.
 
 use openjsoneditor_core::{
-    conteudo::{Conteudo, Mudanca},
+    conteudo::{Conteudo, Mudanca, avancar, recuar},
     layout::{Contagem, Diagrama, Estilo, Retangulo, Rotulos, Traco},
-    projecao::{Cores, Limite, Linha, Lotes, Projecao, TipoDeNo, contar_nos},
+    projecao::{Cores, Dobras, Limite, Linha, Projecao, TipoDeNo, contar_nos},
+    selecao::{Alvo, Direcao},
 };
 use proptest::prelude::*;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -26,13 +27,13 @@ fn rotulos() -> Rotulos {
     }
 }
 
-fn com_lotes(conteudo: &Arc<Conteudo>, lotes: &Lotes) -> Diagrama {
-    let projecao = Projecao::nova(conteudo.clone(), lotes, &mut Cores::default(), &NUNCA).unwrap();
+fn com_dobras(conteudo: &Arc<Conteudo>, dobras: &Dobras) -> Diagrama {
+    let projecao = Projecao::nova(conteudo.clone(), dobras, &mut Cores::default(), &NUNCA).unwrap();
     Diagrama::novo(projecao, rotulos(), &NUNCA).unwrap()
 }
 
 fn diagrama(texto: &str) -> Diagrama {
-    com_lotes(&conteudo(texto), &Lotes::default())
+    com_dobras(&conteudo(texto), &Dobras::default())
 }
 
 /// Cada Nó como `pai > nome: linha | linha`, na ordem em que foi criado.
@@ -190,9 +191,9 @@ fn lotes_mostram_cem_de_cada_vez() {
     let numeros = vec!["7"; 250].join(",");
     let objetos = vec![r#"{"a": 1}"#; 250].join(",");
     let conteudo = conteudo(&format!(r#"{{"n": [{numeros}], "o": [{objetos}]}}"#));
-    let mut lotes = Lotes::default();
+    let mut dobras = Dobras::default();
     for (mostrados, faltam) in [(100, 150), (200, 50), (250, 0)] {
-        let diagrama = com_lotes(&conteudo, &lotes);
+        let diagrama = com_dobras(&conteudo, &dobras);
         let projecao = diagrama.projecao();
         let mais: Vec<Linha> = projecao
             .campos()
@@ -208,7 +209,7 @@ fn lotes_mostram_cem_de_cada_vez() {
         let objetos = nos[2..].iter().filter(|no| no.tipo == TipoDeNo::Objeto);
         assert_eq!(objetos.count(), mostrados);
         for array in conteudo.estrutura().filhos(0) {
-            lotes.abrir(array);
+            dobras.abrir(array);
         }
     }
 }
@@ -218,7 +219,7 @@ fn cores_seguem_a_chave_de_origem_e_se_mantem() {
     let mut cores = Cores::default();
     let mut projetar = |texto: &str| {
         let projecao =
-            Projecao::nova(conteudo(texto), &Lotes::default(), &mut cores, &NUNCA).unwrap();
+            Projecao::nova(conteudo(texto), &Dobras::default(), &mut cores, &NUNCA).unwrap();
         let diagrama = Diagrama::novo(projecao, rotulos(), &NUNCA).unwrap();
         let nos = diagrama.projecao().nos().iter().enumerate();
         nos.map(|(no, dados)| (diagrama.cabecalho(no).unwrap(), dados.cor)).collect::<Vec<_>>()
@@ -255,8 +256,8 @@ fn lotes_abertos_sobrevivem_a_edicoes_em_outros_pontos() {
     let antes = format!(r#"{{"x": {{"a": 1}}, "l": [{lista}], "z": 0}}"#);
     let antigo = conteudo(&antes);
     let array = antigo.estrutura().filhos(0).nth(1).unwrap();
-    let mut lotes = Lotes::default();
-    lotes.abrir(array);
+    let mut dobras = Dobras::default();
+    dobras.abrir(array);
 
     let inteiro = |depois: &str| Mudanca::nova(0, antes.len(), depois.len());
     let inserido = trocar(&antes, r#""x""#, r#""novo": [1, {"b": 2}], "x""#);
@@ -266,7 +267,7 @@ fn lotes_abertos_sobrevivem_a_edicoes_em_outros_pontos() {
     let mudanca = inteiro(&recarregado);
     for (depois, mudanca) in [inserido, renomeado, (recarregado, mudanca)] {
         let novo = conteudo(&depois);
-        let diagrama = com_lotes(&novo, &lotes.acompanhar(&antigo, &novo, &[mudanca]));
+        let diagrama = com_dobras(&novo, &dobras.acompanhar(&antigo, &novo, &[mudanca]));
         let mais = |campo: &openjsoneditor_core::projecao::Campo| {
             matches!(campo.linha, Linha::Mais { .. })
         };
@@ -275,8 +276,141 @@ fn lotes_abertos_sobrevivem_a_edicoes_em_outros_pontos() {
     // O array que sumiu não abre Lote em outro lugar.
     let (depois, mudanca) = trocar(&antes, &format!("[{lista}]"), "0");
     let novo = conteudo(&depois);
-    let diagrama = com_lotes(&novo, &lotes.acompanhar(&antigo, &novo, &[mudanca]));
+    let diagrama = com_dobras(&novo, &dobras.acompanhar(&antigo, &novo, &[mudanca]));
     assert_eq!(nos(&diagrama)[0], "doc.json: x={1 key} | l=0 | z=0");
+}
+
+#[test]
+fn recolher_esconde_o_que_parte_do_campo_e_sobrevive_a_edicoes() {
+    let texto = r#"{"a": {"b": [{"c": 1}, {"d": 2}]}, "e": [3]}"#;
+    let antigo = conteudo(texto);
+    let item = |valor: &str| {
+        (0..antigo.estrutura().quantos_itens()).find(|&i| antigo.valor(i) == valor).unwrap()
+    };
+    let mut dobras = Dobras::default();
+    dobras.alternar(item(r#"[{"c": 1}, {"d": 2}]"#));
+    let recolhido =
+        ["doc.json: a={1 key} | e=[1 item]", "doc.json > a: b=[2 items]", "doc.json > e: 0=3"];
+    assert_eq!(nos(&com_dobras(&antigo, &dobras)), recolhido);
+
+    // Uma edição antes dele muda os números dos itens, mas não o que está recolhido.
+    let (depois, mudanca) = trocar(texto, r#""a""#, r#""n": 0, "a""#);
+    let novo = conteudo(&depois);
+    let acompanhadas = dobras.acompanhar(&antigo, &novo, &[mudanca]);
+    assert_eq!(nos(&com_dobras(&novo, &acompanhadas))[1], recolhido[1]);
+    assert_eq!(nos(&com_dobras(&novo, &acompanhadas)).len(), 3);
+
+    dobras.alternar(item(r#"[{"c": 1}, {"d": 2}]"#));
+    assert_eq!(nos(&com_dobras(&antigo, &dobras)), nos(&diagrama(texto)));
+}
+
+#[test]
+fn recolher_nao_move_os_nos_que_ficam_no_caminho() {
+    let texto = r#"{"a": 1, "b": {"x": {"y": 1, "z": 2, "w": 3}, "v": [{"u": 1}]}, "c": {"d": 1}}"#;
+    let conteudo = conteudo(texto);
+    let aberto = com_dobras(&conteudo, &Dobras::default());
+    let no = (0..aberto.projecao().nos().len())
+        .find(|&no| aberto.cabecalho(no).as_deref() == Some("b"))
+        .unwrap();
+    let campo = aberto.projecao().nos()[no].campos.start;
+    let Linha::Valor { item, .. } = aberto.projecao().campos()[campo].linha else { panic!() };
+    let mut dobras = Dobras::default();
+    dobras.alternar(item);
+    let recolhido = com_dobras(&conteudo, &dobras);
+    assert!(recolhido.projecao().campos()[campo].recolhido);
+    assert_eq!(aberto.caixa(no), recolhido.caixa(no));
+    // O botão continua sob o mouse.
+    assert!(aberto.botao(no, campo).is_some());
+    assert_eq!(aberto.botao(no, campo), recolhido.botao(no, campo));
+}
+
+#[test]
+fn so_abre_os_lotes_que_faltam_para_mostrar_a_posicao() {
+    let itens: Vec<String> = (0..350).map(|i| format!("{{\"i\": {i}}}")).collect();
+    let texto = format!("{{\"l\": [{}]}}", itens.join(", "));
+    let conteudo = conteudo(&texto);
+    let posicao = texto.find("249").unwrap();
+    let mostra = |dobras: &Dobras| {
+        let diagrama = com_dobras(&conteudo, dobras);
+        let projecao = diagrama.projecao();
+        let campo = projecao.campo_da_posicao(projecao.no_da_posicao(posicao), posicao);
+        let no = projecao.no_da_posicao(posicao);
+        campo.is_some_and(|campo| diagrama.exibido(no, campo).valor == ["249"])
+    };
+    let mut dobras = Dobras::default();
+    assert!(!mostra(&dobras));
+    // São dois Lotes a mais.
+    assert!(!dobras.abrir_ate(&conteudo, posicao, 1));
+    assert!(dobras.abrir_ate(&conteudo, posicao, 2));
+    assert!(mostra(&dobras));
+    assert!(!dobras.abrir_ate(&conteudo, posicao, 2), "já está aberto");
+    // O cursor encostado na chave de abertura já está no Nó.
+    let abertura = texto.find(r#"{"i": 249}"#).unwrap();
+    let diagrama = com_dobras(&conteudo, &dobras);
+    let no = diagrama.projecao().no_da_posicao(abertura);
+    assert_eq!(diagrama.cabecalho(no).as_deref(), Some("l[249]"));
+
+    // Um Campo recolhido continua recolhido.
+    let mut dobras = Dobras::default();
+    dobras.alternar(conteudo.estrutura().filhos(0).next().unwrap());
+    assert!(!dobras.abrir_ate(&conteudo, posicao, 9));
+}
+
+#[test]
+fn a_selecao_destaca_o_caminho_e_o_que_parte_dela() {
+    let diagrama = diagrama(r#"{"a": {"x": {"p": 1}, "y": {"q": 1}}, "b": {"z": 1}}"#);
+    let projecao = diagrama.projecao();
+    let nomes = |no: &str, com_campo: bool| {
+        let no = (0..projecao.nos().len())
+            .find(|&i| diagrama.cabecalho(i).as_deref() == Some(no))
+            .unwrap();
+        let campo = com_campo.then_some(projecao.nos()[no].campos.start);
+        let relacionados = projecao.relacionados(no, campo);
+        let nomes = (0..projecao.nos().len()).filter(|&i| relacionados[i]);
+        nomes.map(|i| diagrama.cabecalho(i).unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(nomes("a", false), ["doc.json", "a", "x", "y"]);
+    // O primeiro Campo de `a` é `x`.
+    assert_eq!(nomes("a", true), ["doc.json", "a", "x"]);
+    assert_eq!(nomes("y", false), ["doc.json", "a", "y"]);
+}
+
+#[test]
+fn as_setas_percorrem_campos_nos_irmaos_e_niveis() {
+    use Direcao::*;
+    let conteudo = conteudo(r#"{"a": 1, "l": [{"x": 2}, {}, {"y": [3]}]}"#);
+    let diagrama = com_dobras(&conteudo, &Dobras::default());
+    let item = |valor: &str| {
+        (0..conteudo.estrutura().quantos_itens()).find(|&i| conteudo.valor(i) == valor).unwrap()
+    };
+    let lista = item(r#"[{"x": 2}, {}, {"y": [3]}]"#);
+    for (de, direcao, para) in [
+        (Alvo::No(0), Abaixo, Some(Alvo::Campo(item("1")))),
+        (Alvo::Campo(item("1")), Acima, None),
+        (Alvo::Campo(item("1")), Abaixo, Some(Alvo::Campo(lista))),
+        (Alvo::Campo(item("1")), Dentro, None),
+        (Alvo::Campo(lista), Abaixo, None),
+        (Alvo::Campo(lista), Dentro, Some(Alvo::Campo(item("2")))),
+        // Ao fim de um Nó, passa ao seguinte do mesmo array. Um objeto vazio não tem Campos.
+        (Alvo::Campo(item("2")), Abaixo, Some(Alvo::No(item("{}")))),
+        (Alvo::No(item("{}")), Abaixo, Some(Alvo::Campo(item("[3]")))),
+        (Alvo::Campo(item("[3]")), Acima, Some(Alvo::No(item("{}")))),
+        (Alvo::Campo(item("[3]")), Fora, Some(Alvo::Campo(lista))),
+        (Alvo::Campo(item("3")), Fora, Some(Alvo::Campo(item("[3]")))),
+        (Alvo::Campo(lista), Fora, None),
+    ] {
+        assert_eq!(de.vizinho(diagrama.projecao(), direcao), para, "{de:?} {direcao:?}");
+    }
+}
+
+#[test]
+fn posicoes_vao_e_voltam_entre_as_versoes() {
+    let mudancas = [Mudanca::nova(5, 8, 6), Mudanca::nova(0, 0, 10)];
+    assert_eq!(avancar(3, &mudancas), Some(13));
+    assert_eq!(avancar(6, &mudancas), None);
+    assert_eq!(avancar(20, &mudancas), Some(28));
+    assert_eq!(recuar(28, &mudancas), Some(20));
+    assert_eq!(recuar(5, &mudancas), None);
 }
 
 #[test]
@@ -378,7 +512,7 @@ proptest! {
     #[test]
     fn conta_os_mesmos_nos_que_a_projecao(texto in json()) {
         let conteudo = conteudo(&texto);
-        let projetados = com_lotes(&conteudo, &Lotes::default()).projecao().nos().len();
+        let projetados = com_dobras(&conteudo, &Dobras::default()).projecao().nos().len();
         prop_assert_eq!(contar_nos(&conteudo), projetados);
     }
 
@@ -407,11 +541,13 @@ proptest! {
                 let exibido = diagrama.exibido(no, campo);
                 prop_assert!(exibido.valor.len() <= 3);
                 let recuo = if exibido.chave.is_some() { diagrama.x_dos_valores(no) } else { caixa.x + 10. };
+                let botao = diagrama.botao(no, campo);
+                let limite = botao.map_or(caixa.direita(), |botao| botao.x);
                 for linha in &exibido.valor {
                     let colunas: usize =
                         linha.chars().map(|c| if c == '世' { 2 } else { 1 }).sum();
                     let fim = recuo + colunas as f64 * openjsoneditor_core::layout::COLUNA;
-                    prop_assert!(fim <= caixa.direita() - 10. + 1e-6, "{linha:?}");
+                    prop_assert!(fim <= limite - 10. + 1e-6, "{linha:?}");
                 }
             }
         }

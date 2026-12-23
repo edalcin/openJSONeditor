@@ -52,9 +52,10 @@ tags: [especificacao, marco-1, documento]
 
 ### Corrigir um Erro
 
-- Só a pedido: o editor nunca corrige sozinho. Quando o **Erro** tem um só conserto razoável, a barra de estado mostra o botão "Corrigir" ao lado dele, com o atalho `Ctrl+.`.
+- A pedido, com uma só exceção automática, a vírgula ao teclar `Enter`. Quando o **Erro** tem um só conserto razoável, a barra de estado mostra o botão "Corrigir" ao lado dele, com o atalho `Ctrl+.`.
 - Têm conserto: vírgula faltando entre itens, dois-pontos faltando depois da chave, vírgula repetida e palavras do Python (`True`, `False` e `None`).
 - Não têm: aspas sem fechamento e objeto ou array aberto, porque o lugar de fechar seria um palpite. O Erro continua só apontado.
+- **Vírgula ao teclar `Enter`:** com o cursor logo depois de um valor completo e outro item em seguida no mesmo objeto ou array, a vírgula que falta entra antes da quebra de linha. Não entra depois do último item, dentro de texto ou comentário, nem se já houver vírgula. A vírgula e a quebra são um só passo do desfazer.
 - Cada correção conserta só o Erro mostrado, troca só o trecho necessário e é um passo do desfazer. Se surgir outro Erro, ele aparece em seguida.
 
 ### Identidade do Nó

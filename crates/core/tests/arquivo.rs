@@ -2,7 +2,7 @@
 
 use openjsoneditor_core::arquivo::{
     Codificacao, FalhaAoAbrir, FalhaAoGravar, Lido, Motivo, TAMANHO_MAXIMO, codificar, decodificar,
-    gravar, ler,
+    gravar, identidade, ler,
 };
 use proptest::prelude::*;
 use std::{
@@ -210,4 +210,17 @@ fn arquivo_bloqueado_por_outro_programa_fica_intacto() {
     assert_eq!(falha, FalhaAoGravar { motivo: Motivo::EmUso, recuperado: None });
     assert_eq!(fs::read(&pasta.arquivo).unwrap(), b"antigo");
     pasta.conferir_sem_sobras();
+}
+
+#[test]
+fn o_mesmo_arquivo_tem_uma_so_identidade() {
+    let pasta = Pasta::com(b"{}");
+    let em_maiusculas = pasta.arquivo.to_string_lossy().to_uppercase();
+    assert_eq!(identidade(Path::new(&em_maiusculas)), identidade(&pasta.arquivo));
+
+    // Antes e depois de ser criado.
+    let novo = pasta.arquivo.with_file_name("novo.json");
+    let antes = identidade(&novo);
+    fs::write(&novo, "{}").unwrap();
+    assert_eq!(identidade(&novo), antes);
 }

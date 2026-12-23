@@ -1,0 +1,376 @@
+//! Abrir e salvar arquivos, e o que fazer com alterações não salvas.
+
+use super::{
+    Acao, Janela,
+    aba::Aba,
+    nome_de,
+    pergunta::{Botao, motivo_de_nao_abrir, motivo_do_acesso},
+};
+use crate::documento::Documento;
+use gpui_kit::{
+    component::{WindowExt as _, notification::Notification},
+    *,
+};
+use openjsoneditor_core::{
+    arquivo::{self, FalhaAoGravar, mesmo_caminho},
+    dialogo,
+};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use rust_i18n::t;
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+impl Janela {
+    pub(super) fn escolher_arquivos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Um segundo diálogo ficaria por cima do primeiro.
+        if self.escolhendo {
+            return;
+        }
+        let Ok(RawWindowHandle::Win32(dono)) =
+            HasWindowHandle::window_handle(window).map(|dono| dono.as_raw())
+        else {
+            return;
+        };
+        self.escolhendo = true;
+        let dono = dono.hwnd.get();
+        let perfil = self.perfil.clone();
+        let do_documento = pasta_de(self.documento().read(cx));
+        let escolha = cx.background_spawn(async move {
+            let pasta = perfil.pasta_inicial(do_documento.as_deref());
+            dialogo::escolher_arquivos(dono, pasta.as_deref())
+        });
+        cx.spawn_in(window, async move |janela, cx| {
+            let caminhos = escolha.await;
+            let _ = janela.update_in(cx, |janela, window, cx| {
+                janela.escolhendo = false;
+                janela.abrir(caminhos, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Abre os arquivos na ordem, um por aba. O que já está aberto só tem a aba ativada.
+    pub fn abrir(&mut self, caminhos: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |janela, cx| {
+            for caminho in caminhos {
+                let identidade = cx
+                    .background_spawn({
+                        let caminho = caminho.clone();
+                        async move { arquivo::identidade(&caminho) }
+                    })
+                    .await;
+                let ja_aberto = janela.update_in(cx, |janela, window, cx| {
+                    let ja_aberto = janela.ativar_arquivo(&identidade, window, cx);
+                    if ja_aberto {
+                        janela.registrar_recente(&caminho, cx);
+                    } else {
+                        janela.abrindo.push(nome_de(&caminho));
+                        cx.notify();
+                    }
+                    ja_aberto
+                });
+                match ja_aberto {
+                    Ok(false) => {}
+                    Ok(true) => continue,
+                    Err(_) => return,
+                }
+                let leitura = cx
+                    .background_spawn({
+                        let caminho = caminho.clone();
+                        async move { arquivo::ler(&caminho) }
+                    })
+                    .await;
+                let mostrado = janela.update_in(cx, |janela, window, cx| {
+                    let nome = nome_de(&caminho);
+                    if let Some(indice) = janela.abrindo.iter().position(|outro| *outro == nome) {
+                        janela.abrindo.remove(indice);
+                    }
+                    cx.notify();
+                    match leitura {
+                        // Outro pedido pode tê-lo aberto durante a leitura.
+                        Ok(_) if janela.ativar_arquivo(&identidade, window, cx) => {}
+                        Ok(lido) => {
+                            janela.registrar_recente(&caminho, cx);
+                            let aba = Aba::do_arquivo(lido, (caminho, identidade), window, cx);
+                            janela.mostrar(aba, window, cx);
+                        }
+                        Err(falha) => {
+                            let titulo = t!("arquivo.nao_abriu", nome = nome);
+                            janela.informar(titulo.into(), motivo_de_nao_abrir(falha), window, cx);
+                        }
+                    }
+                });
+                if mostrado.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Ativa a aba do arquivo. Informa se ele está aberto.
+    fn ativar_arquivo(
+        &mut self,
+        identidade: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let indice = self.abas.iter().position(|aba| {
+            let aberto = aba.documento.read(cx).identidade();
+            aberto.is_some_and(|aberto| mesmo_caminho(aberto, identidade))
+        });
+        if let Some(indice) = indice {
+            self.ativar(indice, window, cx);
+        }
+        indice.is_some()
+    }
+
+    fn registrar_recente(&mut self, caminho: &Path, cx: &App) {
+        self.perfil.recentes().registrar(caminho);
+        self.gravar_recentes(cx);
+    }
+
+    pub(super) fn limpar_recentes(&mut self, cx: &App) {
+        self.perfil.recentes().limpar();
+        self.gravar_recentes(cx);
+    }
+
+    fn gravar_recentes(&self, cx: &App) {
+        let perfil = self.perfil.clone();
+        cx.background_spawn(async move { perfil.gravar_recentes() }).detach();
+    }
+
+    /// Grava o Documento. `depois` só acontece com a gravação confirmada.
+    pub(super) fn salvar(
+        &mut self,
+        documento: Entity<Documento>,
+        depois: Option<Acao>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match documento.read(cx).caminho().map(Path::to_owned) {
+            Some(caminho) => self.gravar(documento, caminho, depois, window, cx),
+            None => self.salvar_como(documento, depois, window, cx),
+        }
+    }
+
+    pub(super) fn salvar_como(
+        &mut self,
+        documento: Entity<Documento>,
+        depois: Option<Acao>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // O usuário precisa ver qual Documento está salvando.
+        self.ativar_documento(&documento, window, cx);
+        let atual = documento.read(cx);
+        let nome = match atual.caminho() {
+            Some(_) => atual.nome(),
+            None => format!("{}.json", atual.nome()),
+        };
+        let perfil = self.perfil.clone();
+        let do_documento = pasta_de(atual);
+        let pasta =
+            cx.background_spawn(async move { perfil.pasta_inicial(do_documento.as_deref()) });
+        cx.spawn_in(window, async move |janela, cx| {
+            let pasta = pasta.await.unwrap_or_default();
+            let Ok(escolha) = cx.update(|_, cx| cx.prompt_for_new_path(&pasta, Some(&nome))) else {
+                return;
+            };
+            let Ok(Ok(Some(caminho))) = escolha.await else { return };
+            let _ = janela.update_in(cx, |janela, window, cx| {
+                janela.gravar(documento, caminho, depois, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn gravar(
+        &mut self,
+        documento: Entity<Documento>,
+        caminho: PathBuf,
+        depois: Option<Acao>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let identidade = cx.background_spawn({
+            let caminho = caminho.clone();
+            async move { arquivo::identidade(&caminho) }
+        });
+        cx.spawn_in(window, async move |janela, cx| {
+            let identidade = identidade.await;
+            let gravacao = janela.update_in(cx, |janela, window, cx| {
+                // Duas abas do mesmo arquivo apagariam o trabalho uma da outra.
+                let em_outra_aba = janela.abas.iter().any(|aba| {
+                    let aberto = aba.documento.read(cx).identidade();
+                    aba.documento != documento
+                        && aberto.is_some_and(|aberto| mesmo_caminho(aberto, &identidade))
+                });
+                if em_outra_aba {
+                    let titulo = t!("arquivo.nao_salvou", nome = nome_de(&caminho));
+                    let motivo = t!("arquivo.em_outra_aba");
+                    janela.informar(titulo.into(), motivo.into(), window, cx);
+                    return None;
+                }
+                let arquivo = (caminho.clone(), identidade);
+                Some(documento.update(cx, |documento, cx| documento.gravar(arquivo, cx)))
+            });
+            let Ok(Some(gravacao)) = gravacao else { return };
+            let gravacao = gravacao.await;
+            let _ = janela.update_in(cx, |janela, window, cx| match gravacao {
+                Ok(()) => {
+                    janela.registrar_recente(&caminho, cx);
+                    if documento.read(cx).vazio(cx) {
+                        let aviso = Notification::warning(t!("arquivo.salvo_vazio"));
+                        window.push_notification(aviso, cx);
+                    }
+                    if let Some(depois) = depois {
+                        depois(janela, window, cx);
+                    }
+                }
+                Err(falha) => {
+                    janela.explicar_falha(documento, &caminho, falha, depois, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn explicar_falha(
+        &mut self,
+        documento: Entity<Documento>,
+        caminho: &Path,
+        falha: FalhaAoGravar,
+        depois: Option<Acao>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut motivo = motivo_do_acesso(falha.motivo).to_string();
+        if let Some(copia) = falha.recuperado {
+            motivo.push(' ');
+            motivo.push_str(&t!("arquivo.copia_guardada", caminho = copia.display()));
+        }
+        let salvar_como: Acao =
+            Box::new(|janela, window, cx| janela.salvar_como(documento, depois, window, cx));
+        let botoes = vec![
+            Botao::novo(t!("dialogo.cancelar"), None),
+            Botao::novo(t!("menu.salvar_como"), Some(salvar_como)).principal(),
+        ];
+        let titulo = t!("arquivo.nao_salvou", nome = nome_de(caminho));
+        self.perguntar(titulo.into(), motivo.into(), botoes, window, cx);
+    }
+
+    /// Salva todos os Documentos alterados. Os sem arquivo perguntam onde, um de cada vez.
+    pub(super) fn salvar_tudo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let alterados = self.abas.iter().map(|aba| aba.documento.clone());
+        let (com_arquivo, sem_arquivo): (Vec<_>, Vec<_>) = alterados
+            .filter(|documento| documento.read(cx).alterado())
+            .partition(|documento| documento.read(cx).caminho().is_some());
+        for documento in com_arquivo {
+            self.salvar(documento, None, window, cx);
+        }
+        self.salvar_em_sequencia(sem_arquivo.into_iter(), window, cx);
+    }
+
+    fn salvar_em_sequencia(
+        &mut self,
+        mut documentos: std::vec::IntoIter<Entity<Documento>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(documento) = documentos.next() {
+            let proximo: Acao = Box::new(move |janela, window, cx| {
+                janela.salvar_em_sequencia(documentos, window, cx);
+            });
+            self.salvar_como(documento, Some(proximo), window, cx);
+        }
+    }
+
+    /// Segue para `depois`, perguntando antes o que fazer com alterações não salvas.
+    fn resolver_alteracoes(
+        &mut self,
+        documento: Entity<Documento>,
+        depois: Acao,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !documento.read(cx).alterado() {
+            return depois(self, window, cx);
+        }
+        self.ativar_documento(&documento, window, cx);
+        let titulo = t!("arquivo.salvar_antes", nome = documento.read(cx).nome());
+        // Só um dos dois botões chega a usá-la.
+        let depois = Rc::new(RefCell::new(Some(depois)));
+        let descartar: Acao = Box::new({
+            let depois = depois.clone();
+            move |janela, window, cx| {
+                if let Some(depois) = depois.take() {
+                    depois(janela, window, cx);
+                }
+            }
+        });
+        let salvar: Acao =
+            Box::new(move |janela, window, cx| janela.salvar(documento, depois.take(), window, cx));
+        let botoes = vec![
+            Botao::novo(t!("dialogo.cancelar"), None),
+            Botao::novo(t!("dialogo.descartar"), Some(descartar)),
+            Botao::novo(t!("menu.salvar"), Some(salvar)).principal(),
+        ];
+        let explicacao = t!("arquivo.alteracoes_se_perdem").into();
+        self.perguntar(titulo.into(), explicacao, botoes, window, cx);
+    }
+
+    /// Fecha a aba do Documento, perguntando antes pelas alterações.
+    pub(super) fn fechar_aba(
+        &mut self,
+        documento: Entity<Documento>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let fechar: Acao = Box::new({
+            let documento = documento.clone();
+            move |janela, window, cx| janela.remover(&documento, window, cx)
+        });
+        self.resolver_alteracoes(documento, fechar, window, cx);
+    }
+
+    /// Fecha a janela depois de perguntar por cada Documento alterado.
+    ///
+    /// `resolvidos` são os que já tiveram resposta. Nenhuma aba é fechada antes da última, para
+    /// que "Cancelar" não perca nada.
+    fn fechar_janela(
+        &mut self,
+        mut resolvidos: Vec<Entity<Documento>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let proximo = self
+            .abas
+            .iter()
+            .map(|aba| &aba.documento)
+            .find(|documento| documento.read(cx).alterado() && !resolvidos.contains(documento));
+        let Some(proximo) = proximo.cloned() else { return window.remove_window() };
+        resolvidos.push(proximo.clone());
+        let seguir: Acao =
+            Box::new(move |janela, window, cx| janela.fechar_janela(resolvidos, window, cx));
+        self.resolver_alteracoes(proximo, seguir, window, cx);
+    }
+
+    pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.abas.iter().any(|aba| aba.documento.read(cx).alterado()) {
+            return true;
+        }
+        // O diálogo aberto precisa de uma resposta antes.
+        if !window.has_active_dialog(cx) {
+            self.fechar_janela(Vec::new(), window, cx);
+        }
+        false
+    }
+}
+
+fn pasta_de(documento: &Documento) -> Option<PathBuf> {
+    documento.caminho()?.parent().map(Path::to_owned)
+}

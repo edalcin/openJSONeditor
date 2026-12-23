@@ -1,40 +1,49 @@
-//! Janela principal: o Documento aberto, o menu e as ações de arquivo.
+//! Janela principal: as abas, o menu e as ações de arquivo.
 
-use crate::{
-    barra_de_estado::BarraDeEstado,
-    diagrama::VisaoDoDiagrama,
-    documento::{Documento, Origem},
-};
+mod aba;
+mod arquivos;
+mod pergunta;
+
+use crate::{documento::Documento, perfil::Perfil};
+use aba::Aba;
+use async_channel::Receiver;
 use gpui_kit::{
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Sizable as _, Theme, WindowExt as _,
         button::{Button, ButtonVariants as _},
-        dialog::DialogFooter,
-        input::{Editor, EditorState},
+        input::Editor,
         live_region::LiveRegion,
-        menu::DropdownMenu as _,
+        menu::{DropdownMenu as _, PopupMenuItem},
         notification::Notification,
         resizable::{h_resizable, resizable_panel},
+        tab::{Tab, TabBar},
+        tooltip::Tooltip,
     },
     prelude::FluentBuilder as _,
     *,
 };
-use openjsoneditor_core::arquivo::{self, FalhaAoAbrir, FalhaAoGravar, Lido, Motivo};
+use openjsoneditor_core::perfil::Leitura;
 use rust_i18n::t;
-use std::{
-    cell::RefCell,
-    path::{Path, PathBuf},
-    rc::Rc,
-};
+use std::path::{Path, PathBuf};
 
-actions!(janela, [Abrir, Salvar, SalvarComo]);
+actions!(
+    janela,
+    [
+        Nova,
+        Abrir,
+        Salvar,
+        SalvarComo,
+        SalvarTudo,
+        FecharAba,
+        ProximaAba,
+        AbaAnterior,
+        LimparRecentes
+    ]
+);
 
-/// Conteúdo de um Documento novo.
-const DOCUMENTO_NOVO: &str = "{}";
-
-/// A partir daqui, em bytes, o Texto fica sem cores: a árvore de sintaxe ocuparia gigabytes.
-const TAMANHO_SEM_CORES: usize = 50 * 1024 * 1024;
+/// Largura a partir da qual o nome de uma aba é cortado.
+const LARGURA_DA_ABA: Pixels = px(240.);
 
 /// O que fazer na janela depois de uma pergunta ou de uma gravação.
 type Acao = Box<dyn FnOnce(&mut Janela, &mut Window, &mut Context<Janela>)>;
@@ -42,68 +51,40 @@ type Acao = Box<dyn FnOnce(&mut Janela, &mut Window, &mut Context<Janela>)>;
 /// Teclas válidas em toda a janela.
 pub fn instalar_teclas(cx: &mut App) {
     cx.bind_keys([
+        KeyBinding::new("ctrl-n", Nova, None),
         KeyBinding::new("ctrl-o", Abrir, None),
         KeyBinding::new("ctrl-s", Salvar, None),
         KeyBinding::new("ctrl-shift-s", SalvarComo, None),
+        KeyBinding::new("ctrl-w", FecharAba, None),
+        KeyBinding::new("ctrl-tab", ProximaAba, None),
+        KeyBinding::new("ctrl-shift-tab", AbaAnterior, None),
     ]);
 }
 
-/// Um Documento e as partes da janela que o mostram.
-struct Painel {
-    documento: Entity<Documento>,
-    diagrama: Entity<VisaoDoDiagrama>,
-    barra_de_estado: Entity<BarraDeEstado>,
-    _mudancas: Subscription,
-}
-
-impl Painel {
-    fn novo(
-        lido: Lido,
-        caminho: Option<PathBuf>,
-        window: &mut Window,
-        cx: &mut Context<Janela>,
-    ) -> Self {
-        let sem_cores = lido.texto.len() > TAMANHO_SEM_CORES;
-        let texto = cx.new(|cx| {
-            // A dobra de código estoura o quadro com 5 MB (ADR 0001).
-            EditorState::new(window, cx)
-                .language("json")
-                .line_number(true)
-                .folding(false)
-                .soft_wrap(false)
-                .default_value(lido.texto)
-        });
-        texto.update(cx, |texto, cx| {
-            if sem_cores {
-                texto.set_highlighter_factory(Rc::new(|_| None), cx);
-            }
-            texto.focus(window, cx);
-        });
-        let origem = Origem { caminho, codificacao: lido.codificacao };
-        let documento = cx.new(|cx| Documento::novo(texto, origem, cx));
-        let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
-            janela.atualizar_titulo(window, cx);
-        });
-        Self {
-            diagrama: cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), window, cx)),
-            barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
-            documento,
-            _mudancas: mudancas,
-        }
-    }
-}
-
 pub struct Janela {
-    painel: Painel,
+    /// Nunca vazia: fechar a última deixa um Documento novo no lugar.
+    abas: Vec<Aba>,
+    ativa: usize,
+    rolagem_das_abas: ScrollHandle,
+    perfil: Perfil,
     titulo: String,
-    /// Nome do arquivo que está sendo aberto.
-    abrindo: Option<String>,
+    /// Nomes dos arquivos que estão sendo abertos.
+    abrindo: Vec<String>,
+    /// O diálogo "Abrir" está na tela.
+    escolhendo: bool,
     _aparencia: Subscription,
 }
 
 impl Janela {
-    /// Abre com o arquivo dado ou, sem ele, com um Documento novo.
-    pub fn nova(arquivo: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// Abre com os arquivos dados ou, sem eles, com um Documento novo.
+    ///
+    /// `pedidos` traz os caminhos de cada nova execução do aplicativo.
+    pub fn nova(
+        arquivos: Vec<PathBuf>,
+        pedidos: Option<Receiver<Vec<PathBuf>>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let aparencia = cx.observe_window_appearance(window, |_, window, cx| {
             Theme::sync_system_appearance(Some(window), cx);
         });
@@ -111,260 +92,236 @@ impl Janela {
         window.on_window_should_close(cx, move |window, cx| {
             janela.update(cx, |janela, cx| janela.pode_fechar(window, cx)).unwrap_or(true)
         });
-        let novo = Lido { texto: DOCUMENTO_NOVO.into(), codificacao: Default::default() };
+        let (perfil, preferencias) = Perfil::abrir();
         let mut janela = Self {
-            painel: Painel::novo(novo, None, window, cx),
+            abas: vec![Aba::nova(1, window, cx)],
+            ativa: 0,
+            rolagem_das_abas: ScrollHandle::new(),
+            perfil,
             titulo: String::new(),
-            abrindo: None,
+            abrindo: Vec::new(),
+            escolhendo: false,
             _aparencia: aparencia,
         };
-        janela.atualizar_titulo(window, cx);
-        if let Some(arquivo) = arquivo {
-            janela.abrir(arquivo, window, cx);
+        janela.ativar(0, window, cx);
+        janela.abrir(arquivos, window, cx);
+        if preferencias == Leitura::Invalida {
+            // A janela ainda está sendo criada, e as notificações dependem dela.
+            window.defer(cx, |window, cx| {
+                let aviso = Notification::warning(t!("preferencias.invalidas")).autohide(false);
+                window.push_notification(aviso, cx);
+            });
+        }
+        if let Some(pedidos) = pedidos {
+            cx.spawn_in(window, async move |janela, cx| {
+                while let Ok(caminhos) = pedidos.recv().await {
+                    let atendido = janela.update_in(cx, |janela, window, cx| {
+                        window.activate_window();
+                        janela.abrir(caminhos, window, cx);
+                    });
+                    if atendido.is_err() {
+                        return;
+                    }
+                }
+            })
+            .detach();
         }
         janela
     }
 
     fn documento(&self) -> &Entity<Documento> {
-        &self.painel.documento
+        &self.abas[self.ativa].documento
     }
 
-    fn atualizar_titulo(&mut self, window: &mut Window, cx: &App) {
-        let documento = self.documento().read(cx);
-        let marca = if documento.alterado() { "*" } else { "" };
-        let titulo = format!("{marca}{} - openJSONeditor", documento.nome());
+    fn atualizar_titulo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let titulo = format!("{} - openJSONeditor", nome_na_aba(self.documento().read(cx)));
         if titulo != self.titulo {
             window.set_window_title(&titulo);
             self.titulo = titulo;
         }
-    }
-
-    fn escolher_arquivo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let escolha = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |janela, cx| {
-            let Ok(Ok(Some(caminhos))) = escolha.await else { return };
-            let Some(caminho) = caminhos.into_iter().next() else { return };
-            let _ = janela.update_in(cx, |janela, window, cx| janela.abrir(caminho, window, cx));
-        })
-        .detach();
-    }
-
-    /// Troca o Documento da janela pelo do arquivo.
-    fn abrir(&mut self, caminho: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.abrindo = Some(nome_de(&caminho));
+        // As abas também mostram os nomes.
         cx.notify();
-        let leitura = cx.background_spawn({
-            let caminho = caminho.clone();
-            async move { arquivo::ler(&caminho) }
-        });
-        cx.spawn_in(window, async move |janela, cx| {
-            let leitura = leitura.await;
-            let _ = janela.update_in(cx, |janela, window, cx| {
-                janela.abrindo = None;
-                cx.notify();
-                match leitura {
-                    Ok(lido) => {
-                        let mostrar: Acao = Box::new(move |janela, window, cx| {
-                            janela.painel = Painel::novo(lido, Some(caminho), window, cx);
-                            janela.atualizar_titulo(window, cx);
-                            cx.notify();
-                        });
-                        janela.resolver_alteracoes(mostrar, window, cx);
-                    }
-                    Err(falha) => {
-                        let titulo = t!("arquivo.nao_abriu", nome = nome_de(&caminho));
-                        let fechar = Botao::novo(t!("dialogo.fechar"), None).principal();
-                        let motivo = motivo_de_nao_abrir(falha);
-                        janela.perguntar(titulo.into(), motivo, vec![fechar], window, cx);
-                    }
-                }
-            });
-        })
-        .detach();
     }
 
-    /// Grava o Documento. `depois` só acontece com a gravação confirmada.
-    fn salvar(&mut self, depois: Option<Acao>, window: &mut Window, cx: &mut Context<Self>) {
-        match self.documento().read(cx).caminho().map(Path::to_owned) {
-            Some(caminho) => self.gravar(caminho, depois, window, cx),
-            None => self.salvar_como(depois, window, cx),
+    fn ativar(&mut self, indice: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.ativa = indice;
+        self.rolagem_das_abas.scroll_to_item(indice);
+        let texto = self.documento().read(cx).texto().clone();
+        texto.update(cx, |texto, cx| texto.focus(window, cx));
+        self.atualizar_titulo(window, cx);
+    }
+
+    fn ativar_documento(
+        &mut self,
+        documento: &Entity<Documento>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let indice = self.abas.iter().position(|aba| aba.documento == *documento);
+        if let Some(indice) = indice.filter(|&indice| indice != self.ativa) {
+            self.ativar(indice, window, cx);
         }
     }
 
-    fn salvar_como(&mut self, depois: Option<Acao>, window: &mut Window, cx: &mut Context<Self>) {
-        let documento = self.documento().read(cx);
-        // Sem pasta, o Windows abre na última usada.
-        let (pasta, nome) = match documento.caminho() {
-            Some(caminho) => (caminho.parent().unwrap_or(Path::new("")), documento.nome()),
-            None => (Path::new(""), format!("{}.json", documento.nome())),
+    /// Ativa a aba que está `passo` posições adiante, em ciclo.
+    fn percorrer(&mut self, passo: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let total = self.abas.len() as isize;
+        let indice = (self.ativa as isize + passo).rem_euclid(total);
+        self.ativar(indice as usize, window, cx);
+    }
+
+    /// Põe a aba no fim, ou no lugar da ativa se ela é um Documento novo e intocado.
+    fn mostrar(&mut self, aba: Aba, window: &mut Window, cx: &mut Context<Self>) {
+        let atual = self.documento().read(cx);
+        let indice = if atual.caminho().is_none() && !atual.alterado() {
+            self.abas[self.ativa] = aba;
+            self.ativa
+        } else {
+            self.abas.push(aba);
+            self.abas.len() - 1
         };
-        let escolha = cx.prompt_for_new_path(pasta, Some(&nome));
-        cx.spawn_in(window, async move |janela, cx| {
-            let Ok(Ok(Some(caminho))) = escolha.await else { return };
-            let _ = janela
-                .update_in(cx, |janela, window, cx| janela.gravar(caminho, depois, window, cx));
-        })
-        .detach();
+        self.ativar(indice, window, cx);
     }
 
-    fn gravar(
+    fn criar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let aba = Aba::nova(self.numero_livre(cx), window, cx);
+        self.abas.push(aba);
+        self.ativar(self.abas.len() - 1, window, cx);
+    }
+
+    /// Menor número que nenhum Documento sem arquivo usa.
+    fn numero_livre(&self, cx: &App) -> usize {
+        let em_uso: Vec<usize> =
+            self.abas.iter().filter_map(|aba| aba.documento.read(cx).numero()).collect();
+        (1..).find(|numero| !em_uso.contains(numero)).unwrap_or(1)
+    }
+
+    /// Tira a aba do Documento, sem perguntar.
+    fn remover(
         &mut self,
-        caminho: PathBuf,
-        depois: Option<Acao>,
+        documento: &Entity<Documento>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let documento = self.documento().clone();
-        let gravacao = documento.update(cx, |documento, cx| documento.gravar(caminho.clone(), cx));
-        cx.spawn_in(window, async move |janela, cx| {
-            let gravacao = gravacao.await;
-            let _ = janela.update_in(cx, |janela, window, cx| match gravacao {
-                Ok(()) => {
-                    if documento.read(cx).vazio(cx) {
-                        let aviso = Notification::warning(t!("arquivo.salvo_vazio"));
-                        window.push_notification(aviso, cx);
-                    }
-                    if let Some(depois) = depois {
-                        depois(janela, window, cx);
-                    }
-                }
-                Err(falha) => janela.explicar_falha(&caminho, falha, depois, window, cx),
-            });
-        })
-        .detach();
-    }
-
-    fn explicar_falha(
-        &mut self,
-        caminho: &Path,
-        falha: FalhaAoGravar,
-        depois: Option<Acao>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut motivo = motivo_do_acesso(falha.motivo).to_string();
-        if let Some(copia) = falha.recuperado {
-            motivo.push(' ');
-            motivo.push_str(&t!("arquivo.copia_guardada", caminho = copia.display()));
+        let Some(indice) = self.abas.iter().position(|aba| aba.documento == *documento) else {
+            return;
+        };
+        self.abas.remove(indice);
+        if self.abas.is_empty() {
+            self.abas.push(Aba::nova(1, window, cx));
         }
-        let salvar_como: Acao =
-            Box::new(|janela, window, cx| janela.salvar_como(depois, window, cx));
-        let botoes = vec![
-            Botao::novo(t!("dialogo.cancelar"), None),
-            Botao::novo(t!("menu.salvar_como"), Some(salvar_como)).principal(),
-        ];
-        let titulo = t!("arquivo.nao_salvou", nome = nome_de(caminho));
-        self.perguntar(titulo.into(), motivo.into(), botoes, window, cx);
-    }
-
-    /// Segue para `depois`, perguntando antes o que fazer com alterações não salvas.
-    fn resolver_alteracoes(&mut self, depois: Acao, window: &mut Window, cx: &mut Context<Self>) {
-        let documento = self.documento().read(cx);
-        if !documento.alterado() {
-            return depois(self, window, cx);
+        // Fechar uma aba que não é a ativa não muda o que está na tela.
+        if indice < self.ativa {
+            self.ativa -= 1;
         }
-        let titulo = t!("arquivo.salvar_antes", nome = documento.nome());
-        // Só um dos dois botões chega a usá-la.
-        let depois = Rc::new(RefCell::new(Some(depois)));
-        let descartar: Acao = Box::new({
-            let depois = depois.clone();
-            move |janela, window, cx| {
-                if let Some(depois) = depois.take() {
-                    depois(janela, window, cx);
-                }
-            }
-        });
-        let salvar: Acao =
-            Box::new(move |janela, window, cx| janela.salvar(depois.take(), window, cx));
-        let botoes = vec![
-            Botao::novo(t!("dialogo.cancelar"), None),
-            Botao::novo(t!("dialogo.descartar"), Some(descartar)),
-            Botao::novo(t!("menu.salvar"), Some(salvar)).principal(),
-        ];
-        let explicacao = t!("arquivo.alteracoes_se_perdem").into();
-        self.perguntar(titulo.into(), explicacao, botoes, window, cx);
+        self.ativar(self.ativa.min(self.abas.len() - 1), window, cx);
     }
 
-    fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.documento().read(cx).alterado() {
-            return true;
-        }
-        // O diálogo aberto precisa de uma resposta antes.
-        if !window.has_active_dialog(cx) {
-            let fechar: Acao = Box::new(|_, window, _| window.remove_window());
-            self.resolver_alteracoes(fechar, window, cx);
-        }
-        false
-    }
-
-    fn perguntar(
-        &self,
-        titulo: SharedString,
-        descricao: SharedString,
-        botoes: Vec<Botao>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let janela = cx.weak_entity();
-        let botoes = Rc::new(botoes);
-        window.open_alert_dialog(cx, move |dialogo, _, _| {
-            let rodape = botoes.iter().enumerate().map(|(indice, botao)| {
-                let janela = janela.clone();
-                let acao = botao.acao.clone();
-                Button::new(("resposta", indice))
-                    .label(botao.nome.clone())
-                    .when(botao.principal, |botao| botao.primary())
-                    .on_click(move |_, window, cx| {
-                        window.close_dialog(cx);
-                        if let Some(acao) = acao.take() {
-                            let _ = janela.update(cx, |janela, cx| acao(janela, window, cx));
-                        }
-                    })
-            });
-            dialogo
-                .title(titulo.clone())
-                .description(descricao.clone())
-                .footer(DialogFooter::new().children(rodape))
-        });
-    }
-
-    fn menu(&self, cx: &App) -> impl IntoElement + use<> {
+    fn menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         // As ações do menu valem para o Documento, mesmo com o foco no próprio menu.
         let foco = self.documento().read(cx).texto().focus_handle(cx);
+        let janela = cx.weak_entity();
+        let recentes = self.perfil.recentes().arquivos().to_vec();
         Button::new("menu")
             .ghost()
             .small()
             .icon(Icon::new(IconName::Menu))
             .label(t!("menu.nome"))
-            .dropdown_menu(move |menu, _, _| {
+            .dropdown_menu(move |menu, window, cx| {
+                let (janela, recentes, foco_dos_recentes) =
+                    (janela.clone(), recentes.clone(), foco.clone());
                 menu.action_context(foco.clone())
+                    .menu(t!("menu.nova"), Box::new(Nova))
                     .menu(t!("menu.abrir"), Box::new(Abrir))
+                    .submenu(t!("menu.recentes"), window, cx, move |menu, _, _| {
+                        if recentes.is_empty() {
+                            return menu.label(t!("menu.sem_recentes"));
+                        }
+                        let itens = recentes.iter().map(|caminho| {
+                            let (janela, caminho) = (janela.clone(), caminho.clone());
+                            PopupMenuItem::new(caminho.display().to_string()).on_click(
+                                move |_, window, cx| {
+                                    let caminhos = vec![caminho.clone()];
+                                    let _ = janela.update(cx, |janela, cx| {
+                                        janela.abrir(caminhos, window, cx);
+                                    });
+                                },
+                            )
+                        });
+                        itens
+                            .fold(menu.max_w(px(640.)), |menu, item| menu.item(item))
+                            .action_context(foco_dos_recentes.clone())
+                            .separator()
+                            .menu(t!("menu.limpar_recentes"), Box::new(LimparRecentes))
+                    })
                     .separator()
                     .menu(t!("menu.salvar"), Box::new(Salvar))
                     .menu(t!("menu.salvar_como"), Box::new(SalvarComo))
+                    .menu(t!("menu.salvar_tudo"), Box::new(SalvarTudo))
+                    .separator()
+                    .menu(t!("menu.fechar_aba"), Box::new(FecharAba))
             })
     }
-}
 
-/// Botão de um diálogo. Sem ação, ele só fecha.
-struct Botao {
-    nome: SharedString,
-    acao: Rc<RefCell<Option<Acao>>>,
-    principal: bool,
-}
-
-impl Botao {
-    fn novo(nome: impl Into<SharedString>, acao: Option<Acao>) -> Self {
-        Self { nome: nome.into(), acao: Rc::new(RefCell::new(acao)), principal: false }
-    }
-
-    fn principal(self) -> Self {
-        Self { principal: true, ..self }
+    fn barra_de_abas(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let abas = self.abas.iter().enumerate().map(|(indice, aba)| {
+            let documento = aba.documento.read(cx);
+            let nome = documento.nome();
+            let descricao = match documento.alterado() {
+                true => t!("abas.alterada", nome = nome).to_string(),
+                false => nome.clone(),
+            };
+            let caminho = documento.caminho().map(|caminho| caminho.display().to_string());
+            let fechar = Button::new(("fechar-aba", indice))
+                .ghost()
+                .xsmall()
+                .icon(Icon::new(IconName::Close))
+                .accessibility_label(t!("abas.fechar", nome = nome))
+                .on_click(cx.listener({
+                    let documento = aba.documento.clone();
+                    move |janela, _, window, cx| {
+                        // O clique não chega à aba, que seria ativada.
+                        cx.stop_propagation();
+                        janela.fechar_aba(documento.clone(), window, cx);
+                    }
+                }));
+            Tab::new()
+                .label(nome_na_aba(documento))
+                .aria_label(descricao)
+                .suffix(div().pr_1().child(fechar))
+                .when_some(caminho, |aba, caminho| {
+                    aba.tooltip(move |window, cx| Tooltip::new(caminho.clone()).build(window, cx))
+                })
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener({
+                        let documento = aba.documento.clone();
+                        move |janela, _, window, cx| {
+                            janela.fechar_aba(documento.clone(), window, cx);
+                        }
+                    }),
+                )
+        });
+        TabBar::new("abas")
+            .track_scroll(&self.rolagem_das_abas)
+            .max_width(LARGURA_DA_ABA)
+            .selected_index(self.ativa)
+            .children(abas)
+            .on_click(cx.listener(|janela, &indice: &usize, window, cx| {
+                // A aba pode ter sido fechada pelo mesmo clique.
+                if indice < janela.abas.len() {
+                    janela.ativar(indice, window, cx);
+                }
+            }))
+            .suffix(
+                Button::new("nova-aba")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::Plus))
+                    .accessibility_label(t!("menu.nova"))
+                    .tooltip(t!("menu.nova"))
+                    .on_click(cx.listener(|janela, _, window, cx| janela.criar(window, cx))),
+            )
     }
 }
 
@@ -372,58 +329,59 @@ pub fn nome_de(caminho: &Path) -> String {
     caminho.file_name().unwrap_or(caminho.as_os_str()).to_string_lossy().into_owned()
 }
 
-fn motivo_de_nao_abrir(falha: FalhaAoAbrir) -> SharedString {
-    match falha {
-        FalhaAoAbrir::GrandeDemais => t!("arquivo.grande_demais").into(),
-        FalhaAoAbrir::OutraCodificacao => t!("arquivo.outra_codificacao").into(),
-        FalhaAoAbrir::Acesso(motivo) => motivo_do_acesso(motivo),
-    }
-}
-
-fn motivo_do_acesso(motivo: Motivo) -> SharedString {
-    match motivo {
-        Motivo::SomenteLeitura => t!("arquivo.somente_leitura"),
-        Motivo::SemPermissao => t!("arquivo.sem_permissao"),
-        Motivo::EmUso => t!("arquivo.em_uso"),
-        Motivo::NaoEncontrado => t!("arquivo.nao_encontrado"),
-        Motivo::DiscoCheio => t!("arquivo.disco_cheio"),
-        Motivo::Outro(Some(codigo)) => t!("arquivo.outro_motivo", codigo = codigo),
-        Motivo::Outro(None) => t!("arquivo.motivo_desconhecido"),
-    }
-    .into()
+/// Nome do Documento, com um asterisco se há alterações não salvas.
+fn nome_na_aba(documento: &Documento) -> String {
+    let marca = if documento.alterado() { "*" } else { "" };
+    format!("{marca}{}", documento.nome())
 }
 
 impl Render for Janela {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let texto = self.documento().read(cx).texto();
+        let aba = &self.abas[self.ativa];
+        let texto = aba.documento.read(cx).texto();
         div()
             .size_full()
             .flex()
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .on_action(cx.listener(|janela, _: &Nova, window, cx| janela.criar(window, cx)))
             .on_action(cx.listener(|janela, _: &Abrir, window, cx| {
-                janela.escolher_arquivo(window, cx);
+                janela.escolher_arquivos(window, cx);
             }))
             .on_action(cx.listener(|janela, _: &Salvar, window, cx| {
-                janela.salvar(None, window, cx);
+                janela.salvar(janela.documento().clone(), None, window, cx);
             }))
             .on_action(cx.listener(|janela, _: &SalvarComo, window, cx| {
-                janela.salvar_como(None, window, cx);
+                janela.salvar_como(janela.documento().clone(), None, window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &SalvarTudo, window, cx| {
+                janela.salvar_tudo(window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &FecharAba, window, cx| {
+                janela.fechar_aba(janela.documento().clone(), window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &ProximaAba, window, cx| {
+                janela.percorrer(1, window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &AbaAnterior, window, cx| {
+                janela.percorrer(-1, window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &LimparRecentes, _, cx| {
+                janela.limpar_recentes(cx);
+                cx.notify();
+            }))
+            .on_drop(cx.listener(|janela, soltos: &ExternalPaths, window, cx| {
+                janela.abrir(soltos.paths().to_vec(), window, cx);
             }))
             .child(
-                div()
-                    .flex()
-                    .p_1()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .items_center()
-                    .gap_2()
-                    .child(self.menu(cx))
-                    .children(self.abrindo.as_ref().map(|nome| {
-                        LiveRegion::new("abrindo", t!("arquivo.abrindo", nome = nome))
-                    })),
+                div().flex().p_1().items_center().gap_2().child(self.menu(cx)).children(
+                    self.abrindo
+                        .last()
+                        .map(|nome| LiveRegion::new("abrindo", t!("arquivo.abrindo", nome = nome))),
+                ),
             )
+            .child(self.barra_de_abas(cx))
             .child(
                 div().flex_1().min_h_0().child(
                     h_resizable("paineis")
@@ -435,9 +393,9 @@ impl Render for Janela {
                                     .aria_label(t!("texto.nome")),
                             ),
                         )
-                        .child(resizable_panel().child(self.painel.diagrama.clone())),
+                        .child(resizable_panel().child(aba.diagrama.clone())),
                 ),
             )
-            .child(self.painel.barra_de_estado.clone())
+            .child(aba.barra_de_estado.clone())
     }
 }

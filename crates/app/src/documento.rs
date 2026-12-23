@@ -1,6 +1,6 @@
 //! Documento aberto: o Texto e, em segundo plano, a análise e o Diagrama que o acompanham.
 
-use crate::janela::nome_de;
+use crate::{janela::nome_de, perfil::pasta_de_recuperacao};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Theme,
@@ -42,8 +42,10 @@ const LOTES_PELO_CURSOR: usize = 50;
 
 /// De onde o Documento veio, e para onde volta ao ser salvo.
 pub struct Origem {
-    /// Ausente em um Documento novo.
-    pub caminho: Option<PathBuf>,
+    /// Caminho escolhido pelo usuário e a identidade do arquivo. Ausente em um Documento novo.
+    pub arquivo: Option<(PathBuf, PathBuf)>,
+    /// Aparece no nome enquanto não há arquivo.
+    pub numero: usize,
     pub codificacao: Codificacao,
 }
 
@@ -221,14 +223,24 @@ impl Documento {
     }
 
     pub fn caminho(&self) -> Option<&Path> {
-        self.origem.caminho.as_deref()
+        self.origem.arquivo.as_ref().map(|(caminho, _)| &**caminho)
+    }
+
+    /// Identifica o arquivo entre as abas, conforme `arquivo::identidade`.
+    pub fn identidade(&self) -> Option<&Path> {
+        self.origem.arquivo.as_ref().map(|(_, identidade)| &**identidade)
+    }
+
+    /// Número no nome de um Documento sem arquivo.
+    pub fn numero(&self) -> Option<usize> {
+        self.origem.arquivo.is_none().then_some(self.origem.numero)
     }
 
     /// Nome do arquivo ou, em um Documento novo, "Sem título".
     pub fn nome(&self) -> String {
-        match &self.origem.caminho {
+        match self.caminho() {
             Some(caminho) => nome_de(caminho),
-            None => t!("documento.sem_titulo", numero = 1).into(),
+            None => t!("documento.sem_titulo", numero = self.origem.numero).into(),
         }
     }
 
@@ -245,7 +257,7 @@ impl Documento {
     /// Grava a versão atual do Texto e, com a gravação confirmada, passa a usar o caminho.
     pub fn gravar(
         &mut self,
-        caminho: PathBuf,
+        (caminho, identidade): (PathBuf, PathBuf),
         cx: &mut Context<Self>,
     ) -> Task<Result<(), FalhaAoGravar>> {
         let versao = self.versao;
@@ -277,7 +289,7 @@ impl Documento {
                     documento.versao_salva = documento.versao_salva.max(versao);
                 } else {
                     documento.versao_salva = versao;
-                    documento.origem.caminho = Some(caminho);
+                    documento.origem.arquivo = Some((caminho, identidade));
                     // O Nó raiz mostra o nome do arquivo.
                     documento.pendente.dobras = documento.diagrama.is_some();
                     documento.trabalhar(cx);
@@ -653,12 +665,6 @@ fn primeiro_do_lote(projecao: &Projecao, item: usize) -> Option<Alvo> {
     };
     let novo = projecao.conteudo().estrutura().filhos(item).nth(mostrados)?;
     Some(if nos_a_mais { Alvo::No(novo) } else { Alvo::Campo(novo) })
-}
-
-/// Onde fica a cópia do conteúdo durante uma gravação direta.
-fn pasta_de_recuperacao() -> PathBuf {
-    let dados = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
-    dados.join("openJSONeditor").join("recuperacao")
 }
 
 /// Textos do Diagrama no idioma da interface.

@@ -16,6 +16,7 @@ tags: [especificacao, marco-1, arquivos]
   - linha de comando com um ou mais caminhos;
   - lista dos 10 recentes, que pode ser limpa;
   - aba nova (`Ctrl+N`), para colar ou digitar.
+- Há sempre ao menos uma aba. Fechar a última deixa um **Documento** novo no lugar, e abrir um arquivo com um Documento novo e sem alterações na aba ativa ocupa essa aba.
 - "Abrir" e "Salvar como" começam na pasta do arquivo da aba ativa. Se a aba não tem arquivo, na última pasta usada, inclusive em sessões anteriores. Se nunca houve, na [pasta padrão](./configuracoes.md#pasta-padrão).
 
 ## Salvar
@@ -24,6 +25,7 @@ tags: [especificacao, marco-1, arquivos]
 - **Documento** com **Erro** é salvo sem interromper; a barra de estado informa o Erro e leva até ele. Documento só com **Aviso** é salvo sem mensagem extra.
 - **Gravação segura:** grava um temporário na mesma pasta e o troca pelo original com `ReplaceFile`, que mantém permissões e atributos. Se a troca não for possível, guarda o conteúdo na área de recuperação (`%LOCALAPPDATA%\openJSONeditor\recuperacao`) e só então grava direto. A cópia é apagada se a gravação direta der certo; se não, a mensagem diz onde ela está.
 - **Somente leitura ou sem permissão:** nada é forçado. A mensagem explica e oferece "Salvar como".
+- **Um arquivo, uma aba:** "Salvar como" não grava em um arquivo aberto em outra aba. A mensagem pede para fechá-la antes ou escolher outro nome.
 - O Documento só deixa de constar como alterado depois da gravação confirmada.
 
 ## Alteração por outro programa

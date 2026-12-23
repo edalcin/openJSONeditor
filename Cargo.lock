@@ -4739,11 +4739,13 @@ dependencies = [
 name = "openjsoneditor"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "gpui-base",
  "gpui-component",
  "gpui-kit",
  "gpui-kit-assets",
  "openjsoneditor-core",
+ "raw-window-handle",
  "rust-i18n",
  "serde_json",
  "winresource",
@@ -4758,6 +4760,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-width",
+ "windows 0.62.2",
  "windows-sys 0.101.0",
 ]
 

@@ -16,6 +16,8 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+# Leva à interface os pedidos da thread que atende as próximas execuções.
+async-channel = "2.5.0"
 # Fixado: atualizar é uma tarefa própria (ADR 0001). Esta versão exige `gpui` =0.3.0.
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 # O GPUI Kit aceita versões mais novas das próprias partes. Declaradas só para fixá-las.
@@ -23,6 +25,8 @@ gpui-base = { version = "=1.0.0", default-features = false }
 gpui-component = { version = "=1.0.0", default-features = false }
 gpui-kit-assets = { version = "=1.0.0", default-features = false }
 openjsoneditor-core = { path = "../core" }
+# Só para obter o `HWND`, dono do diálogo "Abrir".
+raw-window-handle = "0.6.2"
 rust-i18n = "4.2.4"
 serde_json = "1"
 

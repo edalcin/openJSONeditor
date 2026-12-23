@@ -5,17 +5,42 @@ mod barra_de_estado;
 mod diagrama;
 mod documento;
 mod janela;
+mod perfil;
 mod tema;
 
 use gpui_kit::{component::Theme, *};
 use janela::Janela;
-use openjsoneditor_core::idioma::Idioma;
+use openjsoneditor_core::{
+    idioma::Idioma,
+    instancia::{self, Instancia},
+};
 use std::path::PathBuf;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
 fn main() {
-    gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(|cx| {
+    // Um caminho relativo vale para a pasta de onde o aplicativo foi chamado.
+    let arquivos: Vec<PathBuf> = std::env::args_os()
+        .skip(1)
+        .map(|arquivo| std::path::absolute(&arquivo).unwrap_or(arquivo.into()))
+        .collect();
+    let pedidos = match instancia::entrar(&perfil::pasta_local(), &arquivos) {
+        Instancia::Entregue => return,
+        Instancia::Isolada => None,
+        Instancia::Primeira(mut receptor) => {
+            let (envio, pedidos) = async_channel::unbounded();
+            // Passa a vida esperando, o que ocuparia uma thread do executor. Acaba com o processo.
+            std::thread::spawn(move || {
+                while let Ok(caminhos) = receptor.receber() {
+                    if envio.send_blocking(caminhos).is_err() {
+                        return;
+                    }
+                }
+            });
+            Some(pedidos)
+        }
+    };
+    gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(move |cx| {
         gpui_kit::init(cx);
         // Vale também para os textos do próprio GPUI Kit.
         rust_i18n::set_locale(Idioma::do_windows().tag());
@@ -32,11 +57,8 @@ fn main() {
             window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
             ..Default::default()
         };
-        let arquivo = std::env::args_os().nth(1).map(PathBuf::from);
-        // Um caminho relativo vale para a pasta de onde o aplicativo foi chamado.
-        let arquivo = arquivo.map(|arquivo| std::path::absolute(&arquivo).unwrap_or(arquivo));
         gpui_kit::open_window(opcoes, cx, |window, cx| {
-            cx.new(|cx| Janela::nova(arquivo, window, cx))
+            cx.new(|cx| Janela::nova(arquivos, pedidos, window, cx))
         })
         .detach_and_log_err(cx);
     });

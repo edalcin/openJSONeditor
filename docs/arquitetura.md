@@ -77,6 +77,8 @@ C4Component
 | exportação | lógica pura | SVG próprio, e PNG pelo `resvg` |
 | JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |
 | arquivos | mundo externo | Leitura, codificação, gravação segura e mudança no disco |
+| instância | mundo externo | Primeira execução, ou entrega dos caminhos à que já existe |
+| diálogo | mundo externo | "Abrir" do Windows e a pasta Documentos |
 | perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log |
 | atualização | mundo externo | Consulta, download, SHA-256 e `msiexec` |
 | idioma | mundo externo | Idioma de exibição do Windows e a tradução que ele escolhe |
@@ -130,7 +132,8 @@ sequenceDiagram
 
 ## Integração com o Windows
 
-- **Instância única:** mutex nomeado e *named pipe*, restritos ao usuário, que recebe os caminhos a abrir.
+- **Instância única:** *named pipe* restrito ao usuário, que só um processo consegue criar e que recebe os caminhos a abrir. O nome vem da pasta de dados locais: outro `%LOCALAPPDATA%` tem a sua própria instância.
+- **Diálogo "Abrir":** próprio, por COM, porque o do gpui não aceita a pasta em que começa. Roda em uma thread só dele.
 - **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema. O WinHTTP roda em modo assíncrono por dentro da função síncrona, para que o cancelamento funcione mesmo com o servidor parado. HTTP sem TLS só é aceito em `127.0.0.1`, para os testes.
 - **Log:** até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
 

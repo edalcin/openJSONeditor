@@ -99,6 +99,25 @@ pub fn ler(caminho: &Path) -> Result<Lido, FalhaAoAbrir> {
     decodificar(bytes).ok_or(FalhaAoAbrir::OutraCodificacao)
 }
 
+/// Caminho que identifica o arquivo, seja qual for a forma usada para chegar a ele: maiúsculas,
+/// link ou unidade de rede mapeada.
+pub fn identidade(caminho: &Path) -> PathBuf {
+    if let Ok(real) = fs::canonicalize(caminho) {
+        return real;
+    }
+    // O arquivo ainda não existe, mas a pasta sim.
+    match (caminho.parent().and_then(|pasta| fs::canonicalize(pasta).ok()), caminho.file_name()) {
+        (Some(pasta), Some(nome)) => pasta.join(nome),
+        _ => caminho.to_owned(),
+    }
+}
+
+/// Compara sem diferenciar maiúsculas, como o Windows.
+pub fn mesmo_caminho(a: &Path, b: &Path) -> bool {
+    a.as_os_str() == b.as_os_str()
+        || a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
 /// Devolve `None` se os bytes não estão em uma [`Codificacao`] aceita.
 pub fn decodificar(mut bytes: Vec<u8>) -> Option<Lido> {
     let (texto, codificacao) = if let Some(resto) = bytes.strip_prefix(BOM_UTF16_LE) {

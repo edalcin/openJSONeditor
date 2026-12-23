@@ -11,15 +11,44 @@ menu:
   nome:
     pt-BR: "Menu"
     en: "Menu"
+  nova:
+    pt-BR: "Nova aba"
+    en: "New tab"
   abrir:
     pt-BR: "Abrir…"
     en: "Open…"
+  recentes:
+    pt-BR: "Abrir recente"
+    en: "Open recent"
+  sem_recentes:
+    pt-BR: "Nenhum arquivo recente"
+    en: "No recent files"
+  limpar_recentes:
+    pt-BR: "Limpar lista"
+    en: "Clear list"
   salvar:
     pt-BR: "Salvar"
     en: "Save"
   salvar_como:
     pt-BR: "Salvar como…"
     en: "Save as…"
+  salvar_tudo:
+    pt-BR: "Salvar tudo"
+    en: "Save all"
+  fechar_aba:
+    pt-BR: "Fechar aba"
+    en: "Close tab"
+abas:
+  fechar:
+    pt-BR: "Fechar “%{nome}”"
+    en: "Close “%{nome}”"
+  alterada:
+    pt-BR: "%{nome}, com alterações não salvas"
+    en: "%{nome}, with unsaved changes"
+preferencias:
+  invalidas:
+    pt-BR: "O arquivo de preferências tem itens inválidos. Valem os padrões no lugar deles, e o arquivo foi mantido."
+    en: "The preferences file has invalid items. Defaults are used in their place, and the file was kept."
 dialogo:
   cancelar:
     pt-BR: "Cancelar"
@@ -46,6 +75,9 @@ arquivo:
   alteracoes_se_perdem:
     pt-BR: "Se você descartar, as alterações serão perdidas."
     en: "If you discard them, your changes will be lost."
+  em_outra_aba:
+    pt-BR: "O arquivo está aberto em outra aba. Feche-a antes ou escolha outro nome."
+    en: "The file is open in another tab. Close that tab first or choose another name."
   salvo_vazio:
     pt-BR: "O Documento foi salvo vazio."
     en: "The document was saved empty."

@@ -162,6 +162,8 @@ A segunda etapa se repete se mudar a fonte, o tamanho dela, a tabulação ou a q
 | Busca | `.searchable(false)` | Evita a cópia na interface, mas tira a busca de quem mais precisa dela |
 | Numeração | `.line_number(false)` | Desprezível; não há motivo |
 
+**Prefira a fábrica que devolve `None`** a tirar `.language("json")`: a linguagem também escolhe as regras de pares do editor, cujo comportamento sem ela não foi verificado. O componente não substitui uma fábrica instalada pelo aplicativo (`base:base/state.rs:1261-1263`).
+
 **As cores podem ser mantidas sem árvore.** O traço `InputHighlighter` é público (`base:editor/highlighting.rs:30-78`), e um realce próprio pode colorir só o trecho visível. JSON permite isso porque um texto entre aspas não atravessa linhas. É trabalho extra, não requisito para abrir os arquivos.
 
 ### Só mudando a dependência

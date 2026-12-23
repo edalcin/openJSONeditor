@@ -133,6 +133,25 @@ diagrama:
     varios:
       pt-BR: "mais {n} itens ▸"
       en: "{n} more items ▸"
+edicao:
+  valor:
+    pt-BR: "Valor"
+    en: "Value"
+  numero_invalido:
+    pt-BR: "Não é um número JSON válido"
+    en: "Not a valid JSON number"
+  booleano_invalido:
+    pt-BR: "Use true ou false"
+    en: "Use true or false"
+  desatualizado:
+    pt-BR: "O Texto mudou. Tente de novo."
+    en: "The text has changed. Try again."
+  nao_se_aplica:
+    pt-BR: "Este valor não pode ser editado aqui"
+    en: "This value cannot be edited here"
+  chave_repetida:
+    pt-BR: "O objeto já tem essa chave"
+    en: "The object already has this key"
 estado:
   analisando:
     pt-BR: "Analisando…"

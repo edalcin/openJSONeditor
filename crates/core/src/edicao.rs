@@ -1,0 +1,560 @@
+//! Edição do Documento: cada ação vira a troca de um só trecho do Texto, no estilo dos vizinhos.
+
+use crate::{
+    analise::{Tipo, Trecho, numero_valido},
+    conteudo::{Bloco, Conteudo, Mudanca},
+};
+use std::ops::Range;
+
+/// Quantos objetos e arrays são consultados para achar o recuo predominante.
+const AMOSTRA_DO_RECUO: usize = 200;
+
+/// Troca de um trecho do Texto.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Troca {
+    /// Em bytes UTF-8, no Texto de antes.
+    pub trecho: Range<usize>,
+    pub novo: String,
+    /// Partes do trecho que continuam no novo, talvez em outro lugar.
+    blocos: [Bloco; 2],
+}
+
+impl Troca {
+    fn nova(trecho: Range<usize>, novo: String) -> Self {
+        Self { trecho, novo, blocos: Default::default() }
+    }
+
+    /// Diz para onde foi cada item, sem depender do caminho no Documento.
+    pub fn mudanca(&self) -> Mudanca {
+        let Range { start, end } = self.trecho;
+        Mudanca::exata(start, end, start + self.novo.len(), self.blocos)
+    }
+}
+
+/// Onde entra um item novo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lugar {
+    Antes(usize),
+    Depois(usize),
+    /// No fim deste objeto ou array.
+    NoFim(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recusa {
+    /// O objeto já tem essa chave.
+    ChaveRepetida,
+    /// Não é um número do JSON.
+    NumeroInvalido,
+    /// Não é `true` nem `false`.
+    BooleanoInvalido,
+    /// O item não aceita essa edição: o valor do topo, uma chave em array ou um valor composto.
+    NaoSeAplica,
+}
+
+/// Escreve um texto entre aspas, com escapes só onde o JSON exige.
+pub fn entre_aspas(texto: &str) -> String {
+    let mut escrito = String::with_capacity(texto.len() + 2);
+    escrito.push('"');
+    for caractere in texto.chars() {
+        match caractere {
+            '"' => escrito.push_str("\\\""),
+            '\\' => escrito.push_str("\\\\"),
+            '\n' => escrito.push_str("\\n"),
+            '\r' => escrito.push_str("\\r"),
+            '\t' => escrito.push_str("\\t"),
+            '\u{8}' => escrito.push_str("\\b"),
+            '\u{c}' => escrito.push_str("\\f"),
+            '\0'..' ' => escrito.push_str(&format!("\\u{:04x}", caractere as u32)),
+            _ => escrito.push(caractere),
+        }
+    }
+    escrito.push('"');
+    escrito
+}
+
+/// Troca um valor simples pelo que foi digitado, sem mudar o seu tipo.
+pub fn trocar_valor(conteudo: &Conteudo, item: usize, digitado: &str) -> Result<Troca, Recusa> {
+    let novo = match conteudo.item(item).tipo {
+        Tipo::Texto => entre_aspas(digitado),
+        Tipo::Numero => {
+            let numero = digitado.trim();
+            if !numero_valido(numero) {
+                return Err(Recusa::NumeroInvalido);
+            }
+            numero.to_owned()
+        }
+        Tipo::Booleano => match digitado.trim() {
+            valor @ ("true" | "false") => valor.to_owned(),
+            _ => return Err(Recusa::BooleanoInvalido),
+        },
+        Tipo::Nulo | Tipo::Objeto | Tipo::Array => return Err(Recusa::NaoSeAplica),
+    };
+    let trecho = conteudo.item(item).valor.intervalo();
+    // O começo do valor identifica o item, que continua o mesmo.
+    let blocos =
+        [Bloco { antes: trecho.start, depois: trecho.start, tamanho: 1 }, Bloco::default()];
+    Ok(Troca { trecho, novo, blocos })
+}
+
+/// Troca a chave do item, sem deixar que ela repita outra do mesmo objeto.
+pub fn renomear(conteudo: &Conteudo, item: usize, chave: &str) -> Result<Troca, Recusa> {
+    let (Some(antiga), Some(objeto)) = (conteudo.item(item).chave, conteudo.estrutura().pai(item))
+    else {
+        return Err(Recusa::NaoSeAplica);
+    };
+    if tem_chave(conteudo, objeto, chave, Some(item)) {
+        return Err(Recusa::ChaveRepetida);
+    }
+    Ok(Troca::nova(antiga.intervalo(), entre_aspas(chave)))
+}
+
+/// Insere um valor já escrito em JSON. A chave é exigida em objetos e proibida em arrays.
+pub fn inserir(
+    conteudo: &Conteudo,
+    lugar: Lugar,
+    chave: Option<&str>,
+    valor: &str,
+) -> Result<Troca, Recusa> {
+    let (membros, lugar) = match lugar {
+        Lugar::Antes(item) | Lugar::Depois(item) => {
+            let (membros, indice) = Membros::do_item(conteudo, item).ok_or(Recusa::NaoSeAplica)?;
+            (membros, Some((indice, matches!(lugar, Lugar::Antes(_)))))
+        }
+        Lugar::NoFim(aberto) => {
+            let membros = Membros::de(conteudo, aberto).ok_or(Recusa::NaoSeAplica)?;
+            let ultimo = membros.itens.len().checked_sub(1);
+            (membros, ultimo.map(|indice| (indice, false)))
+        }
+    };
+    let novo = match (conteudo.item(membros.aberto).tipo, chave) {
+        (Tipo::Objeto, Some(chave)) => {
+            if tem_chave(conteudo, membros.aberto, chave, None) {
+                return Err(Recusa::ChaveRepetida);
+            }
+            format!("{}{}{valor}", entre_aspas(chave), membros.dois_pontos())
+        }
+        (Tipo::Array, None) => valor.to_owned(),
+        _ => return Err(Recusa::NaoSeAplica),
+    };
+    Ok(match lugar {
+        None => membros.inserir_no_vazio(&novo),
+        Some((indice, true)) => membros.inserir_antes(indice, &novo),
+        Some((indice, false)) => membros.inserir_depois(indice, &novo),
+    })
+}
+
+/// Troca o item de lugar com o seguinte do mesmo objeto ou array. Ausente se ele é o último.
+pub fn mover_para_baixo(conteudo: &Conteudo, item: usize) -> Option<Troca> {
+    let (membros, indice) = Membros::do_item(conteudo, item)?;
+    (indice + 1 < membros.itens.len()).then(|| membros.trocar_com_o_seguinte(indice))
+}
+
+/// Troca o item de lugar com o anterior do mesmo objeto ou array. Ausente se ele é o primeiro.
+pub fn mover_para_cima(conteudo: &Conteudo, item: usize) -> Option<Troca> {
+    let (membros, indice) = Membros::do_item(conteudo, item)?;
+    Some(membros.trocar_com_o_seguinte(indice.checked_sub(1)?))
+}
+
+/// Apaga o item com os seus comentários. Ausente se ele é o valor do topo.
+pub fn apagar(conteudo: &Conteudo, item: usize) -> Option<Troca> {
+    let (membros, indice) = Membros::do_item(conteudo, item)?;
+    Some(membros.apagar(indice))
+}
+
+fn tem_chave(conteudo: &Conteudo, objeto: usize, chave: &str, exceto: Option<usize>) -> bool {
+    conteudo
+        .estrutura()
+        .filhos(objeto)
+        .filter(|&filho| Some(filho) != exceto)
+        .any(|filho| conteudo.chave_igual(filho, chave))
+}
+
+/// Um item com o que pertence a ele: os comentários logo acima e os do fim da linha.
+#[derive(Clone, Copy)]
+struct Parte {
+    /// Começo do primeiro comentário acima do item ou, sem eles, do próprio item.
+    inicio: usize,
+    fim_do_valor: usize,
+    /// Fim dos seus comentários escritos antes da vírgula.
+    fim_antes_da_virgula: usize,
+    virgula: Option<usize>,
+    /// Fim da vírgula e dos comentários escritos depois dela.
+    fim: usize,
+}
+
+/// Itens de um objeto ou array, com o que há entre eles.
+struct Membros<'a> {
+    conteudo: &'a Conteudo,
+    texto: &'a str,
+    aberto: usize,
+    /// Entre a abertura e o fechamento.
+    interior: Range<usize>,
+    itens: Vec<usize>,
+}
+
+impl<'a> Membros<'a> {
+    fn de(conteudo: &'a Conteudo, aberto: usize) -> Option<Self> {
+        let item = conteudo.item(aberto);
+        if !matches!(item.tipo, Tipo::Objeto | Tipo::Array) {
+            return None;
+        }
+        let Range { start, end } = item.valor.intervalo();
+        Some(Self {
+            conteudo,
+            texto: conteudo.texto(),
+            aberto,
+            interior: start + 1..end - 1,
+            itens: conteudo.estrutura().filhos(aberto).collect(),
+        })
+    }
+
+    /// O objeto ou array que contém o item, e a posição do item nele.
+    fn do_item(conteudo: &'a Conteudo, item: usize) -> Option<(Self, usize)> {
+        let membros = Self::de(conteudo, conteudo.estrutura().pai(item)?)?;
+        let indice = membros.itens.binary_search(&item).ok()?;
+        Some((membros, indice))
+    }
+
+    fn inicio_do_item(&self, indice: usize) -> usize {
+        let item = self.conteudo.item(self.itens[indice]);
+        item.chave.unwrap_or(item.valor).intervalo().start
+    }
+
+    fn comentarios(&self, trecho: Range<usize>) -> &'a [Trecho] {
+        let todos = self.conteudo.estrutura().comentarios();
+        let primeiro = todos.partition_point(|c| c.intervalo().start < trecho.start);
+        let quantos = todos[primeiro..].partition_point(|c| c.intervalo().end <= trecho.end);
+        &todos[primeiro..primeiro + quantos]
+    }
+
+    fn virgula(&self, trecho: Range<usize>) -> Option<usize> {
+        let mut inicio = trecho.start;
+        for comentario in self.comentarios(trecho.clone()) {
+            let comentario = comentario.intervalo();
+            if let Some(posicao) = self.texto[inicio..comentario.start].find(',') {
+                return Some(inicio + posicao);
+            }
+            inicio = comentario.end;
+        }
+        self.texto[inicio..trecho.end].find(',').map(|posicao| inicio + posicao)
+    }
+
+    /// Fim do último comentário que começa na mesma linha em que o anterior termina.
+    fn fim_da_linha(&self, trecho: Range<usize>) -> usize {
+        let mut fim = trecho.start;
+        for comentario in self.comentarios(trecho) {
+            let comentario = comentario.intervalo();
+            if quebras(&self.texto[fim..comentario.start]) > 0 {
+                break;
+            }
+            fim = comentario.end;
+        }
+        fim
+    }
+
+    fn parte(&self, indice: usize) -> Parte {
+        let fim_do_valor = self.conteudo.item(self.itens[indice]).valor.intervalo().end;
+        let seguinte = (indice + 1 < self.itens.len()).then(|| self.inicio_do_item(indice + 1));
+        let limite = seguinte.unwrap_or(self.interior.end);
+        let virgula = self.virgula(fim_do_valor..limite);
+        let fim_antes_da_virgula = self.fim_da_linha(fim_do_valor..virgula.unwrap_or(limite));
+        let fim = virgula.map_or(fim_antes_da_virgula, |virgula| {
+            let fim = self.fim_da_linha(virgula + 1..limite);
+            // Com outro item na mesma linha, o comentário é dele: `1, /* dois */ 2`.
+            let do_seguinte = seguinte.is_some() && quebras(&self.texto[fim..limite]) == 0;
+            if do_seguinte { virgula + 1 } else { fim }
+        });
+        Parte { inicio: self.inicio(indice), fim_do_valor, fim_antes_da_virgula, virgula, fim }
+    }
+
+    fn inicio(&self, indice: usize) -> usize {
+        let do_item = self.inicio_do_item(indice);
+        let limite = match indice.checked_sub(1) {
+            Some(anterior) => self.fim_sem_inicio(anterior, do_item),
+            // Um comentário na linha da abertura é do objeto ou array.
+            None => {
+                let fim = self.fim_da_linha(self.interior.start..do_item);
+                if quebras(&self.texto[fim..do_item]) > 0 { fim } else { self.interior.start }
+            }
+        };
+        let mut inicio = do_item;
+        for comentario in self.comentarios(limite..do_item).iter().rev() {
+            let comentario = comentario.intervalo();
+            if quebras(&self.texto[comentario.end..inicio]) > 1 {
+                break;
+            }
+            inicio = comentario.start;
+        }
+        inicio
+    }
+
+    /// Fim da parte do item, dado o começo do seguinte.
+    fn fim_sem_inicio(&self, indice: usize, seguinte: usize) -> usize {
+        let fim_do_valor = self.conteudo.item(self.itens[indice]).valor.intervalo().end;
+        let Some(virgula) = self.virgula(fim_do_valor..seguinte) else { return fim_do_valor };
+        let fim = self.fim_da_linha(virgula + 1..seguinte);
+        if quebras(&self.texto[fim..seguinte]) == 0 { virgula + 1 } else { fim }
+    }
+
+    /// Espaços escritos logo antes da posição.
+    fn espacos_antes(&self, posicao: usize) -> &'a str {
+        let antes = &self.texto[self.interior.start..posicao];
+        &antes[antes.trim_end_matches(ESPACOS).len()..]
+    }
+
+    /// A posição está no fim de um comentário `//`, ou nos espaços com que ele termina.
+    fn fim_de_comentario_de_linha(&self, posicao: usize) -> bool {
+        let todos = self.conteudo.estrutura().comentarios();
+        let seguinte = todos.partition_point(|comentario| comentario.intervalo().end < posicao);
+        todos.get(seguinte).is_some_and(|comentario| {
+            let comentario = comentario.intervalo();
+            comentario.start < posicao && self.texto[comentario].starts_with("//")
+        })
+    }
+
+    /// Quebra a linha se `novo`, cujo fim veio de `fim`, termina em um comentário `//` que
+    /// engoliria o que vem depois.
+    fn fechar_linha(&self, novo: &mut String, fim: usize, seguinte: &str) {
+        if self.fim_de_comentario_de_linha(fim) && !comeca_com_quebra(seguinte) {
+            novo.push_str(&self.nova_linha(fim));
+        }
+    }
+
+    /// Fim de linha e recuo da linha desta posição.
+    fn nova_linha(&self, posicao: usize) -> String {
+        format!("{}{}", self.fim_de_linha(posicao), self.recuo(posicao))
+    }
+
+    fn recuo(&self, posicao: usize) -> &'a str {
+        let linha = &self.texto[self.texto[..posicao].rfind(QUEBRA).map_or(0, |fim| fim + 1)..];
+        &linha[..linha.len() - linha.trim_start_matches([' ', '\t']).len()]
+    }
+
+    /// Como termina a linha mais próxima.
+    fn fim_de_linha(&self, posicao: usize) -> &'static str {
+        let quebra = self.texto[..posicao].rfind('\n').or_else(|| self.texto.find('\n'));
+        match quebra {
+            Some(quebra) if self.texto[..quebra].ends_with('\r') => "\r\n",
+            _ => "\n",
+        }
+    }
+
+    /// O que vai entre a chave e o valor.
+    fn dois_pontos(&self) -> &'a str {
+        let estrutura = self.conteudo.estrutura();
+        let vizinho = self.itens.last().copied().into_iter();
+        // Só os primeiros itens: um array enorme pode não ter chave alguma.
+        let outros = 0..estrutura.quantos_itens().min(AMOSTRA_DO_RECUO);
+        let mut escritos = vizinho.chain(outros).filter_map(|item| {
+            let item = self.conteudo.item(item);
+            let escrito = &self.texto[item.chave?.intervalo().end..item.valor.intervalo().start];
+            escrito.chars().all(|c| matches!(c, ' ' | '\t' | ':')).then_some(escrito)
+        });
+        escritos.next().unwrap_or(": ")
+    }
+
+    /// Espaços entre um item novo e o vizinho `indice`, iguais aos que há em volta.
+    fn separador(&self, indice: usize) -> String {
+        let antes_de = |indice: usize| self.espacos_antes(self.inicio(indice));
+        let com_quebra = |espacos: &str| {
+            let recuo = &espacos[espacos.rfind(QUEBRA)? + 1..];
+            Some(format!("{}{recuo}", self.fim_de_linha(self.inicio(indice))))
+        };
+        // Antes do primeiro item, os espaços só dizem se cada um tem a sua linha.
+        let Some(vizinho) = [indice + 1, indice, 1]
+            .into_iter()
+            .find(|vizinho| (1..self.itens.len()).contains(vizinho))
+        else {
+            let compacto = !self.dois_pontos().ends_with([' ', '\t']);
+            let em_linha = if compacto { "" } else { " " };
+            return com_quebra(antes_de(0)).unwrap_or_else(|| em_linha.to_owned());
+        };
+        let espacos = antes_de(vizinho);
+        com_quebra(espacos).unwrap_or_else(|| espacos.to_owned())
+    }
+
+    fn inserir_antes(&self, indice: usize, novo: &str) -> Troca {
+        let inicio = self.inicio(indice);
+        // O item novo fica no lugar deste, e o que importa é a distância até ele.
+        let vizinho = indice.saturating_sub(1);
+        Troca::nova(inicio..inicio, format!("{novo},{}", self.separador(vizinho)))
+    }
+
+    fn inserir_depois(&self, indice: usize, novo: &str) -> Troca {
+        let parte = self.parte(indice);
+        let mut separador = self.separador(indice);
+        if self.fim_de_comentario_de_linha(parte.fim) && !comeca_com_quebra(&separador) {
+            separador = self.nova_linha(parte.fim);
+        }
+        if parte.virgula.is_some() {
+            return Troca::nova(parte.fim..parte.fim, format!("{separador}{novo},"));
+        }
+        let comentarios = &self.texto[parte.fim_do_valor..parte.fim];
+        let novo = format!(",{comentarios}{separador}{novo}");
+        Troca::nova(parte.fim_do_valor..parte.fim, novo)
+    }
+
+    /// Insere o primeiro item. Os comentários que já havia ficam antes dele.
+    fn inserir_no_vazio(&self, item: &str) -> Troca {
+        let interior = &self.texto[self.interior.clone()];
+        let mantido = interior.trim_end_matches(ESPACOS);
+        let abertura = self.interior.start;
+        let varias_linhas = quebras(interior) > 0
+            || self.conteudo.estrutura().pai(self.aberto).is_none_or(|pai| {
+                self.texto[self.conteudo.item(pai).valor.intervalo()].contains(QUEBRA)
+            });
+        let mut novo = mantido.to_owned();
+        if varias_linhas {
+            let linha = self.nova_linha(abertura);
+            novo += &format!("{linha}{}{item}{linha}", self.recuo_predominante());
+        } else {
+            if !mantido.is_empty() {
+                novo.push(' ');
+            }
+            novo.push_str(item);
+        }
+        Troca::nova(self.interior.clone(), novo)
+    }
+
+    /// O que cada nível acrescenta ao recuo na maior parte do Documento.
+    fn recuo_predominante(&self) -> String {
+        let estrutura = self.conteudo.estrutura();
+        let mut votos: Vec<(&str, usize)> = Vec::new();
+        let com_filho = (0..estrutura.quantos_itens())
+            .filter_map(|item| Some((item, estrutura.filhos(item).next()?)))
+            .take(AMOSTRA_DO_RECUO);
+        for (aberto, filho) in com_filho {
+            let abertura = self.conteudo.item(aberto).valor.intervalo().start;
+            let filho = self.conteudo.item(filho);
+            let inicio = filho.chave.unwrap_or(filho.valor).intervalo().start;
+            if !self.texto[abertura..inicio].contains(QUEBRA) {
+                continue;
+            }
+            let Some(nivel) = self.recuo(inicio).strip_prefix(self.recuo(abertura)) else {
+                continue;
+            };
+            match votos.iter_mut().find(|(recuo, _)| *recuo == nivel) {
+                Some((_, votos)) => *votos += 1,
+                None => votos.push((nivel, 1)),
+            }
+        }
+        let vencedor = votos.into_iter().rev().max_by_key(|&(_, votos)| votos);
+        vencedor.map_or("  ", |(recuo, _)| recuo).to_owned()
+    }
+
+    fn apagar(&self, indice: usize) -> Troca {
+        let parte = self.parte(indice);
+        let depois = &self.texto[parte.fim..];
+        // Comentários separados do item, mas escritos antes da sua vírgula.
+        let soltos = parte.virgula.map_or(0..0, |virgula| parte.fim_antes_da_virgula..virgula);
+        let soltos_ate = soltos.start + self.texto[soltos.clone()].trim_end_matches(ESPACOS).len();
+        let soltos = &self.texto[soltos.start..soltos_ate];
+
+        if indice + 1 < self.itens.len() {
+            let espacos = depois.len() - depois.trim_start_matches(ESPACOS).len();
+            if soltos.is_empty() {
+                return Troca::nova(parte.inicio..parte.fim + espacos, String::new());
+            }
+            let mut novo = soltos.trim_start_matches(ESPACOS).to_owned();
+            self.fechar_linha(&mut novo, soltos_ate, depois);
+            return Troca::nova(parte.inicio..parte.fim, novo);
+        }
+
+        let antes = self.espacos_antes(parte.inicio);
+        let inicio = parte.inicio - antes.len();
+        let Some(anterior) = indice.checked_sub(1).map(|anterior| self.parte(anterior)) else {
+            let resto = &self.texto[parte.fim..self.interior.end];
+            if inicio == self.interior.start && soltos.is_empty() && resto.trim().is_empty() {
+                return Troca::nova(self.interior.clone(), String::new());
+            }
+            return self.apagar_ate(inicio, soltos, soltos_ate, parte.fim);
+        };
+        let Some(virgula) = anterior.virgula.filter(|_| parte.virgula.is_none()) else {
+            return self.apagar_ate(inicio, soltos, soltos_ate, parte.fim);
+        };
+        // Sem vírgula final, a do item anterior também sai.
+        let ate_a_virgula = &self.texto[anterior.fim_antes_da_virgula..virgula];
+        let de = if ate_a_virgula.trim_matches(ESPACOS).is_empty() {
+            anterior.fim_antes_da_virgula
+        } else {
+            virgula
+        };
+        let mantido = &self.texto[virgula + 1..inicio];
+        self.apagar_ate(de, mantido, inicio, parte.fim)
+    }
+
+    /// Troca o trecho por `mantido`, que terminava em `fim_do_mantido`.
+    fn apagar_ate(&self, de: usize, mantido: &str, fim_do_mantido: usize, ate: usize) -> Troca {
+        let mut novo = String::new();
+        let mut fim = de;
+        if !mantido.is_empty() {
+            self.fechar_linha(&mut novo, de, mantido);
+            novo.push_str(mantido);
+            fim = fim_do_mantido;
+        }
+        self.fechar_linha(&mut novo, fim, &self.texto[ate..]);
+        Troca::nova(de..ate, novo)
+    }
+
+    fn trocar_com_o_seguinte(&self, indice: usize) -> Troca {
+        let (de_cima, de_baixo) = (self.parte(indice), self.parte(indice + 1));
+        let entre = &self.texto[de_cima.fim..de_baixo.inicio];
+        let depois = &self.texto[de_baixo.fim..];
+        let mut novo = String::with_capacity(de_baixo.fim - de_cima.inicio);
+        let mut blocos = [Bloco::default(); 2];
+        let lugares = [(de_cima, de_baixo, entre, entre), (de_baixo, de_cima, depois, "")];
+        for (bloco, (lugar, parte, seguinte, copiar)) in blocos.iter_mut().zip(lugares) {
+            let escrito = &self.texto[parte.inicio..parte.fim_do_valor];
+            *bloco = Bloco {
+                antes: parte.inicio,
+                depois: de_cima.inicio + novo.len(),
+                tamanho: escrito.len(),
+            };
+            novo.push_str(escrito);
+            let (comentarios, fim) = self.comentarios_do_fim(parte);
+            let ate_a_virgula =
+                lugar.virgula.map(|virgula| &self.texto[lugar.fim_antes_da_virgula..virgula]);
+            match ate_a_virgula {
+                // A vírgula está em outra linha.
+                Some(espacos) if quebras(espacos) > 0 => {
+                    novo += &comentarios;
+                    novo.push_str(espacos);
+                    novo.push(',');
+                }
+                virgula => {
+                    novo.push_str(if virgula.is_some() { "," } else { "" });
+                    novo += &comentarios;
+                    self.fechar_linha(&mut novo, fim, seguinte);
+                }
+            }
+            novo.push_str(copiar);
+        }
+        Troca { trecho: de_cima.inicio..de_baixo.fim, novo, blocos }
+    }
+
+    /// Comentários do fim da linha, dos dois lados da vírgula, e onde terminava o último.
+    fn comentarios_do_fim(&self, parte: Parte) -> (String, usize) {
+        let mut escritos = self.texto[parte.fim_do_valor..parte.fim_antes_da_virgula].to_owned();
+        let depois = parte.virgula.map_or("", |virgula| &self.texto[virgula + 1..parte.fim]);
+        if depois.is_empty() {
+            return (escritos, parte.fim_antes_da_virgula);
+        }
+        self.fechar_linha(&mut escritos, parte.fim_antes_da_virgula, depois);
+        (escritos + depois, parte.fim)
+    }
+}
+
+/// Espaços do JSON. `char::is_whitespace` aceita outros.
+const ESPACOS: [char; 4] = [' ', '\t', '\n', '\r'];
+const QUEBRA: [char; 2] = ['\n', '\r'];
+
+fn quebras(texto: &str) -> usize {
+    let bytes = texto.as_bytes();
+    let sozinho = |i: usize| bytes[i] == b'\n' || bytes.get(i + 1) != Some(&b'\n');
+    (0..bytes.len()).filter(|&i| matches!(bytes[i], b'\n' | b'\r') && sozinho(i)).count()
+}
+
+fn comeca_com_quebra(texto: &str) -> bool {
+    texto.trim_start_matches([' ', '\t']).starts_with(QUEBRA)
+}

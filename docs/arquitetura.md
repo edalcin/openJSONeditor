@@ -115,7 +115,7 @@ sequenceDiagram
 - Cada Documento tem no máximo uma análise em andamento. Uma mudança no Texto a cancela, porque o resultado seria descartado.
 - A projeção e o layout rodam no mesmo trabalho da análise. Abrir um **Lote** refaz só os dois, sobre a última versão sem Erro.
 - O Diagrama guarda posições no Texto, não cópias: o texto de cada Campo é decodificado e quebrado só ao desenhar.
-- Entre duas versões, um item é reconhecido pela posição no Texto, movida pelas trocas do editor. Se o seu começo foi trocado, vale o caminho no Documento.
+- Entre duas versões, um item é reconhecido pela posição no Texto, movida pelas trocas do editor. Uma ação do Diagrama diz também para onde foi cada item. Se o começo de um item foi reescrito no editor, vale o caminho no Documento.
 - A `core` recebe `&str`. A cópia da `Rope` do editor é convertida em segundo plano.
 - Gravações do mesmo arquivo rodam uma por vez, em ordem.
 - O layout mede os Nós por contagem de colunas da fonte monoespaçada, com `unicode-width`, sem depender da interface.
@@ -123,7 +123,7 @@ sequenceDiagram
 ## Edição e desfazer
 
 - Toda mudança entra pelo editor de Texto do GPUI Kit, que guarda o único histórico do Documento.
-- Uma ação no Diagrama vira a troca de um trecho contínuo. Se a revisão mudou desde o cálculo, a edição é recalculada ou recusada.
+- Uma ação no Diagrama vira a troca de um trecho contínuo. Ela é calculada sobre a versão mostrada no Diagrama e recusada se o Texto já mudou.
 - `Ctrl+Z` com foco em outra Visão aciona o desfazer do editor.
 - Uma recarga do disco troca só o trecho que mudou.
 - O editor nunca fica em somente leitura, porque isso apaga o histórico.
@@ -140,7 +140,3 @@ sequenceDiagram
 - A `app` não tem testes automáticos. O ciclo completo de desfazer é conferido com o aplicativo em execução, no início da implementação e antes de cada versão.
 - Não há benchmarks. Os tempos e o limite de memória são metas de projeto, reunidas em [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#metas-de-desempenho).
 - Acima de 5 MB, a validação por JSON Schema (marco 2) roda ao abrir e depois de 1 segundo sem digitar.
-
-## A comprovar no início da implementação
-
-- O ciclo completo de desfazer: digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo. Foi verificado na leitura do código do GPUI Kit 1.0.0; em execução, só a troca de um trecho.

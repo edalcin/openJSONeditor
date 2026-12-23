@@ -6,6 +6,7 @@ mod numero;
 
 pub use escape::caracteres;
 pub(crate) use escape::sem_escapes;
+pub(crate) use leitor::numero_valido;
 
 use std::{ops::Range, sync::atomic::AtomicBool};
 
@@ -78,6 +79,11 @@ impl Estrutura {
     /// Índices dos itens contidos diretamente em `indice`, na ordem do Texto.
     pub fn filhos(&self, indice: usize) -> impl Iterator<Item = usize> {
         filhos(&self.itens, indice)
+    }
+
+    /// Objeto ou array que contém o item. Ausente no valor do topo.
+    pub fn pai(&self, indice: usize) -> Option<usize> {
+        (0..indice).rev().find(|&anterior| self.itens[anterior].fim as usize > indice)
     }
 
     /// Item cujo valor começa nesta posição do Texto.

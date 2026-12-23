@@ -23,7 +23,8 @@ Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho f
 ## Edição no lugar
 
 - Duplo clique na chave ou no valor. Com o Campo selecionado, `F2` edita a chave e `Enter` edita o valor.
-- `Enter` na chave confirma e passa ao valor. `Enter` no valor confirma. `Esc` cancela.
+- `Enter` na chave confirma e passa ao valor. `Enter` no valor confirma. `Esc` cancela. Um clique fora também confirma, mas descarta o que não pode ser gravado.
+- Um texto com metade de um par substituto (`\ud800`) não é editável no Diagrama, porque ela se perderia. Ele é editado no Texto.
 - **O tipo se mantém.** Texto ganha aspas e escapes automáticos. Em número, só um número JSON válido é aceito, gravado como foi digitado; se for inválido, o erro aparece no próprio Campo e a edição não confirma.
 - **Texto longo:** a caixa cresce até cerca de 10 linhas e depois rola, sobrepondo os Campos de baixo sem refazer o layout. `Shift+Enter` insere uma quebra de linha, gravada como `\n`.
 - **Chaves:** uma chave igual a outra do mesmo objeto é recusada, com mensagem no Campo e a edição aberta. A chave vazia `""` é aceita. Duplicadas vindas do Texto são preservadas, e uma delas pode ser renomeada para um nome livre. O índice de um item em **Nó de lista** não é editável.

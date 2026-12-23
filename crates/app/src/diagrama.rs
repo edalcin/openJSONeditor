@@ -1,17 +1,20 @@
 //! Visão do Diagrama: vista, zoom e interação. O desenho está em `desenho`.
 
 mod desenho;
+mod edicao;
 
 use crate::{
     documento::{DiagramaTrocado, Documento},
     tema::CoresDoDiagrama,
 };
 use desenho::Desenho;
+use edicao::Edicao;
 use gpui_kit::{
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
+        input::{Redo, Undo},
     },
     prelude::FluentBuilder as _,
     *,
@@ -68,6 +71,8 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("down", MoverParaBaixo, contexto),
         KeyBinding::new("left", MoverParaEsquerda, contexto),
         KeyBinding::new("right", MoverParaDireita, contexto),
+        KeyBinding::new("ctrl-z", Undo, contexto),
+        KeyBinding::new("ctrl-y", Redo, contexto),
     ]);
 }
 
@@ -134,6 +139,8 @@ pub struct VisaoDoDiagrama {
     area: Bounds<Pixels>,
     arraste: Option<Arraste>,
     foco: FocusHandle,
+    /// Valor em edição no próprio Diagrama.
+    edicao: Option<Edicao>,
     _assinaturas: [Subscription; 2],
 }
 
@@ -141,6 +148,7 @@ impl VisaoDoDiagrama {
     pub fn nova(documento: Entity<Documento>, cx: &mut Context<Self>) -> Self {
         let mudancas = cx.observe(&documento, |_, _, cx| cx.notify());
         let trocas = cx.subscribe(&documento, |visao, _, troca: &DiagramaTrocado, cx| {
+            visao.acompanhar_edicao(troca, cx);
             // O Nó que está sendo editado continua no mesmo lugar da tela.
             if let Some(vista) = &mut visao.vista {
                 vista.x += troca.deslocamento.0;
@@ -154,6 +162,7 @@ impl VisaoDoDiagrama {
             area: Bounds::default(),
             arraste: None,
             foco: cx.focus_handle(),
+            edicao: None,
             _assinaturas: [mudancas, trocas],
         }
     }
@@ -172,6 +181,14 @@ impl VisaoDoDiagrama {
         matches!(projecao.campos()[campo?].linha, Linha::Mais { .. })
             .then(|| projecao.nos()[no].item)
             .flatten()
+    }
+
+    /// Faz no Texto uma ação do desfazer. Durante uma edição, ela é do valor em edição.
+    fn no_texto(&self, acao: &dyn Action, window: &mut Window, cx: &mut App) {
+        if self.edicao.is_none() {
+            let foco = self.documento.read(cx).texto().focus_handle(cx);
+            foco.dispatch_action(acao, window, cx);
+        }
     }
 
     fn mudar_zoom(&mut self, fator: f64, fixo: Point<Pixels>, cx: &mut Context<Self>) {
@@ -218,7 +235,7 @@ impl VisaoDoDiagrama {
         }
     }
 
-    fn soltar(&mut self, evento: &MouseUpEvent, cx: &mut Context<Self>) {
+    fn soltar(&mut self, evento: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(arraste) = self.arraste.take() else { return };
         cx.notify();
         if arraste.moveu || evento.button != MouseButton::Left {
@@ -227,6 +244,8 @@ impl VisaoDoDiagrama {
         let Some(diagrama) = self.documento.read(cx).diagrama().cloned() else { return };
         if let Some(item) = self.lote_em(&diagrama, evento.position) {
             self.documento.update(cx, |documento, cx| documento.abrir_lote(&diagrama, item, cx));
+        } else if evento.click_count == 2 {
+            self.editar_em(&diagrama, evento.position, window, cx);
         }
     }
 
@@ -273,9 +292,9 @@ impl VisaoDoDiagrama {
                         });
                     }
                 });
-                window.on_mouse_event(move |evento: &MouseUpEvent, fase, _, cx| {
+                window.on_mouse_event(move |evento: &MouseUpEvent, fase, window, cx| {
                     if fase.bubble() {
-                        visao.update(cx, |visao, cx| visao.soltar(evento, cx));
+                        visao.update(cx, |visao, cx| visao.soltar(evento, window, cx));
                     }
                 });
             },
@@ -387,6 +406,13 @@ impl Render for VisaoDoDiagrama {
             .on_mouse_down(MouseButton::Middle, move |evento, window, cx| {
                 com_o_do_meio(evento, window, cx);
             })
+            // O histórico é um só, o do Texto.
+            .on_action(cx.listener(|visao, acao: &Undo, window, cx| {
+                visao.no_texto(acao, window, cx);
+            }))
+            .on_action(cx.listener(|visao, acao: &Redo, window, cx| {
+                visao.no_texto(acao, window, cx);
+            }))
             .on_action(cx.listener(|visao, _: &AumentarZoom, _, cx| {
                 visao.mudar_zoom(PASSO_DA_TECLA, visao.area.center(), cx);
             }))
@@ -411,6 +437,7 @@ impl Render for VisaoDoDiagrama {
                 visao.mover(PASSO_DA_SETA, 0., cx);
             }))
             .children(diagrama.map(|diagrama| self.tela(diagrama, cx)))
+            .children(self.campo_em_edicao(cx))
             .children(self.faixa(cx))
             .into_any_element()
     }

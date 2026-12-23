@@ -46,6 +46,24 @@ impl Conteudo {
         self.chave_escrita(indice).map(sem_escapes)
     }
 
+    /// Valor simples como o usuário o edita: um texto sai sem aspas nem escapes.
+    ///
+    /// Ausente se ele é composto, `null` ou um texto com metade de um par substituto, que se
+    /// perderia ao ser escrito de novo.
+    pub fn valor_editavel(&self, indice: usize) -> Option<String> {
+        let escrito = self.valor(indice);
+        match self.item(indice).tipo {
+            Tipo::Texto => String::from_utf8(sem_escapes(escrito).into_owned()).ok(),
+            Tipo::Numero | Tipo::Booleano => Some(escrito.to_owned()),
+            Tipo::Nulo | Tipo::Objeto | Tipo::Array => None,
+        }
+    }
+
+    /// Compara a chave do item com um texto sem escapes.
+    pub(crate) fn chave_igual(&self, indice: usize, chave: &str) -> bool {
+        self.chave_para_comparar(indice).is_some_and(|atual| *atual == *chave.as_bytes())
+    }
+
     fn caminho(&self, alvo: usize) -> Vec<Passo<'_>> {
         let mut caminho = Vec::new();
         let Some(mut atual) = self.estrutura.raiz() else { return caminho };
@@ -95,32 +113,79 @@ enum Passo<'a> {
 /// Troca de um trecho do Texto, em bytes UTF-8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mudanca {
-    pub inicio: usize,
-    pub fim_antigo: usize,
-    pub fim_novo: usize,
+    inicio: usize,
+    fim_antigo: usize,
+    fim_novo: usize,
+    /// Partes do trecho que continuam no novo. Ausente se não se sabe quais são.
+    blocos: Option<[Bloco; 2]>,
+}
+
+/// Parte de um trecho trocado que continua no Texto, talvez em outro lugar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Bloco {
+    pub antes: usize,
+    pub depois: usize,
+    pub tamanho: usize,
+}
+
+/// Por que uma posição não tem correspondente depois de uma troca.
+enum Perda {
+    /// O que estava nela saiu do Texto.
+    Removida,
+    /// O trecho foi reescrito, e só o caminho pode reconhecer o que havia nele.
+    Reescrita,
 }
 
 impl Mudanca {
-    /// Nova posição de um byte do Texto. Ausente se ele estava no trecho trocado.
-    fn mover(self, posicao: usize) -> Option<usize> {
+    /// Troca feita no editor de Texto.
+    pub fn nova(inicio: usize, fim_antigo: usize, fim_novo: usize) -> Self {
+        Self { inicio, fim_antigo, fim_novo, blocos: None }
+    }
+
+    pub(crate) fn exata(
+        inicio: usize,
+        fim_antigo: usize,
+        fim_novo: usize,
+        blocos: [Bloco; 2],
+    ) -> Self {
+        Self { inicio, fim_antigo, fim_novo, blocos: Some(blocos) }
+    }
+
+    /// Informa se as duas trocam o mesmo trecho por outro do mesmo tamanho.
+    pub fn mesmo_trecho(self, outra: Self) -> bool {
+        Self { blocos: None, ..self } == Self { blocos: None, ..outra }
+    }
+
+    /// Nova posição de um byte do Texto.
+    fn mover(self, posicao: usize) -> Result<usize, Perda> {
         if posicao < self.inicio {
-            Some(posicao)
-        } else if posicao >= self.fim_antigo {
-            Some(posicao - self.fim_antigo + self.fim_novo)
-        } else {
-            None
+            return Ok(posicao);
         }
+        if posicao >= self.fim_antigo {
+            return Ok(posicao - self.fim_antigo + self.fim_novo);
+        }
+        let blocos = self.blocos.ok_or(Perda::Reescrita)?;
+        let bloco = blocos
+            .into_iter()
+            .find(|bloco| (bloco.antes..bloco.antes + bloco.tamanho).contains(&posicao));
+        bloco.map(|bloco| posicao - bloco.antes + bloco.depois).ok_or(Perda::Removida)
     }
 
     fn invertida(self) -> Self {
-        Self { inicio: self.inicio, fim_antigo: self.fim_novo, fim_novo: self.fim_antigo }
+        let inverter = |bloco: Bloco| Bloco { antes: bloco.depois, depois: bloco.antes, ..bloco };
+        Self {
+            inicio: self.inicio,
+            fim_antigo: self.fim_novo,
+            fim_novo: self.fim_antigo,
+            blocos: self.blocos.map(|blocos| blocos.map(inverter)),
+        }
     }
 }
 
 /// Item de `novo` que era o item `indice` de `antigo`.
 ///
-/// `mudancas` levam do Texto antigo ao novo, em ordem. O item é reconhecido pela posição e, se o
-/// seu começo foi trocado, pelo caminho no Documento.
+/// `mudancas` levam do Texto antigo ao novo, em ordem. O item é reconhecido pela posição e, se uma
+/// troca no editor reescreveu o seu começo, pelo caminho no Documento.
 pub fn acompanhar(
     indice: usize,
     antigo: &Conteudo,
@@ -148,7 +213,8 @@ fn seguir(
 ) -> Option<usize> {
     let inicio = de.item(indice).valor.intervalo().start;
     match mudancas.try_fold(inicio, |posicao, mudanca| mudanca.mover(posicao)) {
-        Some(posicao) => para.estrutura.item_em(posicao),
-        None => para.no_caminho(&de.caminho(indice)),
+        Ok(posicao) => para.estrutura.item_em(posicao),
+        Err(Perda::Reescrita) => para.no_caminho(&de.caminho(indice)),
+        Err(Perda::Removida) => None,
     }
 }

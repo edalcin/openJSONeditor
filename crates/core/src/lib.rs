@@ -8,6 +8,7 @@ pub mod arquivo;
 pub mod atualizacao;
 pub mod conteudo;
 pub mod cor;
+pub mod edicao;
 pub mod idioma;
 pub mod layout;
 pub mod projecao;

@@ -245,8 +245,7 @@ fn cores_seguem_a_chave_de_origem_e_se_mantem() {
 /// Aplica a troca e devolve o Texto novo.
 fn trocar(texto: &str, antigo: &str, novo: &str) -> (String, Mudanca) {
     let inicio = texto.find(antigo).expect("trecho no Texto");
-    let mudanca =
-        Mudanca { inicio, fim_antigo: inicio + antigo.len(), fim_novo: inicio + novo.len() };
+    let mudanca = Mudanca::nova(inicio, inicio + antigo.len(), inicio + novo.len());
     (texto.replacen(antigo, novo, 1), mudanca)
 }
 
@@ -259,8 +258,7 @@ fn lotes_abertos_sobrevivem_a_edicoes_em_outros_pontos() {
     let mut lotes = Lotes::default();
     lotes.abrir(array);
 
-    let inteiro =
-        |depois: &str| Mudanca { inicio: 0, fim_antigo: antes.len(), fim_novo: depois.len() };
+    let inteiro = |depois: &str| Mudanca::nova(0, antes.len(), depois.len());
     let inserido = trocar(&antes, r#""x""#, r#""novo": [1, {"b": 2}], "x""#);
     let renomeado = trocar(&antes, r#""l""#, r#""lista""#);
     // Com o Texto inteiro trocado, a posição se perde e vale o caminho.

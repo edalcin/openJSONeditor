@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-23, ao fim da sessão que criou o Diagrama e a abertura e gravação de arquivos.
+Atualizado em 2026-12-23, ao fim da sessão que criou a edição de valores pelo Diagrama.
 
 ## Onde estamos
 
@@ -17,6 +17,7 @@ Marco 1 em implementação. Já existe:
 - abrir, salvar e "Salvar como", com codificações, gravação segura e limites de tamanho (`arquivo` na `core`), pelo menu, por atalho ou com um caminho na linha de comando;
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, só para leitura, com zoom, Lotes e congelamento com Erro;
+- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface, só trocar um valor simples, por duplo clique no Diagrama;
 - o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
 - o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, ainda sem atualização pelo aplicativo nem publicação por tag, que ficam em [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42);
 - a CI com build, testes, `clippy`, `cargo-deny` e o `.msi` como artefato de cada push, e o Dependabot.
@@ -27,7 +28,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão. A próxima é [Trocar trechos do Texto pelo Diagrama e provar o ciclo de desfazer](https://github.com/edalcin/openJSONeditor/issues/31).
+Implementar uma issue por sessão. A próxima é [Seleção sincronizada, navegação e Recolher](https://github.com/edalcin/openJSONeditor/issues/35), pedida pelo usuário. As Configurações, também pedidas por ele, dependem dela e dos [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34).
 
 Para listar as que estão livres, em ordem:
 
@@ -52,7 +53,6 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 
 ## Riscos a comprovar cedo
 
-- **Ciclo completo de desfazer** (digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo): verificado só na leitura do código do GPUI Kit. É provado em [Trocar trechos do Texto pelo Diagrama](https://github.com/edalcin/openJSONeditor/issues/31).
 - **Fluidez em computador comum:** só o usuário a avalia, com o aplicativo instalado. O agente não faz testes de desempenho: ajusta a partir do retorno dele. Se falhar, a escolha da biblioteca de interface volta à discussão.
 - **Leitor de tela:** testado só pela UI Automation, em uma janela mínima. A fala do Narrator e do NVDA e o Diagrama real não foram testados.
 

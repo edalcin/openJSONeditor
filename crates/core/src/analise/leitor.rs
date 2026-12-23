@@ -230,7 +230,7 @@ impl<'a> Leitor<'a> {
         let inicio = self.pos;
         let fim = self.fim_da_palavra();
         let literal = &self.texto[inicio..fim];
-        if !numero_valido(literal.as_bytes()) {
+        if !numero_valido(literal) {
             return erro(TipoDeErro::NumeroInvalido, inicio, fim);
         }
         self.pos = fim;
@@ -315,13 +315,14 @@ fn erro<T>(tipo: TipoDeErro, inicio: usize, fim: usize) -> Result<T, Falha> {
     Err(Falha::Erro(Erro { tipo, trecho: Trecho::novo(inicio, fim) }))
 }
 
-fn numero_valido(literal: &[u8]) -> bool {
+/// Informa se o literal é um número do JSON.
+pub(crate) fn numero_valido(literal: &str) -> bool {
     fn algarismos(bytes: &[u8]) -> (usize, &[u8]) {
         let quantos = bytes.iter().take_while(|byte| byte.is_ascii_digit()).count();
         (quantos, &bytes[quantos..])
     }
 
-    let literal = literal.strip_prefix(b"-").unwrap_or(literal);
+    let literal = literal.strip_prefix('-').unwrap_or(literal).as_bytes();
     let (inteiros, mut resto) = algarismos(literal);
     if inteiros == 0 || (inteiros > 1 && literal[0] == b'0') {
         return false;

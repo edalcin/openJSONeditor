@@ -253,6 +253,16 @@ impl Projecao {
         self.nos.iter().position(|no| no.item == Some(item) && no.tipo != TipoDeNo::Mais)
     }
 
+    /// Nó e Campo que mostram o item. Ausente se ele está além do Lote ou só tem um Nó.
+    pub fn campo_do_item(&self, item: usize) -> Option<(usize, usize)> {
+        let campo = self.campos.iter().position(
+            |campo| matches!(campo.linha, Linha::Valor { item: do_campo, .. } if do_campo == item),
+        )?;
+        // Os Campos de cada Nó vêm logo depois dos do anterior.
+        let no = self.nos.partition_point(|no| no.campos.end <= campo);
+        Some((no, campo))
+    }
+
     fn criar_raiz(&mut self) {
         let item = self.conteudo.estrutura().raiz();
         let tipo = match item.map(|item| self.conteudo.item(item).tipo) {

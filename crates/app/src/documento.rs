@@ -9,6 +9,7 @@ use openjsoneditor_core::{
     analise::{Erro, Falha, Trecho},
     arquivo::{self, Codificacao, FalhaAoGravar},
     conteudo::{Conteudo, Mudanca},
+    edicao::{Recusa, Troca},
     layout::{Contagem, Diagrama, Rotulos},
     projecao::{Cores, Limite, Lotes, Projecao, TAMANHO_FLUIDO},
 };
@@ -46,6 +47,8 @@ pub struct Documento {
     ultima_mudanca: Instant,
     /// Trocas no Texto desde a versão mostrada no Diagrama.
     mudancas: Vec<Mudanca>,
+    /// Edição do Diagrama que o editor de Texto ainda vai informar como mudança.
+    edicao: Option<Mudanca>,
     pendente: Pendente,
     /// Trabalho em segundo plano e o seu sinal de cancelamento. Há no máximo um.
     em_andamento: Option<(Trabalho, Arc<AtomicBool>)>,
@@ -68,8 +71,19 @@ pub struct Documento {
     _mudancas: Subscription,
 }
 
+/// Por que uma edição do Diagrama não foi feita.
+#[derive(Clone, Copy)]
+pub enum FalhaAoEditar {
+    /// O Texto mudou, ou está com Erro, e o Diagrama ainda não o acompanha.
+    Desatualizado,
+    Recusada(Recusa),
+}
+
 /// O Diagrama foi trocado.
 pub struct DiagramaTrocado {
+    pub anterior: Option<Arc<Diagrama>>,
+    /// O que mudou no Texto desde o anterior.
+    pub mudancas: Vec<Mudanca>,
     /// Quanto o Nó com o cursor do Texto saiu do lugar.
     pub deslocamento: (f64, f64),
 }
@@ -146,10 +160,12 @@ impl Pedido {
 impl Documento {
     pub fn novo(texto: Entity<EditorState>, origem: Origem, cx: &mut Context<Self>) -> Self {
         let mudancas = cx.subscribe(&texto, |documento, _, evento: &InputEditsEvent, cx| {
-            documento.mudancas.extend(evento.edits().iter().map(|(troca, _)| Mudanca {
-                inicio: troca.start_byte,
-                fim_antigo: troca.old_end_byte,
-                fim_novo: troca.new_end_byte,
+            let edicao = documento.edicao.take();
+            documento.mudancas.extend(evento.edits().iter().map(|(troca, _)| {
+                let mudanca =
+                    Mudanca::nova(troca.start_byte, troca.old_end_byte, troca.new_end_byte);
+                // A do Diagrama também diz para onde foi cada item.
+                edicao.filter(|edicao| edicao.mesmo_trecho(mudanca)).unwrap_or(mudanca)
             }));
             documento.texto_mudou(cx);
         });
@@ -161,6 +177,7 @@ impl Documento {
             ultima_gravacao: Arc::default(),
             ultima_mudanca: Instant::now(),
             mudancas: Vec::new(),
+            edicao: None,
             pendente: Pendente { texto: true, lotes: false },
             em_andamento: None,
             analise: None,
@@ -313,6 +330,30 @@ impl Documento {
         cx.notify();
     }
 
+    /// Troca um trecho do Texto, em um só passo do desfazer.
+    ///
+    /// `calcular` recebe a versão mostrada no Diagrama, que precisa ser a do Texto.
+    pub fn editar(
+        &mut self,
+        calcular: impl FnOnce(&Conteudo) -> Result<Troca, Recusa>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), FalhaAoEditar> {
+        let atual = match (&self.analise, &self.diagrama) {
+            (Some(Ok(_)), Some(diagrama)) if self.mudancas.is_empty() => {
+                diagrama.projecao().conteudo().clone()
+            }
+            _ => return Err(FalhaAoEditar::Desatualizado),
+        };
+        let troca = calcular(&atual).map_err(FalhaAoEditar::Recusada)?;
+        self.edicao = Some(troca.mudanca());
+        self.texto.update(cx, |texto, cx| {
+            texto.set_selected_range(troca.trecho, cx);
+            texto.replace(troca.novo, window, cx);
+        });
+        Ok(())
+    }
+
     /// Mostra mais um Lote do objeto ou array de `diagrama`.
     pub fn abrir_lote(&mut self, diagrama: &Arc<Diagrama>, item: usize, cx: &mut Context<Self>) {
         // O Diagrama pode ter sido trocado depois de desenhado.
@@ -429,14 +470,15 @@ impl Documento {
         let Resultado { conteudo, limite, diagrama, lotes, cores, deslocamento } = resultado;
         self.limite = limite;
         self.ligado = diagrama.is_some();
-        self.diagrama = diagrama.map(Arc::new);
+        let anterior = std::mem::replace(&mut self.diagrama, diagrama.map(Arc::new));
         self.lotes = lotes;
         self.cores = cores;
+        let mut mudancas = Vec::new();
         if trabalho == Trabalho::Texto {
-            self.mudancas.clear();
+            mudancas = std::mem::take(&mut self.mudancas);
             self.mostrar_analise(Ok(conteudo));
         }
-        cx.emit(DiagramaTrocado { deslocamento });
+        cx.emit(DiagramaTrocado { anterior, mudancas, deslocamento });
         cx.notify();
     }
 

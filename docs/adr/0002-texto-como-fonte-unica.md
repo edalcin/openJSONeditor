@@ -20,7 +20,7 @@ O **Texto** é a única fonte da verdade do **Documento**. A cada mudança ele �
 
 - Reanalisar tudo custa de 1 a 8 ms por MB, então a análise roda fora da linha de execução da interface, e análises atrasadas são descartadas.
 - O estado que não está no Texto (Recolher, seleção, Lote aberto) é ligado a cada Nó pelo caminho no Documento, remapeado por cada edição.
-- O desfazer é um histórico único de mudanças no Texto, guardado pelo próprio editor do GPUI Kit, com até 1000 passos. Toda edição entra por ele, como troca de um trecho contínuo, e ele nunca fica em somente leitura, porque isso apaga o histórico. Verificado no código da versão 1.0.0; o ciclo completo ainda precisa de teste em execução.
+- O desfazer é um histórico único de mudanças no Texto, guardado pelo próprio editor do GPUI Kit, com até 1000 passos. Toda edição entra por ele, como troca de um trecho contínuo, e ele nunca fica em somente leitura, porque isso apaga o histórico. O ciclo completo foi conferido em execução com a versão 1.0.0.
 - Gramática, regras de edição e testes (de propriedade e o JSONTestSuite) são código nosso para manter.
 
 Decisões em [Definir o modelo do documento e a sincronização](https://github.com/edalcin/openJSONeditor/issues/12) e pesquisa em [Pesquisar edição de JSON que preserva a formatação](https://github.com/edalcin/openJSONeditor/issues/4).

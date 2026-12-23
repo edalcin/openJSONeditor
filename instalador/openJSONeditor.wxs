@@ -13,6 +13,8 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/edalcin/openJSONeditor" />
+    <Icon Id="Icone" SourceFile="recursos\icone.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Icone" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <!-- Com o aplicativo aberto, pede para fechá-lo. O Windows o fecharia sem salvar as alterações. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />

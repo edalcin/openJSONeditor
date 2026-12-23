@@ -16,6 +16,7 @@ Windows 10 1903 ou mais novo e Windows 11, x64, com placa de vídeo DirectX 11. 
 - Cada versão publica só o `.msi`, sem executável solto.
 - Instala só para o usuário atual, em `%LocalAppData%\Programs\openJSONeditor`, com registro no HKCU, sem pedir administrador.
 - Cria atalho só no menu Iniciar.
+- O ícone fica em `recursos/`: `icone.svg`, `icone-pequeno.svg` (16 a 24 px) e o `icone.ico` gerado deles. Ele aparece no executável, na janela, no atalho, em "Abrir com" e na lista de aplicativos.
 - Não tem assistente: mostra o progresso e, ao terminar, abre o aplicativo. Executar de novo a versão instalada também o abre. No modo silencioso (`/qn`), não abre nada.
 - Com o aplicativo aberto, pede para fechá-lo e nunca o fecha sozinho, porque isso descartaria alterações não salvas.
 - As mensagens do instalador seguem o idioma do Windows.

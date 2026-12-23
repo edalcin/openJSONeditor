@@ -5,7 +5,7 @@
     Executavel  caminho do openJSONeditor.exe
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="openJSONeditor" Manufacturer="Eduardo Dalcin" Version="$(Versao)" Language="1033"
+  <Package Name="openJSONeditor" Manufacturer="Eduardo Dalcin" Version="$(Versao)" Language="0"
            Scope="perUser" UpgradeCode="F483565E-03F8-46EE-9818-BB80B835F4C6">
     <!-- A mesma versão também é substituída: os .msi de cada push têm a versão do Cargo.toml. -->
     <MajorUpgrade AllowSameVersionUpgrades="yes"
@@ -14,11 +14,20 @@
 
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/edalcin/openJSONeditor" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- Com o aplicativo aberto, pede para fechá-lo. O Windows o fecharia sem salvar as alterações. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
 
     <!-- %LocalAppData%\Programs -->
     <StandardDirectory Id="PerUserProgramFilesFolder">
       <Directory Id="INSTALLFOLDER" Name="openJSONeditor" />
     </StandardDirectory>
+
+    <!-- Sem isto, a instalação termina sem nenhum sinal. No modo silencioso (UILevel 2), não abre. -->
+    <CustomAction Id="AbrirAplicativo" FileRef="Exe" ExeCommand="" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="AbrirAplicativo" After="InstallFinalize"
+              Condition="NOT REMOVE~=&quot;ALL&quot; AND UILevel &gt; 2" />
+    </InstallExecuteSequence>
 
     <Feature Id="Principal">
       <Component Id="Executavel" Directory="INSTALLFOLDER" Guid="67AD672E-A6AA-4E51-ABD3-5FA10ACEC535">

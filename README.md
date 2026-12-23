@@ -36,7 +36,7 @@ Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versã
 ## Instalar uma versão de teste
 
 1. Em [Actions](https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), abra a execução mais recente e baixe o artefato `instalador` (é preciso estar conectado ao GitHub).
-2. Extraia e execute o `.msi`. Ele instala só para você, sem pedir administrador, e substitui a versão anterior.
+2. Extraia e execute o `.msi`. Ele instala só para você, sem pedir administrador, e substitui a versão anterior. Ao terminar, o aplicativo abre.
 3. O instalador não tem assinatura digital. Se o SmartScreen avisar, escolha "Mais informações" e "Executar assim mesmo".
 
 O openJSONeditor aparece no menu Iniciar e em "Abrir com" dos arquivos `.json`, sem virar o programa padrão. Para remover, use "Aplicativos instalados" do Windows.

@@ -47,6 +47,7 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 
 - Só há um Documento por vez. Abrir outro ou fechar a janela com alterações pergunta "Salvar", "Descartar" ou "Cancelar". Com [abas](https://github.com/edalcin/openJSONeditor/issues/33) e [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34), vale a especificação.
 - Salvar ainda não confere se outro programa mudou o arquivo, o que também faz parte dos Rascunhos.
+- Reiniciar o Windows ou sair da sessão fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento. Os Rascunhos resolvem.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
 
 ## Riscos a comprovar cedo
@@ -76,4 +77,5 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
+- O instalador precisa ser conferido como o usuário o usa, por `Invoke-Item`, além do modo silencioso.
 - Capturas de tela nunca entram no repositório.

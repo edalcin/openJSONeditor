@@ -13,11 +13,12 @@ use gpui_kit::{
         ActiveTheme as _, Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
     },
+    prelude::FluentBuilder as _,
     *,
 };
 use openjsoneditor_core::{
     layout::{Diagrama, Retangulo},
-    projecao::Linha,
+    projecao::{Limite, Linha},
 };
 use rust_i18n::t;
 use std::sync::Arc;
@@ -283,41 +284,80 @@ impl VisaoDoDiagrama {
     }
 
     fn faixa(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let tema = cx.theme();
+        let faixa = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .bg(tema.background)
+            .border_b_1()
+            .border_color(tema.border);
         let documento = self.documento.read(cx);
-        let erro = documento.erro()?;
+        let Some(erro) = documento.erro() else {
+            let limite = documento.limite_ultrapassado()?;
+            let aviso = t!("diagrama.pode_ficar_lento", motivo = motivo_do_limite(limite));
+            return Some(faixa.p_1().text_sm().child(aviso.to_string()));
+        };
         let linha = documento.linha(erro.trecho, cx);
         let documento = self.documento.clone();
-        let tema = cx.theme();
         Some(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .flex()
-                .justify_center()
-                .bg(tema.background)
-                .border_b_1()
-                .border_color(tema.border)
-                .child(
-                    Button::new("desatualizado")
-                        .ghost()
-                        .small()
-                        .icon(Icon::new(IconName::CircleX).text_color(tema.danger))
-                        .label(t!("diagrama.desatualizado", linha = linha))
-                        .tooltip(t!("estado.ir_ate_erro"))
-                        .on_click(move |_, window, cx| {
-                            documento.update(cx, |documento, cx| {
-                                documento.ir_ate(erro.trecho, window, cx);
-                            });
-                        }),
-                ),
+            faixa.child(
+                Button::new("desatualizado")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::CircleX).text_color(tema.danger))
+                    .label(t!("diagrama.desatualizado", linha = linha))
+                    .tooltip(t!("estado.ir_ate_erro"))
+                    .on_click(move |_, window, cx| {
+                        documento.update(cx, |documento, cx| {
+                            documento.ir_ate(erro.trecho, window, cx);
+                        });
+                    }),
+            ),
         )
     }
+
+    /// Explica por que o Diagrama está desligado e, se for possível, oferece gerá-lo.
+    fn desligado(&self, limite: Limite) -> impl IntoElement + use<> {
+        let documento = self.documento.clone();
+        let motivo = t!("diagrama.desligado", motivo = motivo_do_limite(limite));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .p_4()
+            .text_center()
+            .child(motivo.to_string())
+            .when(limite != Limite::Profundidade, |aviso| {
+                aviso.child(Button::new("gerar").label(t!("diagrama.gerar_mesmo_assim")).on_click(
+                    move |_, _, cx| {
+                        documento.update(cx, |documento, cx| documento.gerar_mesmo_assim(cx));
+                    },
+                ))
+            })
+    }
+}
+
+fn motivo_do_limite(limite: Limite) -> SharedString {
+    match limite {
+        Limite::Profundidade => t!("limite.profundidade"),
+        Limite::Tamanho => t!("limite.tamanho"),
+        Limite::Nos => t!("limite.nos"),
+    }
+    .into()
 }
 
 impl Render for VisaoDoDiagrama {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(limite) = self.documento.read(cx).diagrama_desligado() {
+            return self.desligado(limite).into_any_element();
+        }
         let diagrama = self.documento.read(cx).diagrama().cloned();
         let comecar_arraste =
             cx.listener(|visao: &mut Self, evento: &MouseDownEvent, window, cx| {
@@ -372,5 +412,6 @@ impl Render for VisaoDoDiagrama {
             }))
             .children(diagrama.map(|diagrama| self.tela(diagrama, cx)))
             .children(self.faixa(cx))
+            .into_any_element()
     }
 }

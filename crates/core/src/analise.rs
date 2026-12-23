@@ -67,6 +67,10 @@ impl Estrutura {
         (!self.itens.is_empty()).then_some(0)
     }
 
+    pub fn quantos_itens(&self) -> usize {
+        self.itens.len()
+    }
+
     pub fn item(&self, indice: usize) -> &Item {
         &self.itens[indice]
     }

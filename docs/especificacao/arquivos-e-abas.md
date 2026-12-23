@@ -22,7 +22,7 @@ tags: [especificacao, marco-1, arquivos]
 
 - Sempre por ação explícita: "Salvar", "Salvar como" e "Salvar tudo". O aplicativo nunca grava sozinho no arquivo do usuário.
 - **Documento** com **Erro** é salvo sem interromper; a barra de estado informa o Erro e leva até ele. Documento só com **Aviso** é salvo sem mensagem extra.
-- **Gravação segura:** grava um temporário na mesma pasta e o troca pelo original com `ReplaceFile`, que mantém permissões e atributos. Se a troca não for possível, guarda o conteúdo na área de recuperação e só então grava direto.
+- **Gravação segura:** grava um temporário na mesma pasta e o troca pelo original com `ReplaceFile`, que mantém permissões e atributos. Se a troca não for possível, guarda o conteúdo na área de recuperação (`%LOCALAPPDATA%\openJSONeditor\recuperacao`) e só então grava direto. A cópia é apagada se a gravação direta der certo; se não, a mensagem diz onde ela está.
 - **Somente leitura ou sem permissão:** nada é forçado. A mensagem explica e oferece "Salvar como".
 - O Documento só deixa de constar como alterado depois da gravação confirmada.
 

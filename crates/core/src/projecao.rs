@@ -1,7 +1,7 @@
 //! Projeção do Documento em Nós, Campos e Conexões.
 
 use crate::{
-    analise::Tipo,
+    analise::{Estrutura, Tipo, TipoDeAviso},
     conteudo::{Conteudo, Mudanca, acompanhar},
 };
 use std::{
@@ -82,6 +82,64 @@ pub struct Campo {
     pub linha: Linha,
     /// Nós ligados a este Campo.
     pub filhos: Range<usize>,
+}
+
+/// Limites de um Documento com Diagrama fluido.
+pub const TAMANHO_FLUIDO: usize = 5 * 1024 * 1024;
+pub const NOS_FLUIDOS: usize = 50_000;
+
+/// Motivo de o Diagrama não ser gerado ao abrir o Documento.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limite {
+    /// Passa de [`PROFUNDIDADE_MAXIMA`] níveis.
+    ///
+    /// [`PROFUNDIDADE_MAXIMA`]: crate::analise::PROFUNDIDADE_MAXIMA
+    Profundidade,
+    /// O Texto passa de [`TAMANHO_FLUIDO`].
+    Tamanho,
+    /// Há mais de [`NOS_FLUIDOS`] Nós.
+    Nos,
+}
+
+impl Limite {
+    /// O primeiro limite que o Documento ultrapassa.
+    pub fn de(conteudo: &Conteudo) -> Option<Self> {
+        let avisos = conteudo.estrutura().avisos();
+        if avisos.iter().any(|aviso| aviso.tipo == TipoDeAviso::MuitoProfundo) {
+            Some(Self::Profundidade)
+        } else if conteudo.texto().len() > TAMANHO_FLUIDO {
+            Some(Self::Tamanho)
+        } else if contar_nos(conteudo) > NOS_FLUIDOS {
+            Some(Self::Nos)
+        } else {
+            None
+        }
+    }
+}
+
+/// Quantos Nós o Diagrama teria com todos os Lotes abertos, sem contar os Nós "mais".
+pub fn contar_nos(conteudo: &Conteudo) -> usize {
+    let estrutura = conteudo.estrutura();
+    let Some(raiz) = estrutura.raiz() else { return 1 };
+    let mut nos = 1;
+    for item in 0..estrutura.quantos_itens() {
+        let mut filhos = estrutura.filhos(item).peekable();
+        match estrutura.item(item).tipo {
+            _ if filhos.peek().is_none() => {}
+            Tipo::Array if so_de_objetos(estrutura, item) => {
+                // Um objeto vazio só tem Nó próprio dentro de um array desses.
+                nos += filhos.filter(|&objeto| estrutura.filhos(objeto).next().is_none()).count();
+            }
+            // Este é o próprio Nó raiz, já contado.
+            _ if item == raiz => {}
+            _ => nos += 1,
+        }
+    }
+    nos
+}
+
+fn so_de_objetos(estrutura: &Estrutura, array: usize) -> bool {
+    estrutura.filhos(array).all(|item| estrutura.item(item).tipo == Tipo::Objeto)
 }
 
 /// Nós em ordem de profundidade. O pai vem sempre antes dos filhos.
@@ -221,8 +279,7 @@ impl Projecao {
     }
 
     fn so_de_objetos(&self, array: usize) -> bool {
-        let estrutura = self.conteudo.estrutura();
-        estrutura.filhos(array).all(|item| estrutura.item(item).tipo == Tipo::Objeto)
+        so_de_objetos(self.conteudo.estrutura(), array)
     }
 
     /// Cria os Campos do Nó e os Nós ligados a eles.

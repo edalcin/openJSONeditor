@@ -3,7 +3,7 @@
 use openjsoneditor_core::{
     conteudo::{Conteudo, Mudanca},
     layout::{Contagem, Diagrama, Estilo, Retangulo, Rotulos, Traco},
-    projecao::{Cores, Linha, Lotes, Projecao, TipoDeNo},
+    projecao::{Cores, Limite, Linha, Lotes, Projecao, TipoDeNo, contar_nos},
 };
 use proptest::prelude::*;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -362,7 +362,28 @@ fn toca(ponto: (f64, f64), [de, ate]: [(f64, f64); 2]) -> bool {
     }
 }
 
+#[test]
+fn documento_acima_de_um_limite_abre_sem_diagrama() {
+    let limite = |texto: &str| Limite::de(&conteudo(texto));
+    let lista = |item: &str, vezes: usize| format!("[{}]", vec![item; vezes].join(","));
+    // O Nó raiz também conta.
+    assert_eq!(limite(&lista("{}", 49_999)), None);
+    assert_eq!(limite(&lista("{}", 50_000)), Some(Limite::Nos));
+    assert_eq!(limite(&format!("\"{}\"", "a".repeat(5 * 1024 * 1024 - 2))), None);
+    assert_eq!(limite(&format!("\"{}\"", "a".repeat(5 * 1024 * 1024 - 1))), Some(Limite::Tamanho));
+    assert_eq!(limite(&("[".repeat(512) + &"]".repeat(512))), None);
+    assert_eq!(limite(&("[".repeat(513) + &"]".repeat(513))), Some(Limite::Profundidade));
+}
+
 proptest! {
+    /// Nenhum array gerado passa de um Lote: a projeção mostra todos os Nós.
+    #[test]
+    fn conta_os_mesmos_nos_que_a_projecao(texto in json()) {
+        let conteudo = conteudo(&texto);
+        let projetados = com_lotes(&conteudo, &Lotes::default()).projecao().nos().len();
+        prop_assert_eq!(contar_nos(&conteudo), projetados);
+    }
+
     #[test]
     fn nos_nao_se_sobrepoem_e_o_texto_cabe(texto in json()) {
         let diagrama = diagrama(&texto);

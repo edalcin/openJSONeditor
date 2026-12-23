@@ -6,14 +6,15 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-23, ao fim da sessão que criou o Diagrama, só para leitura.
+Atualizado em 2026-12-23, ao fim da sessão que criou o Diagrama e a abertura e gravação de arquivos.
 
 ## Onde estamos
 
 Marco 1 em implementação. Já existe:
 
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
-- a janela com o editor de Texto, que abre com `{}` e segue o tema e o idioma do Windows, ainda sem abrir nem salvar arquivos;
+- a janela com o editor de Texto, que abre com `{}` e segue o tema e o idioma do Windows;
+- abrir, salvar e "Salvar como", com codificações, gravação segura e limites de tamanho (`arquivo` na `core`), pelo menu, por atalho ou com um caminho na linha de comando;
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, só para leitura, com zoom, Lotes e congelamento com Erro;
 - o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
@@ -40,6 +41,12 @@ Em cada sessão:
 3. Fechar a issue e atualizar este documento.
 
 O usuário avalia só os `.msi` do fim de cada marco. O marco 2 começa depois do aceite do marco 1.
+
+## Provisório
+
+- Só há um Documento por vez. Abrir outro ou fechar a janela com alterações pergunta "Salvar", "Descartar" ou "Cancelar". Com [abas](https://github.com/edalcin/openJSONeditor/issues/33) e [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34), vale a especificação.
+- Salvar ainda não confere se outro programa mudou o arquivo, o que também faz parte dos Rascunhos.
+- `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
 
 ## Riscos a comprovar cedo
 

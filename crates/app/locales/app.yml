@@ -7,7 +7,95 @@ documento:
   sem_titulo:
     pt-BR: "Sem título %{numero}"
     en: "Untitled %{numero}"
+menu:
+  nome:
+    pt-BR: "Menu"
+    en: "Menu"
+  abrir:
+    pt-BR: "Abrir…"
+    en: "Open…"
+  salvar:
+    pt-BR: "Salvar"
+    en: "Save"
+  salvar_como:
+    pt-BR: "Salvar como…"
+    en: "Save as…"
+dialogo:
+  cancelar:
+    pt-BR: "Cancelar"
+    en: "Cancel"
+  descartar:
+    pt-BR: "Descartar"
+    en: "Discard"
+  fechar:
+    pt-BR: "Fechar"
+    en: "Close"
+arquivo:
+  nao_abriu:
+    pt-BR: "Não foi possível abrir “%{nome}”"
+    en: "Could not open “%{nome}”"
+  nao_salvou:
+    pt-BR: "Não foi possível salvar “%{nome}”"
+    en: "Could not save “%{nome}”"
+  salvar_antes:
+    pt-BR: "Salvar as alterações em “%{nome}”?"
+    en: "Save changes to “%{nome}”?"
+  alteracoes_se_perdem:
+    pt-BR: "Se você descartar, as alterações serão perdidas."
+    en: "If you discard them, your changes will be lost."
+  salvo_vazio:
+    pt-BR: "O Documento foi salvo vazio."
+    en: "The document was saved empty."
+  copia_guardada:
+    pt-BR: "O arquivo pode ter ficado incompleto. Há uma cópia do conteúdo em %{caminho}"
+    en: "The file may be incomplete. A copy of the content is in %{caminho}"
+  grande_demais:
+    pt-BR: "O arquivo passa do limite de 50 MB."
+    en: "The file exceeds the 50 MB limit."
+  outra_codificacao:
+    pt-BR: "O arquivo não está em UTF-8 nem em UTF-16 com BOM. Converta-o para UTF-8 em outro programa e abra de novo."
+    en: "The file is neither UTF-8 nor UTF-16 with a BOM. Convert it to UTF-8 in another program and open it again."
+  somente_leitura:
+    pt-BR: "O arquivo é somente leitura."
+    en: "The file is read-only."
+  sem_permissao:
+    pt-BR: "O Windows não deu permissão para acessar o arquivo."
+    en: "Windows denied access to the file."
+  em_uso:
+    pt-BR: "Outro programa está usando o arquivo."
+    en: "Another program is using the file."
+  nao_encontrado:
+    pt-BR: "O arquivo ou a pasta não foi encontrado."
+    en: "The file or folder was not found."
+  disco_cheio:
+    pt-BR: "Não há espaço suficiente no disco."
+    en: "There is not enough space on the disk."
+  outro_motivo:
+    pt-BR: "O Windows informou o erro %{codigo}."
+    en: "Windows reported error %{codigo}."
+  motivo_desconhecido:
+    pt-BR: "O acesso ao arquivo falhou."
+    en: "Access to the file failed."
+limite:
+  profundidade:
+    pt-BR: "mais de 512 níveis de aninhamento"
+    en: "more than 512 levels of nesting"
+  tamanho:
+    pt-BR: "mais de 5 MB"
+    en: "more than 5 MB"
+  nos:
+    pt-BR: "mais de 50 mil Nós"
+    en: "more than 50,000 nodes"
 diagrama:
+  desligado:
+    pt-BR: "Diagrama desligado: o Documento tem %{motivo}."
+    en: "Diagram off: the document has %{motivo}."
+  gerar_mesmo_assim:
+    pt-BR: "Gerar mesmo assim"
+    en: "Generate anyway"
+  pode_ficar_lento:
+    pt-BR: "O Diagrama pode ficar lento: o Documento tem %{motivo}."
+    en: "The diagram may be slow: the document has %{motivo}."
   nome:
     pt-BR: Diagrama
     en: Diagram

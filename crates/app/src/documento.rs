@@ -1,19 +1,22 @@
 //! Documento aberto: o Texto e, em segundo plano, a análise e o Diagrama que o acompanham.
 
+use crate::janela::nome_de;
 use gpui_kit::{
     component::input::{EditorState, InputEditsEvent, RopeExt as _},
     *,
 };
 use openjsoneditor_core::{
     analise::{Erro, Falha, Trecho},
+    arquivo::{self, Codificacao, FalhaAoGravar},
     conteudo::{Conteudo, Mudanca},
     layout::{Contagem, Diagrama, Rotulos},
-    projecao::{Cores, Lotes, Projecao},
+    projecao::{Cores, Limite, Lotes, Projecao},
 };
 use rust_i18n::t;
 use std::{
+    path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -22,8 +25,21 @@ use std::{
 /// Tempo sem digitar até um Erro aparecer, para não piscar a cada tecla.
 const ESPERA_DO_ERRO: Duration = Duration::from_millis(500);
 
+/// De onde o Documento veio, e para onde volta ao ser salvo.
+pub struct Origem {
+    /// Ausente em um Documento novo.
+    pub caminho: Option<PathBuf>,
+    pub codificacao: Codificacao,
+}
+
 pub struct Documento {
     texto: Entity<EditorState>,
+    origem: Origem,
+    /// Número de mudanças no Texto: a atual e a que está no arquivo.
+    versao: u64,
+    versao_salva: u64,
+    /// Última gravação feita. Travada durante uma, para que rodem uma por vez.
+    ultima_gravacao: Arc<Mutex<Option<(PathBuf, u64)>>>,
     ultima_mudanca: Instant,
     /// Trocas no Texto desde a versão mostrada no Diagrama.
     mudancas: Vec<Mudanca>,
@@ -34,6 +50,12 @@ pub struct Documento {
     analise: Option<Result<Arc<Conteudo>, Erro>>,
     /// Da última versão sem Erro.
     diagrama: Option<Arc<Diagrama>>,
+    /// Limite que a última versão sem Erro ultrapassa.
+    limite: Option<Limite>,
+    /// O Diagrama já foi gerado, e continua ligado mesmo que uma edição ultrapasse um limite.
+    ligado: bool,
+    /// O usuário pediu o Diagrama apesar do limite.
+    forcado: bool,
     /// Lotes abertos, na versão mostrada no Diagrama.
     lotes: Lotes,
     cores: Cores,
@@ -73,11 +95,15 @@ struct Pedido {
     cores: Cores,
     cursor: usize,
     rotulos: Rotulos,
+    ligado: bool,
+    forcado: bool,
 }
 
 struct Resultado {
     conteudo: Arc<Conteudo>,
-    diagrama: Diagrama,
+    limite: Option<Limite>,
+    /// Ausente se o limite o desliga.
+    diagrama: Option<Diagrama>,
     lotes: Lotes,
     cores: Cores,
     deslocamento: (f64, f64),
@@ -85,7 +111,18 @@ struct Resultado {
 
 impl Pedido {
     fn executar(self, conteudo: Arc<Conteudo>, cancelar: &AtomicBool) -> Result<Resultado, Falha> {
-        let Self { anterior, mudancas, lotes, mut cores, cursor, rotulos } = self;
+        let Self { anterior, mudancas, lotes, mut cores, cursor, rotulos, ligado, forcado } = self;
+        let limite = Limite::de(&conteudo);
+        let gerar = ligado
+            || match limite {
+                None => true,
+                Some(Limite::Profundidade) => false,
+                Some(Limite::Tamanho | Limite::Nos) => forcado,
+            };
+        if !gerar {
+            let deslocamento = (0., 0.);
+            return Ok(Resultado { conteudo, limite, diagrama: None, lotes, cores, deslocamento });
+        }
         let lotes = match &anterior {
             Some(anterior) if !Arc::ptr_eq(anterior.projecao().conteudo(), &conteudo) => {
                 lotes.acompanhar(anterior.projecao().conteudo(), &conteudo, &mudancas)
@@ -98,12 +135,13 @@ impl Pedido {
             .ok_or(Falha::Cancelada)?;
         let deslocamento = anterior
             .map_or((0., 0.), |anterior| diagrama.deslocamento(&anterior, &mudancas, cursor));
-        Ok(Resultado { conteudo, diagrama, lotes, cores, deslocamento })
+        let diagrama = Some(diagrama);
+        Ok(Resultado { conteudo, limite, diagrama, lotes, cores, deslocamento })
     }
 }
 
 impl Documento {
-    pub fn novo(texto: Entity<EditorState>, cx: &mut Context<Self>) -> Self {
+    pub fn novo(texto: Entity<EditorState>, origem: Origem, cx: &mut Context<Self>) -> Self {
         let mudancas = cx.subscribe(&texto, |documento, _, evento: &InputEditsEvent, cx| {
             documento.mudancas.extend(evento.edits().iter().map(|(troca, _)| Mudanca {
                 inicio: troca.start_byte,
@@ -114,12 +152,19 @@ impl Documento {
         });
         let mut documento = Self {
             texto,
+            origem,
+            versao: 0,
+            versao_salva: 0,
+            ultima_gravacao: Arc::default(),
             ultima_mudanca: Instant::now(),
             mudancas: Vec::new(),
             pendente: Pendente { texto: true, lotes: false },
             em_andamento: None,
             analise: None,
             diagrama: None,
+            limite: None,
+            ligado: false,
+            forcado: false,
             lotes: Lotes::default(),
             cores: Cores::default(),
             aviso_atual: 0,
@@ -132,6 +177,92 @@ impl Documento {
 
     pub fn texto(&self) -> &Entity<EditorState> {
         &self.texto
+    }
+
+    pub fn caminho(&self) -> Option<&Path> {
+        self.origem.caminho.as_deref()
+    }
+
+    /// Nome do arquivo ou, em um Documento novo, "Sem título".
+    pub fn nome(&self) -> String {
+        match &self.origem.caminho {
+            Some(caminho) => nome_de(caminho),
+            None => t!("documento.sem_titulo", numero = 1).into(),
+        }
+    }
+
+    /// Há mudanças que ainda não estão no arquivo.
+    pub fn alterado(&self) -> bool {
+        self.versao != self.versao_salva
+    }
+
+    /// Só tem espaços, ou nada.
+    pub fn vazio(&self, cx: &App) -> bool {
+        self.texto.read(cx).text().chars().all(char::is_whitespace)
+    }
+
+    /// Grava a versão atual do Texto e, com a gravação confirmada, passa a usar o caminho.
+    pub fn gravar(
+        &mut self,
+        caminho: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), FalhaAoGravar>> {
+        let versao = self.versao;
+        let texto = self.texto.read(cx).text().clone();
+        let codificacao = self.origem.codificacao;
+        let ultima = self.ultima_gravacao.clone();
+        let gravacao = cx.background_spawn({
+            let caminho = caminho.clone();
+            async move {
+                let bytes = arquivo::codificar(&texto.to_string(), codificacao);
+                let mut ultima = ultima.lock().unwrap_or_else(PoisonError::into_inner);
+                // Uma gravação pedida depois pode ter passado na frente.
+                if let Some((gravado, mais_nova)) = &*ultima
+                    && *gravado == caminho
+                    && *mais_nova > versao
+                {
+                    return Ok(());
+                }
+                arquivo::gravar(&caminho, &bytes, &pasta_de_recuperacao())?;
+                *ultima = Some((caminho, versao));
+                Ok::<(), FalhaAoGravar>(())
+            }
+        });
+        cx.spawn(async move |documento, cx| {
+            gravacao.await?;
+            // Falha só se a aba já foi fechada.
+            let _ = documento.update(cx, |documento, cx| {
+                if documento.caminho() == Some(&*caminho) {
+                    documento.versao_salva = documento.versao_salva.max(versao);
+                } else {
+                    documento.versao_salva = versao;
+                    documento.origem.caminho = Some(caminho);
+                    // O Nó raiz mostra o nome do arquivo.
+                    documento.pendente.lotes = documento.diagrama.is_some();
+                    documento.trabalhar(cx);
+                }
+                cx.notify();
+            });
+            Ok(())
+        })
+    }
+
+    /// Limite que mantém o Diagrama desligado.
+    pub fn diagrama_desligado(&self) -> Option<Limite> {
+        self.limite.filter(|_| !self.ligado)
+    }
+
+    /// Limite ultrapassado durante a edição, com o Diagrama ligado.
+    pub fn limite_ultrapassado(&self) -> Option<Limite> {
+        self.limite.filter(|&limite| self.ligado && !self.forcado && limite != Limite::Profundidade)
+    }
+
+    /// Gera o Diagrama apesar do limite.
+    pub fn gerar_mesmo_assim(&mut self, cx: &mut Context<Self>) {
+        self.forcado = true;
+        self.pendente.texto = true;
+        self.cancelar();
+        self.trabalhar(cx);
     }
 
     pub fn analise(&self) -> Option<&Result<Arc<Conteudo>, Erro>> {
@@ -193,6 +324,11 @@ impl Documento {
     }
 
     fn texto_mudou(&mut self, cx: &mut Context<Self>) {
+        let ja_alterado = self.alterado();
+        self.versao += 1;
+        if !ja_alterado {
+            cx.notify();
+        }
         self.ultima_mudanca = Instant::now();
         self.espera_do_erro = None;
         self.pendente.texto = true;
@@ -230,7 +366,9 @@ impl Documento {
             lotes: self.lotes.clone(),
             cores: self.cores.clone(),
             cursor: texto.cursor(),
-            rotulos: rotulos(),
+            rotulos: rotulos(self.nome()),
+            ligado: self.ligado,
+            forcado: self.forcado,
         };
         let resultado = match (trabalho, &self.diagrama) {
             (Trabalho::Lotes, Some(diagrama)) => {
@@ -277,8 +415,10 @@ impl Documento {
         resultado: Resultado,
         cx: &mut Context<Self>,
     ) {
-        let Resultado { conteudo, diagrama, lotes, cores, deslocamento } = resultado;
-        self.diagrama = Some(Arc::new(diagrama));
+        let Resultado { conteudo, limite, diagrama, lotes, cores, deslocamento } = resultado;
+        self.limite = limite;
+        self.ligado = diagrama.is_some();
+        self.diagrama = diagrama.map(Arc::new);
         self.lotes = lotes;
         self.cores = cores;
         if trabalho == Trabalho::Texto {
@@ -295,10 +435,10 @@ impl Documento {
             cx.background_executor().timer(espera).await;
             let _ = documento.update(cx, |documento, cx| {
                 documento.mostrar_analise(Err(erro));
-                if documento.diagrama.is_none() {
+                if documento.diagrama.is_none() && documento.limite.is_none() {
                     let vazio = Diagrama::novo(
                         Projecao::sem_conteudo(),
-                        rotulos(),
+                        rotulos(documento.nome()),
                         &AtomicBool::new(false),
                     );
                     documento.diagrama = vazio.map(Arc::new);
@@ -323,8 +463,14 @@ impl Drop for Documento {
     }
 }
 
+/// Onde fica a cópia do conteúdo durante uma gravação direta.
+fn pasta_de_recuperacao() -> PathBuf {
+    let dados = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
+    dados.join("openJSONeditor").join("recuperacao")
+}
+
 /// Textos do Diagrama no idioma da interface.
-fn rotulos() -> Rotulos {
+fn rotulos(documento: String) -> Rotulos {
     macro_rules! contagem {
         ($chave:literal) => {
             Contagem {
@@ -334,7 +480,7 @@ fn rotulos() -> Rotulos {
         };
     }
     Rotulos {
-        documento: t!("documento.sem_titulo", numero = 1).into(),
+        documento,
         documento_vazio: t!("estado.vazio").into(),
         chaves: contagem!("diagrama.chaves"),
         itens: contagem!("diagrama.itens"),

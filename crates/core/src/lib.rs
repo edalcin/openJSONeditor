@@ -4,6 +4,7 @@
 //! da thread da interface.
 
 pub mod analise;
+pub mod arquivo;
 pub mod atualizacao;
 pub mod conteudo;
 pub mod cor;

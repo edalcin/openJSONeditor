@@ -16,6 +16,10 @@ impl Conteudo {
         Ok(Self { texto, estrutura })
     }
 
+    pub fn texto(&self) -> &str {
+        &self.texto
+    }
+
     pub fn estrutura(&self) -> &Estrutura {
         &self.estrutura
     }

@@ -81,3 +81,5 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
 - O instalador precisa ser conferido como o usuário o usa, por `Invoke-Item`, além do modo silencioso.
 - Capturas de tela nunca entram no repositório.
+- Ao testar um `.msi`, desinstalar no fim todo produto de teste e comparar o executável instalado com o gerado: um produto esquecido já impediu a atualização do aplicativo.
+- As imagens do [README](../README.md) ficam em `docs/imagens/`, em tema claro e escuro. Refazê-las quando a interface mudar de forma visível.

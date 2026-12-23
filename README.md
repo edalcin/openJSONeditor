@@ -1,63 +1,233 @@
----
-type: Overview
-title: openJSONeditor
-description: Apresentação do editor gráfico de arquivos JSON para Windows, com o que está decidido para a primeira versão.
-tags: [json, editor, windows, rust]
----
+<p align="center">
+  <img src="recursos/icone.svg" alt="Ícone do openJSONeditor" width="128" height="128">
+</p>
 
-# openJSONeditor
+<h1 align="center">openJSONeditor</h1>
 
-**Veja seus dados JSON ganharem forma.** O openJSONeditor transforma qualquer arquivo JSON em um diagrama vivo, lado a lado com o texto, e deixa você editar onde for mais natural: digitando ou mexendo direto nas caixas do diagrama. Estruturas que exigiam rolar centenas de linhas passam a caber em um olhar.
+<p align="center">
+  <strong>Veja seus dados JSON ganharem forma.</strong><br>
+  Texto e diagrama lado a lado, em um aplicativo nativo e local para Windows.
+</p>
 
-É um aplicativo leve para Windows, que roda no seu computador, sem conta, sem nuvem e sem enviar seus arquivos para lugar nenhum.
+<p align="center">
+  <a href="https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml"><img src="https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml/badge.svg?branch=main" alt="Situação da CI"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4" alt="Windows 10 e 11, x64">
+  <img src="https://img.shields.io/badge/Rust-1.100-B7410E?logo=rust" alt="Rust 1.100">
+  <a href="#licença"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT%20ou%20Apache--2.0-2EA44F" alt="Licença MIT ou Apache-2.0"></a>
+</p>
 
-> **Em desenvolvimento.** Ainda não há versão publicada; cada mudança gera um [instalador de teste](#instalar-uma-versão-de-teste). Este documento resume a [especificação da primeira versão](docs/especificacao/index.md).
+<p align="center">
+  <a href="#o-que-já-funciona">Recursos</a> ·
+  <a href="#instalar">Instalar</a> ·
+  <a href="#atalhos">Atalhos</a> ·
+  <a href="#como-funciona-por-dentro">Arquitetura</a> ·
+  <a href="#compilar">Compilar</a> ·
+  <a href="#roteiro">Roteiro</a>
+</p>
 
-## Por que você vai gostar
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/visao-escuro.png">
+  <img src="docs/imagens/visao-claro.png" alt="Janela do openJSONeditor com o texto JSON à esquerda e o diagrama correspondente à direita">
+</picture>
 
-- **Dois jeitos de ver, um só documento.** Texto e diagrama andam juntos: o que você muda em um aparece no outro na hora.
-- **Seu arquivo continua seu.** Editar pelo diagrama altera só o trecho tocado e imita a formatação ao redor. Comentários, recuo, fins de linha, chaves duplicadas e números escritos à mão ficam exatamente como estavam, e um `git diff` mostra só o que você mudou.
-- **Sem sustos com erros de digitação.** Enquanto o texto está incompleto, o diagrama espera, marcado como desatualizado, e aponta a linha do problema. Você pode salvar mesmo assim.
-- **Um único desfazer.** Ctrl+Z volta qualquer mudança, feita no texto, no diagrama ou por outro programa que alterou o arquivo.
-- **Feito para arquivos grandes.** Fluido até 5 MB ou 50 mil nós. Acima disso, até 512 MB, abre o texto para você trabalhar e gera o diagrama quando você pedir.
-- **Tudo no lugar ao voltar.** Várias abas em uma janela; abas e alterações não salvas reaparecem quando você reabre o aplicativo.
-- **Local e autônomo.** Nada de login, assinatura ou conexão obrigatória.
-- **Em português e inglês.** Segue o idioma do Windows, com opção para trocar.
+O openJSONeditor transforma um arquivo JSON em um diagrama vivo. Você edita onde for mais natural, digitando ou direto nas caixas, e o outro lado acompanha. Não há conta, nuvem nem envio de arquivos.
 
-A interface será toda em Rust nativo, com [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md), sem HTML, JavaScript ou WebView. A experiência de referência é a do [editor do ToDiagram](https://todiagram.com/editor), sem usar código, marca ou recursos gráficos dele.
+> [!NOTE]
+> **Em desenvolvimento, antes da versão 0.1.0.** Ainda não há versão publicada, mas cada mudança gera um [instalador de teste](#instalar). Tudo em "O que já funciona" está nesse instalador; o que falta está no [Roteiro](#roteiro).
 
-## Roteiro da primeira versão
+## O que já funciona
 
-1. **Núcleo:** texto e diagrama sincronizados, edição no diagrama, recolher ramos, busca, abas, abrir e salvar arquivos, tema claro/escuro e exportação PNG/SVG.
-2. **Paridade:** JSON Schema, ocultar campos e visões em árvore e em tabela.
+### Texto e diagrama em sincronia
 
-Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versão.
+Clique em uma caixa ou linha do diagrama: o trecho é destacado no texto, e os ramos sem relação esmaecem. No sentido contrário, mova o cursor no texto e o diagrama vai até o ponto correspondente.
 
-## Instalar uma versão de teste
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/selecao-escuro.png">
+  <img src="docs/imagens/selecao-claro.png" alt="Uma espécie selecionada no diagrama, com o trecho destacado no texto e os outros ramos esmaecidos">
+</picture>
 
-1. Em [Actions](https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), abra a execução mais recente e baixe o artefato `instalador` (é preciso estar conectado ao GitHub).
-2. Extraia e execute o `.msi`. Ele instala só para você, sem pedir administrador, e substitui a versão anterior. Ao terminar, o aplicativo abre.
-3. O instalador não tem assinatura digital. Se o SmartScreen avisar, escolha "Mais informações" e "Executar assim mesmo".
+### Edite e recolha no diagrama
 
-O openJSONeditor aparece no menu Iniciar e em "Abrir com" dos arquivos `.json`, sem virar o programa padrão. Para remover, use "Aplicativos instalados" do Windows.
+<table>
+  <tr>
+    <th width="50%">Edição no lugar</th>
+    <th width="50%">Ramos recolhidos</th>
+  </tr>
+  <tr>
+    <td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/edicao-escuro.png">
+  <img src="docs/imagens/edicao-claro.png" alt="Caixa de edição aberta sobre um valor do diagrama">
+</picture></td>
+    <td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/recolher-escuro.png">
+  <img src="docs/imagens/recolher-claro.png" alt="Diagrama com o ramo de espécies recolhido">
+</picture></td>
+  </tr>
+  <tr>
+    <td valign="top">Duplo clique em um valor, ou <kbd>Enter</kbd> com a linha selecionada. Número ou booleano inválido é recusado com o motivo.</td>
+    <td valign="top">O botão <b>−/+</b>, ou <kbd>Espaço</kbd>, esconde e mostra o que parte de uma linha. A caixa clicada não sai do lugar.</td>
+  </tr>
+</table>
+
+### Erros sem sustos
+
+Com o texto incompleto, o diagrama congela na última versão válida e aponta a linha do problema. Você continua navegando por ele e pode salvar mesmo assim.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/erro-escuro.png">
+  <img src="docs/imagens/erro-claro.png" alt="Diagrama esmaecido com a faixa Desatualizado, e a barra de estado com o motivo do erro na linha 3">
+</picture>
+
+### E mais
+
+| Área | Recursos |
+|---|---|
+| **Seu arquivo, intacto** | Uma edição no diagrama troca só o trecho tocado, no estilo ao redor. Comentários, recuo, fins de linha, chaves duplicadas e números como `1.10` ficam como foram escritos. |
+| **Um só desfazer** | <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz mudanças do texto e do diagrama, na ordem em que foram feitas. |
+| **Avisos** | Chave repetida, número que perderia precisão, comentários e vírgulas finais, aninhamento profundo. Clique no aviso para ir até ele. |
+| **Diagrama** | Zoom de 2% a 400%, cores por ramo, amostra de cores como `#F2C230` e listas longas abertas de 100 em 100 itens. |
+| **Texto** | Cores por tipo de valor, números de linha, buscar e substituir. |
+| **Arquivos** | UTF-8 e UTF-16, mantendo a codificação e o BOM. A gravação usa um arquivo temporário, para não corromper o original em caso de falha. |
+| **Aparência e idioma** | Tema claro ou escuro e interface em português ou inglês, conforme o Windows. |
+| **Privacidade** | Funciona sem internet. Nenhum dado é coletado. |
+
+### Tamanho dos arquivos
+
+| Arquivo | O que acontece |
+|---|---|
+| Até 5 MB e 50 mil caixas | Texto e diagrama. |
+| Acima disso, até 512 MB | Abre o texto, editável. O diagrama é gerado se você pedir. |
+| Acima de 50 MB | Como acima, com o texto sem cores para economizar memória. |
+| Acima de 512 MB | Não abre, e uma mensagem informa o limite. |
+
+Com mais de 512 níveis de aninhamento, só o texto abre.
+
+## Instalar
+
+**Requisitos:** Windows 10 (1903 ou mais novo) ou Windows 11, x64, com placa de vídeo compatível com DirectX 11.
+
+1. Entre no GitHub, abra a execução mais recente em [Actions](https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) e baixe o artefato `instalador`.
+2. Extraia o `.zip` e execute o `.msi`. Ele instala só para o seu usuário, sem pedir administrador, e substitui a versão anterior. Ao terminar, o aplicativo abre.
+3. O instalador não tem assinatura digital. Se o SmartScreen avisar, escolha **Mais informações** e **Executar assim mesmo**.
+
+O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, sem virar o programa padrão. Para remover, use **Aplicativos instalados** nas Configurações do Windows.
+
+> [!IMPORTANT]
+> Nesta fase há um só documento por janela, sem recuperação automática. Salve antes de reiniciar o Windows ou encerrar a sessão: as alterações não salvas se perdem. Ao salvar, o aplicativo também ainda não verifica se outro programa mudou o arquivo.
+
+## Atalhos
+
+| Onde | Ação | Atalho |
+|---|---|---|
+| Geral | Abrir | <kbd>Ctrl</kbd>+<kbd>O</kbd> |
+| | Salvar; salvar como | <kbd>Ctrl</kbd>+<kbd>S</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
+| | Desfazer; refazer | <kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
+| Texto | Buscar | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Diagrama | Linha anterior ou seguinte | <kbd>↑</kbd> <kbd>↓</kbd> |
+| | Entrar no ramo; voltar | <kbd>→</kbd>; <kbd>←</kbd> |
+| | Recolher ou expandir | <kbd>Espaço</kbd> |
+| | Editar o valor | <kbd>Enter</kbd> ou duplo clique |
+| | Mostrar mais itens, na linha "mais" | <kbd>Espaço</kbd> ou <kbd>Enter</kbd> |
+| | Subir a seleção e limpar | <kbd>Esc</kbd> |
+| | Selecionar vários | <kbd>Shift</kbd>+clique |
+| | Mover a vista | arrastar, roda do mouse ou setas sem seleção |
+| | Zoom | <kbd>Ctrl</kbd>+roda, <kbd>Ctrl</kbd>+<kbd>+</kbd> e <kbd>Ctrl</kbd>+<kbd>-</kbd> |
+| | Zoom de 100%; enquadrar tudo | <kbd>Ctrl</kbd>+<kbd>0</kbd>; <kbd>Ctrl</kbd>+<kbd>9</kbd> |
+
+## Como funciona por dentro
+
+O texto é a única fonte da verdade, e o diagrama é sempre derivado dele. Uma ação no diagrama vira a troca de um trecho do texto; por isso há um só histórico e nada fora do trecho muda.
+
+```mermaid
+flowchart LR
+    T["Texto<br/>(fonte única)"] -->|a cada mudança| A["Análise<br/>posições, erros e avisos"]
+    A --> P["Projeção<br/>caixas, linhas e conexões"]
+    P --> L["Layout<br/>tamanhos e posições"]
+    L --> D["Diagrama"]
+    D -->|edição| E["Troca de um trecho"]
+    E --> T
+```
+
+A análise, a projeção e o layout rodam em segundo plano. Se você continua digitando, o trabalho atrasado é cancelado.
+
+| Parte | Responsabilidade | Tecnologia |
+|---|---|---|
+| [`crates/core`](crates/core) | Análise, edição, projeção, layout e arquivos. Síncrona, sem dependência da interface. | Rust e API do Windows |
+| [`crates/app`](crates/app) | Janela, editor de texto, desenho do diagrama e tradução. | [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md) |
+| [`instalador`](instalador) | `.msi` por usuário. | WiX |
+
+A interface é Rust nativo, sem HTML, JavaScript ou WebView. Mais detalhes, em diagramas C4, na [Arquitetura](docs/arquitetura.md) e nas [Decisões de arquitetura](docs/adr/index.md).
 
 ## Compilar
 
 Requer Windows x64, as Build Tools do Visual Studio com o SDK do Windows e o [rustup](https://rustup.rs), que instala a versão do Rust fixada no repositório.
 
 ```sh
-cargo run --release
-cargo test -p openjsoneditor-core
+git clone https://github.com/edalcin/openJSONeditor.git
+cd openJSONeditor
+cargo run --release                    # compila e abre
+cargo run --release -- dados.json      # abre um arquivo
 ```
 
-## Acompanhar o projeto
+As mesmas verificações da CI:
 
-- [Próximos passos](docs/proximosPassos.md): estado atual e o que falta.
-- [Especificação da v1](docs/especificacao/index.md): como o aplicativo vai se comportar.
-- [Milestones](https://github.com/edalcin/openJSONeditor/milestones): o que falta implementar em cada marco.
-- [Glossário](GLOSSARY.md): termos usados no projeto.
-- [Índice da documentação](docs/index.md).
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked -p openjsoneditor-core
+```
+
+Os testes incluem a [JSONTestSuite](https://github.com/nst/JSONTestSuite) e testes de propriedade, que geram documentos ao acaso e conferem que uma edição não altera o resto.
+
+<details>
+<summary>Gerar o instalador</summary>
+
+Requer também o SDK do .NET.
+
+```sh
+cargo build --locked --release
+dotnet tool restore
+dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Executavel=target/release/openJSONeditor.exe -o target/openJSONeditor-0.1.0.msi
+```
+
+</details>
+
+## Roteiro
+
+**Marco 1: Núcleo (`0.1.0`), em andamento**
+
+- [x] Texto e diagrama sincronizados
+- [x] Abrir e salvar com segurança
+- [x] Seleção, navegação por teclado e ramos recolhíveis
+- [x] Editar valores no diagrama
+- [ ] [Abas e arquivos recentes](https://github.com/edalcin/openJSONeditor/issues/33)
+- [ ] [Rascunhos e restauração da sessão](https://github.com/edalcin/openJSONeditor/issues/34)
+- [ ] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
+- [ ] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
+- [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
+- [ ] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
+- [ ] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
+- [ ] [Atualização pelo aplicativo](https://github.com/edalcin/openJSONeditor/issues/42)
+
+**Marco 2: Paridade (`1.0.0`)**
+
+- [ ] [Ocultar campos](https://github.com/edalcin/openJSONeditor/issues/44)
+- [ ] Visões em [árvore](https://github.com/edalcin/openJSONeditor/issues/45) e em [tabela](https://github.com/edalcin/openJSONeditor/issues/46)
+- [ ] [Validação](https://github.com/edalcin/openJSONeditor/issues/47) e [geração](https://github.com/edalcin/openJSONeditor/issues/48) de JSON Schema
+
+Fora da primeira versão: outros formatos, recursos de nuvem, Linux e macOS.
+
+## Documentação
+
+- [Especificação da v1](docs/especificacao/index.md): como o aplicativo se comporta, por área.
+- [Próximos passos](docs/proximosPassos.md): estado atual do trabalho.
+- [Glossário](GLOSSARY.md): termos do projeto.
+- [Índice completo](docs/index.md).
+
+Encontrou um problema ou tem uma ideia? [Abra uma issue](https://github.com/edalcin/openJSONeditor/issues).
 
 ## Licença
 
 Licença dupla, à sua escolha: [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE).
+
+A experiência de referência é a do [editor do ToDiagram](https://todiagram.com/editor). Este projeto é independente e não usa código, marca nem recursos gráficos dele.

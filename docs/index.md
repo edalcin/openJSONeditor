@@ -14,5 +14,5 @@ description: Estado do projeto e guias de trabalho do openJSONeditor. Use para r
 
 Fora desta pasta, na raiz do repositório:
 
-- [Apresentação](../README.md) - Apresentação do editor gráfico de arquivos JSON para Windows, com o que está decidido para a primeira versão.
+- [Apresentação](../README.md) - Apresentação do editor gráfico de arquivos JSON para Windows: recursos, instalação, atalhos, arquitetura e roteiro.
 - [Glossário](../GLOSSARY.md) - Termos do domínio do openJSONeditor e os sinônimos a evitar.

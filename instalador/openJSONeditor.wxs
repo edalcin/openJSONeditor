@@ -16,6 +16,8 @@
     <Icon Id="Icone" SourceFile="recursos\icone.ico" />
     <Property Id="ARPPRODUCTICON" Value="Icone" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- Grava sempre o executável. O padrão mantém o instalado se a versão do arquivo for a mesma. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
     <!-- Com o aplicativo aberto, pede para fechá-lo. O Windows o fecharia sem salvar as alterações. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
 

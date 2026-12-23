@@ -50,6 +50,13 @@ tags: [especificacao, marco-1, documento]
 - Um Erro novo só aparece depois de cerca de 0,5 s sem digitar. A correção aparece assim que a análise termina.
 - Sem Erro nem Aviso, mostra "JSON válido" ou "Documento vazio". As mudanças são anunciadas ao leitor de tela.
 
+### Corrigir um Erro
+
+- Só a pedido: o editor nunca corrige sozinho. Quando o **Erro** tem um só conserto razoável, a barra de estado mostra o botão "Corrigir" ao lado dele, com o atalho `Ctrl+.`.
+- Têm conserto: vírgula faltando entre itens, dois-pontos faltando depois da chave, vírgula repetida e palavras do Python (`True`, `False` e `None`).
+- Não têm: aspas sem fechamento e objeto ou array aberto, porque o lugar de fechar seria um palpite. O Erro continua só apontado.
+- Cada correção conserta só o Erro mostrado, troca só o trecho necessário e é um passo do desfazer. Se surgir outro Erro, ele aparece em seguida.
+
 ### Identidade do Nó
 
 - Um Nó é identificado pelo caminho no Documento, com o número da ocorrência quando a chave é duplicada.

@@ -11,6 +11,7 @@ use std::{
     io::{self, Read as _, Write as _},
     os::windows::ffi::{OsStrExt as _, OsStringExt as _},
     path::{Path, PathBuf},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -44,11 +45,14 @@ pub fn entrar(perfil: &Path, caminhos: &[PathBuf]) -> Instancia {
             Err(erro) if !windows::ja_existe(&erro) => return Instancia::Isolada,
             Err(_) => {}
         }
-        if entregar(&nome, caminhos).is_ok() {
-            return Instancia::Entregue;
-        }
-        if Instant::now() >= limite {
-            return Instancia::Isolada;
+        match entregar_ate(limite, &nome, caminhos) {
+            Ok(()) => return Instancia::Entregue,
+            // Tentar de novo não muda de quem é o pipe.
+            Err(erro) if erro.kind() == io::ErrorKind::PermissionDenied => {
+                return Instancia::Isolada;
+            }
+            Err(_) if Instant::now() >= limite => return Instancia::Isolada,
+            Err(_) => {}
         }
         std::thread::sleep(INTERVALO);
     }
@@ -88,12 +92,26 @@ impl Receptor {
     }
 }
 
+/// Entrega em outra thread, para que uma instância travada não prenda esta.
+fn entregar_ate(limite: Instant, nome: &OsStr, caminhos: &[PathBuf]) -> io::Result<()> {
+    let (envio, resposta) = mpsc::channel();
+    let (nome, caminhos) = (nome.to_owned(), caminhos.to_owned());
+    // Se o tempo acabar, a thread fica para trás e termina com o processo ou com a outra instância.
+    std::thread::spawn(move || envio.send(entregar(&nome, &caminhos)));
+    let espera = limite.saturating_duration_since(Instant::now());
+    resposta.recv_timeout(espera).unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()))
+}
+
 fn entregar(nome: &OsStr, caminhos: &[PathBuf]) -> io::Result<()> {
     let mensagem = codificar(caminhos);
     if mensagem.len() > MENSAGEM_MAXIMA {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let mut pipe = windows::abrir(nome)?;
+    // Outro usuário pode ter criado o pipe antes, para receber os caminhos.
+    if !windows::do_mesmo_usuario(&pipe)? {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     windows::ceder_primeiro_plano(&pipe);
     pipe.write_all(&(mensagem.len() as u32).to_le_bytes())?;
     pipe.write_all(&mensagem)?;

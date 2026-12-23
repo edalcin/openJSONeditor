@@ -42,3 +42,11 @@ fn outro_perfil_ou_o_fim_da_primeira_libera_o_lugar() {
     drop(primeira);
     assert!(matches!(entrar(perfil.path(), &[]), Instancia::Primeira(_)));
 }
+
+#[test]
+fn uma_instancia_travada_nao_prende_a_proxima() {
+    let perfil = tempfile::tempdir().unwrap();
+    // Tem o pipe, mas nunca atende.
+    let _travada = entrar(perfil.path(), &[]);
+    assert!(matches!(entrar(perfil.path(), &[]), Instancia::Isolada));
+}

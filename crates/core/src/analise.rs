@@ -1,7 +1,11 @@
 //! Análise do Texto: estrutura com posições, Erros e Avisos.
 
+mod escape;
 mod leitor;
 mod numero;
+
+pub use escape::caracteres;
+pub(crate) use escape::sem_escapes;
 
 use std::{ops::Range, sync::atomic::AtomicBool};
 
@@ -70,6 +74,11 @@ impl Estrutura {
     /// Índices dos itens contidos diretamente em `indice`, na ordem do Texto.
     pub fn filhos(&self, indice: usize) -> impl Iterator<Item = usize> {
         filhos(&self.itens, indice)
+    }
+
+    /// Item cujo valor começa nesta posição do Texto.
+    pub fn item_em(&self, inicio: usize) -> Option<usize> {
+        self.itens.binary_search_by_key(&inicio, |item| item.valor.inicio as usize).ok()
     }
 
     /// Comentários, com seus delimitadores, na ordem do Texto.

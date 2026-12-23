@@ -1,34 +1,113 @@
 //! Cores do conteúdo do JSON sobre os temas padrão do GPUI Kit.
 
 use gpui_kit::{
-    App,
-    component::{Theme, ThemeConfig, highlighter::ThemeStyle},
+    App, Hsla,
+    component::{ActiveTheme as _, Theme, ThemeConfig, highlighter::ThemeStyle},
+    rgb,
 };
 use std::rc::Rc;
 
+/// Cores de um tema, em `0xRRGGBB`.
 struct Cores {
-    chave: &'static str,
-    texto: &'static str,
-    numero: &'static str,
-    booleano: &'static str,
-    nulo: &'static str,
+    chave: u32,
+    texto: u32,
+    numero: u32,
+    booleano: u32,
+    nulo: u32,
+    fundo_do_no: u32,
+    borda_do_no: u32,
+    cabecalho_da_raiz: u32,
+    texto_do_cabecalho: u32,
+    resumo: u32,
+    esmaecido: u32,
+    conexao: u32,
+    destaque: u32,
+    cabecalhos: [u32; 8],
 }
 
 const CLARO: Cores = Cores {
-    chave: "#7e22ce",
-    texto: "#2e7d32",
-    numero: "#1d4ed8",
-    booleano: "#c2410c",
-    nulo: "#6b7280",
+    chave: 0x7e22ce,
+    texto: 0x2e7d32,
+    numero: 0x1d4ed8,
+    booleano: 0xc2410c,
+    nulo: 0x6b7280,
+    fundo_do_no: 0xffffff,
+    borda_do_no: 0xd4d7dd,
+    cabecalho_da_raiz: 0xf1f2f4,
+    texto_do_cabecalho: 0x1f2328,
+    resumo: 0x6b7280,
+    esmaecido: 0x8b919c,
+    conexao: 0xa3a9b3,
+    destaque: 0x1d4ed8,
+    cabecalhos: [0xdbeafe, 0xdcfce7, 0xfef3c7, 0xfce7f3, 0xe0e7ff, 0xccfbf1, 0xffedd5, 0xf3e8ff],
 };
 
 const ESCURO: Cores = Cores {
-    chave: "#c4a7f5",
-    texto: "#98c379",
-    numero: "#6cb6ff",
-    booleano: "#f08d73",
-    nulo: "#8b919c",
+    chave: 0xc4a7f5,
+    texto: 0x98c379,
+    numero: 0x6cb6ff,
+    booleano: 0xf08d73,
+    nulo: 0x8b919c,
+    fundo_do_no: 0x24262c,
+    borda_do_no: 0x3b3e47,
+    cabecalho_da_raiz: 0x2f323a,
+    texto_do_cabecalho: 0xe5e7eb,
+    resumo: 0x9aa1ad,
+    esmaecido: 0x6b7280,
+    conexao: 0x5f6672,
+    destaque: 0x6cb6ff,
+    cabecalhos: [0x1e3a5f, 0x1f4d33, 0x574515, 0x5b2140, 0x312e81, 0x134e4a, 0x5c3310, 0x4a2a6b],
 };
+
+/// Cores do Diagrama no tema em uso.
+#[derive(Clone, Copy)]
+pub struct CoresDoDiagrama {
+    pub fundo: Hsla,
+    pub chave: Hsla,
+    pub texto: Hsla,
+    pub numero: Hsla,
+    pub booleano: Hsla,
+    pub nulo: Hsla,
+    pub fundo_do_no: Hsla,
+    pub borda_do_no: Hsla,
+    pub texto_do_cabecalho: Hsla,
+    pub resumo: Hsla,
+    pub esmaecido: Hsla,
+    pub conexao: Hsla,
+    pub destaque: Hsla,
+    cabecalho_da_raiz: Hsla,
+    cabecalhos: [Hsla; 8],
+}
+
+impl CoresDoDiagrama {
+    pub fn do_tema(cx: &App) -> Self {
+        let tema = cx.theme();
+        let cores = if tema.mode.is_dark() { &ESCURO } else { &CLARO };
+        let cor = |cor: u32| Hsla::from(rgb(cor));
+        Self {
+            fundo: tema.background,
+            chave: cor(cores.chave),
+            texto: cor(cores.texto),
+            numero: cor(cores.numero),
+            booleano: cor(cores.booleano),
+            nulo: cor(cores.nulo),
+            fundo_do_no: cor(cores.fundo_do_no),
+            borda_do_no: cor(cores.borda_do_no),
+            texto_do_cabecalho: cor(cores.texto_do_cabecalho),
+            resumo: cor(cores.resumo),
+            esmaecido: cor(cores.esmaecido),
+            conexao: cor(cores.conexao),
+            destaque: cor(cores.destaque),
+            cabecalho_da_raiz: cor(cores.cabecalho_da_raiz),
+            cabecalhos: cores.cabecalhos.map(cor),
+        }
+    }
+
+    /// Fundo do cabeçalho de um Nó. Depois da última cor, a paleta se repete.
+    pub fn cabecalho(&self, cor: Option<usize>) -> Hsla {
+        cor.map_or(self.cabecalho_da_raiz, |cor| self.cabecalhos[cor % self.cabecalhos.len()])
+    }
+}
 
 /// Troca as cores do JSON nos dois temas. Vale a partir da próxima escolha de tema.
 pub fn instalar(cx: &mut App) {
@@ -51,6 +130,7 @@ fn com_cores(tema: &ThemeConfig, cores: &Cores) -> Rc<ThemeConfig> {
 }
 
 /// O GPUI Kit só cria estilos a partir do formato dos arquivos de tema.
-fn estilo(cor: &str) -> Option<ThemeStyle> {
-    Some(serde_json::from_value(serde_json::json!({ "color": cor })).expect("cor constante válida"))
+fn estilo(cor: u32) -> Option<ThemeStyle> {
+    let estilo = serde_json::json!({ "color": format!("#{cor:06x}") });
+    Some(serde_json::from_value(estilo).expect("cor constante válida"))
 }

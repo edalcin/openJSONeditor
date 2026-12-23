@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-22, ao fim da sessão que criou a análise do Texto.
+Atualizado em 2026-12-23, ao fim da sessão que criou o Diagrama, só para leitura.
 
 ## Onde estamos
 
@@ -15,6 +15,7 @@ Marco 1 em implementação. Já existe:
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
 - a janela com o editor de Texto, que abre com `{}` e segue o tema e o idioma do Windows, ainda sem abrir nem salvar arquivos;
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
+- a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, só para leitura, com zoom, Lotes e congelamento com Erro;
 - o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
 - a CI com build, testes, `clippy` e `cargo-deny`, e o Dependabot.
 
@@ -24,7 +25,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão. A próxima é [Mostrar o Diagrama, só para leitura](https://github.com/edalcin/openJSONeditor/issues/30).
+Implementar uma issue por sessão. A próxima é [Trocar trechos do Texto pelo Diagrama e provar o ciclo de desfazer](https://github.com/edalcin/openJSONeditor/issues/31).
 
 Para listar as que estão livres, em ordem:
 
@@ -43,7 +44,7 @@ O usuário avalia só os `.msi` do fim de cada marco. O marco 2 começa depois d
 ## Riscos a comprovar cedo
 
 - **Ciclo completo de desfazer** (digitar, editar pelo Diagrama, recarregar do disco e desfazer tudo): verificado só na leitura do código do GPUI Kit. É provado em [Trocar trechos do Texto pelo Diagrama](https://github.com/edalcin/openJSONeditor/issues/31).
-- **Fluidez em computador comum:** não foi medida, e só a avaliação do usuário vai conferi-la. Se falhar, a escolha da biblioteca de interface volta à discussão.
+- **Fluidez em computador comum:** só o usuário a avalia, com o aplicativo instalado. O agente não faz testes de desempenho: ajusta a partir do retorno dele. Se falhar, a escolha da biblioteca de interface volta à discussão.
 - **Leitor de tela:** testado só pela UI Automation, em uma janela mínima. A fala do Narrator e do NVDA e o Diagrama real não foram testados.
 
 ## Pesquisas
@@ -66,4 +67,5 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O gpui chama o observador de aparência uma vez ao abrir a janela. Um tema escolhido pelo usuário precisa ser respeitado nele, ou volta ao do Windows.
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
+- Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
 - Capturas de tela nunca entram no repositório.

@@ -1,0 +1,202 @@
+//! Desenho da parte visível do Diagrama.
+
+use super::Vista;
+use crate::tema::CoresDoDiagrama;
+use gpui_kit::*;
+use openjsoneditor_core::{
+    layout::{
+        ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, Diagrama, Estilo, FONTE, MARGEM, Retangulo,
+        Traco,
+    },
+    projecao::TipoDeNo,
+};
+
+const FAMILIA: &str = "Consolas";
+/// Abaixo destes zooms somem o texto e, depois, as Conexões.
+const ZOOM_DO_TEXTO: f64 = 0.35;
+const ZOOM_DAS_CONEXOES: f64 = 0.2;
+const RAIO_DO_NO: f64 = 6.;
+const RAIO_DA_AMOSTRA: f64 = 2.;
+const ESPESSURA_DA_CONEXAO: f64 = 1.5;
+
+pub(super) struct Desenho<'a> {
+    pub diagrama: &'a Diagrama,
+    pub vista: Vista,
+    pub area: Bounds<Pixels>,
+    pub cores: CoresDoDiagrama,
+}
+
+impl Desenho<'_> {
+    pub fn pintar(&self, window: &mut Window, cx: &mut App) {
+        window.with_content_mask(Some(ContentMask { bounds: self.area }), |window| {
+            let visivel = self.vista.visivel(self.area);
+            if self.vista.zoom >= ZOOM_DAS_CONEXOES {
+                for conexao in self.diagrama.conexoes() {
+                    self.diagrama.tracar(conexao, visivel, |traco| self.traco(traco, window));
+                }
+            }
+            for no in self.diagrama.nos_em(visivel) {
+                self.no(no, visivel, window, cx);
+            }
+        });
+    }
+
+    fn medida(&self, valor: f64) -> Pixels {
+        px((valor * self.vista.zoom) as f32)
+    }
+
+    fn ponto(&self, (x, y): (f64, f64)) -> Point<Pixels> {
+        self.area.origin + point(self.medida(x - self.vista.x), self.medida(y - self.vista.y))
+    }
+
+    fn caixa(&self, x: f64, y: f64, largura: f64, altura: f64) -> Bounds<Pixels> {
+        Bounds::new(self.ponto((x, y)), size(self.medida(largura), self.medida(altura)))
+    }
+
+    fn traco(&self, traco: Traco, window: &mut Window) {
+        // Alinhada aos pixels da tela, para todas as linhas terem a mesma espessura.
+        let espessura = window.pixel_snap(self.medida(ESPESSURA_DA_CONEXAO)).max(px(1.));
+        match traco {
+            Traco::Reta { de, ate } => {
+                let (de, ate) = (self.ponto(de), self.ponto(ate));
+                let mut reta = Bounds::from_corners(
+                    point(de.x.min(ate.x), de.y.min(ate.y)),
+                    point(de.x.max(ate.x), de.y.max(ate.y)),
+                );
+                if de.y == ate.y {
+                    reta.origin.y = window.pixel_snap(de.y - espessura / 2.);
+                    reta.size.height = espessura;
+                } else {
+                    reta.origin.x = window.pixel_snap(de.x - espessura / 2.);
+                    reta.size.width = espessura;
+                }
+                window.paint_quad(fill(reta, self.cores.conexao));
+            }
+            Traco::Canto { de, canto, ate } => {
+                let mut curva = PathBuilder::stroke(espessura);
+                curva.move_to(self.ponto(de));
+                curva.curve_to(self.ponto(ate), self.ponto(canto));
+                if let Ok(curva) = curva.build() {
+                    window.paint_path(curva, self.cores.conexao);
+                }
+            }
+        }
+    }
+
+    fn no(&self, no: usize, visivel: Retangulo, window: &mut Window, cx: &mut App) {
+        let dados = &self.diagrama.projecao().nos()[no];
+        let Retangulo { x, y, largura, altura } = self.diagrama.caixa(no);
+        let limites = self.caixa(x, y, largura, altura);
+        let raio = self.medida(RAIO_DO_NO);
+        let cores = &self.cores;
+        let (fundo, cor_da_borda, borda) = match dados.tipo {
+            TipoDeNo::Mais => (cores.cabecalho(None), cores.conexao, BorderStyle::Dashed),
+            _ => (cores.fundo_do_no, cores.borda_do_no, BorderStyle::Solid),
+        };
+        window.paint_quad(quad(limites, raio, fundo, px(0.), transparent_black(), borda));
+        let com_texto = self.vista.zoom >= ZOOM_DO_TEXTO;
+        // O texto de fontes substitutas pode ser mais largo que o previsto.
+        window.with_content_mask(Some(ContentMask { bounds: limites }), |window| {
+            if dados.tipo != TipoDeNo::Mais {
+                let so_cabecalho = dados.campos.is_empty();
+                let de_baixo = if so_cabecalho { raio } else { px(0.) };
+                let cantos = Corners {
+                    top_left: raio,
+                    top_right: raio,
+                    bottom_left: de_baixo,
+                    bottom_right: de_baixo,
+                };
+                let cabecalho = self.caixa(x, y, largura, ALTURA_DO_CABECALHO);
+                let cor = cores.cabecalho(dados.cor);
+                window.paint_quad(fill(cabecalho, cor).corner_radii(cantos));
+                if com_texto && let Some(nome) = self.diagrama.cabecalho(no) {
+                    let topo = y + (ALTURA_DO_CABECALHO - ALTURA_DA_LINHA) / 2.;
+                    let negrito = Font { weight: FontWeight::BOLD, ..font(FAMILIA) };
+                    let cor = cores.texto_do_cabecalho;
+                    self.texto(nome, (x + MARGEM, topo), cor, negrito, window, cx);
+                }
+            }
+            if com_texto {
+                for campo in dados.campos.clone() {
+                    self.campo(no, campo, visivel, window, cx);
+                }
+            }
+        });
+        // Por último, para o cabeçalho não cobrir a borda.
+        window.paint_quad(quad(limites, raio, transparent_black(), px(1.), cor_da_borda, borda));
+    }
+
+    fn campo(
+        &self,
+        no: usize,
+        campo: usize,
+        visivel: Retangulo,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let mut y = self.diagrama.topo_do_campo(no, campo);
+        if y > visivel.baixo() {
+            return;
+        }
+        let exibido = self.diagrama.exibido(no, campo);
+        if y + exibido.valor.len() as f64 * ALTURA_DA_LINHA < visivel.y {
+            return;
+        }
+        let cores = &self.cores;
+        let cor = match exibido.estilo {
+            Estilo::Texto => cores.texto,
+            Estilo::TextoVazio | Estilo::DocumentoVazio => cores.esmaecido,
+            Estilo::Numero => cores.numero,
+            Estilo::Booleano => cores.booleano,
+            Estilo::Nulo => cores.nulo,
+            Estilo::Resumo => cores.resumo,
+            Estilo::Mais => cores.destaque,
+        };
+        let inicio = self.diagrama.caixa(no).x + MARGEM;
+        let mut x = inicio;
+        if let Some(chave) = exibido.chave {
+            self.texto(chave, (inicio, y), cores.chave, font(FAMILIA), window, cx);
+            x = self.diagrama.x_dos_valores(no);
+        }
+        if let Some([r, g, b, a]) = exibido.amostra {
+            let topo = y + (ALTURA_DA_LINHA - AMOSTRA) / 2.;
+            window.paint_quad(quad(
+                self.caixa(x, topo, AMOSTRA, AMOSTRA),
+                self.medida(RAIO_DA_AMOSTRA),
+                Hsla::from(Rgba { r, g, b, a }),
+                px(1.),
+                cores.borda_do_no,
+                BorderStyle::Solid,
+            ));
+            x += Diagrama::recuo_da_amostra();
+        }
+        for linha in exibido.valor {
+            self.texto(linha, (x, y), cor, font(FAMILIA), window, cx);
+            y += ALTURA_DA_LINHA;
+        }
+    }
+
+    fn texto(
+        &self,
+        texto: String,
+        origem: (f64, f64),
+        cor: Hsla,
+        fonte: Font,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let trecho = TextRun {
+            len: texto.len(),
+            font: fonte,
+            color: cor,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let tamanho = self.medida(FONTE);
+        let linha = window.text_system().shape_line(texto.into(), tamanho, &[trecho], None);
+        let altura = self.medida(ALTURA_DA_LINHA);
+        // Uma linha que não pôde ser desenhada não impede as demais.
+        let _ = linha.paint(self.ponto(origem), altura, TextAlign::Left, None, window, cx);
+    }
+}

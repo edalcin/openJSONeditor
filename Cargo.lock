@@ -4756,6 +4756,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "unicode-width",
  "windows-sys 0.101.0",
 ]
 

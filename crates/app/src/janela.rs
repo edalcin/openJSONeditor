@@ -1,10 +1,11 @@
 //! Janela principal.
 
-use crate::{barra_de_estado::BarraDeEstado, documento::Documento};
+use crate::{barra_de_estado::BarraDeEstado, diagrama::VisaoDoDiagrama, documento::Documento};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Theme,
         input::{Editor, EditorState},
+        resizable::{h_resizable, resizable_panel},
     },
     *,
 };
@@ -15,6 +16,7 @@ const DOCUMENTO_NOVO: &str = "{}";
 
 pub struct Janela {
     documento: Entity<Documento>,
+    diagrama: Entity<VisaoDoDiagrama>,
     barra_de_estado: Entity<BarraDeEstado>,
     _aparencia: Subscription,
 }
@@ -35,8 +37,9 @@ impl Janela {
             Theme::sync_system_appearance(Some(window), cx);
         });
         let documento = cx.new(|cx| Documento::novo(texto, cx));
+        let diagrama = cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), cx));
         let barra_de_estado = cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx));
-        Self { documento, barra_de_estado, _aparencia: aparencia }
+        Self { documento, diagrama, barra_de_estado, _aparencia: aparencia }
     }
 }
 
@@ -51,7 +54,16 @@ impl Render for Janela {
             .text_color(cx.theme().foreground)
             .child(
                 div().flex_1().min_h_0().child(
-                    Editor::new(texto).size_full().bordered(false).aria_label(t!("texto.nome")),
+                    h_resizable("paineis")
+                        .child(
+                            resizable_panel().child(
+                                Editor::new(texto)
+                                    .size_full()
+                                    .bordered(false)
+                                    .aria_label(t!("texto.nome")),
+                            ),
+                        )
+                        .child(resizable_panel().child(self.diagrama.clone())),
                 ),
             )
             .child(self.barra_de_estado.clone())

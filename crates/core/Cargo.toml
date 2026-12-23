@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+unicode-width = "0.2.3"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Globalization",

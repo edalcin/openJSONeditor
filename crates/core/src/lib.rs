@@ -5,4 +5,9 @@
 
 pub mod analise;
 pub mod atualizacao;
+pub mod conteudo;
+pub mod cor;
 pub mod idioma;
+pub mod layout;
+pub mod projecao;
+mod quebra;

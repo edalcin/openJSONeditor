@@ -69,9 +69,10 @@ C4Component
 | Módulo da `core` | Grupo | Responsabilidade |
 |---|---|---|
 | análise | lógica pura | Texto para estrutura com posições, **Erros** e **Avisos** |
+| conteúdo | lógica pura | Última versão sem Erro do Texto, e o reconhecimento dos seus itens depois de uma edição |
 | edição | lógica pura | Ação do usuário para troca de um trecho do Texto |
 | projeção | lógica pura | Estrutura para **Nós**, **Campos** e **Conexões** |
-| layout | lógica pura | Tamanho e posição dos Nós |
+| layout | lógica pura | Tamanho e posição dos Nós, traçado das Conexões e texto exibido em cada Campo |
 | busca | lógica pura | Busca do Diagrama |
 | exportação | lógica pura | SVG próprio, e PNG pelo `resvg` |
 | JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |
@@ -112,6 +113,9 @@ sequenceDiagram
 
 - A `core` só tem funções síncronas. As demoradas recebem um sinal de cancelamento.
 - Cada Documento tem no máximo uma análise em andamento. Uma mudança no Texto a cancela, porque o resultado seria descartado.
+- A projeção e o layout rodam no mesmo trabalho da análise. Abrir um **Lote** refaz só os dois, sobre a última versão sem Erro.
+- O Diagrama guarda posições no Texto, não cópias: o texto de cada Campo é decodificado e quebrado só ao desenhar.
+- Entre duas versões, um item é reconhecido pela posição no Texto, movida pelas trocas do editor. Se o seu começo foi trocado, vale o caminho no Documento.
 - A `core` recebe `&str`. A cópia da `Rope` do editor é convertida em segundo plano.
 - Gravações do mesmo arquivo rodam uma por vez, em ordem.
 - O layout mede os Nós por contagem de colunas da fonte monoespaçada, com `unicode-width`, sem depender da interface.

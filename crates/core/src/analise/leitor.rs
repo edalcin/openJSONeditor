@@ -2,7 +2,9 @@
 
 use super::{
     Aviso, Erro, Estrutura, Falha, Item, PROFUNDIDADE_MAXIMA, Tipo, TipoDeAviso, TipoDeErro,
-    Trecho, filhos, numero,
+    Trecho,
+    escape::{hexadecimal, sem_escapes},
+    filhos, numero,
 };
 use std::{
     borrow::Cow,
@@ -343,63 +345,4 @@ fn numero_valido(literal: &[u8]) -> bool {
         resto = depois;
     }
     resto.is_empty()
-}
-
-/// Valor dos quatro algarismos hexadecimais a partir de `inicio`.
-fn hexadecimal(bytes: &[u8], inicio: usize) -> Option<u32> {
-    bytes
-        .get(inicio..inicio + 4)?
-        .iter()
-        .try_fold(0, |valor, &byte| Some(valor * 16 + char::from(byte).to_digit(16)?))
-}
-
-/// Conteúdo de um texto já validado, sem as aspas e com os escapes decodificados.
-///
-/// Serve só para comparar. O resultado são bytes porque o JSON permite metade de um par
-/// substituto, como `\ud800`, que não existe em UTF-8: ela é gravada como se existisse, para
-/// não se confundir com outra.
-fn sem_escapes(escrito: &str) -> Cow<'_, [u8]> {
-    let bytes = &escrito.as_bytes()[1..escrito.len() - 1];
-    if !bytes.contains(&b'\\') {
-        return Cow::Borrowed(bytes);
-    }
-    let mut saida = Vec::with_capacity(bytes.len());
-    let mut pos = 0;
-    while pos < bytes.len() {
-        if bytes[pos] != b'\\' {
-            saida.push(bytes[pos]);
-            pos += 1;
-            continue;
-        }
-        let escape = bytes[pos + 1];
-        pos += 2;
-        match escape {
-            b'b' => saida.push(0x08),
-            b'f' => saida.push(0x0c),
-            b'n' => saida.push(b'\n'),
-            b'r' => saida.push(b'\r'),
-            b't' => saida.push(b'\t'),
-            b'u' => {
-                let mut codigo = hexadecimal(bytes, pos).unwrap_or_default();
-                pos += 4;
-                if (0xd800..0xdc00).contains(&codigo)
-                    && bytes[pos..].starts_with(b"\\u")
-                    && let Some(baixo @ 0xdc00..0xe000) = hexadecimal(bytes, pos + 2)
-                {
-                    codigo = 0x10000 + ((codigo - 0xd800) << 10) + (baixo - 0xdc00);
-                    pos += 6;
-                }
-                match char::from_u32(codigo) {
-                    Some(c) => saida.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
-                    None => saida.extend_from_slice(&[
-                        0xe0 | (codigo >> 12) as u8,
-                        0x80 | (codigo >> 6 & 0x3f) as u8,
-                        0x80 | (codigo & 0x3f) as u8,
-                    ]),
-                }
-            }
-            literal => saida.push(literal),
-        }
-    }
-    Cow::Owned(saida)
 }

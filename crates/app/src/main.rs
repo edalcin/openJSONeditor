@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod barra_de_estado;
+mod diagrama;
 mod documento;
 mod janela;
 mod tema;
@@ -18,6 +19,7 @@ fn main() {
         // Vale também para os textos do próprio GPUI Kit.
         rust_i18n::set_locale(Idioma::do_windows().tag());
         tema::instalar(cx);
+        diagrama::instalar_teclas(cx);
         Theme::sync_system_appearance(None, cx);
 
         let opcoes = WindowOptions {

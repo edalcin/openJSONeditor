@@ -3,6 +3,45 @@ texto:
   nome:
     pt-BR: Texto
     en: Text
+documento:
+  sem_titulo:
+    pt-BR: "Sem título %{numero}"
+    en: "Untitled %{numero}"
+diagrama:
+  nome:
+    pt-BR: Diagrama
+    en: Diagram
+  desatualizado:
+    pt-BR: "Desatualizado: Erro na linha %{linha}"
+    en: "Out of date: error on line %{linha}"
+  chaves:
+    um:
+      pt-BR: "{{n} chave}"
+      en: "{{n} key}"
+    varios:
+      pt-BR: "{{n} chaves}"
+      en: "{{n} keys}"
+  itens:
+    um:
+      pt-BR: "[{n} item]"
+      en: "[{n} item]"
+    varios:
+      pt-BR: "[{n} itens]"
+      en: "[{n} items]"
+  mais_campos:
+    um:
+      pt-BR: "mais {n} campo ▸"
+      en: "{n} more field ▸"
+    varios:
+      pt-BR: "mais {n} campos ▸"
+      en: "{n} more fields ▸"
+  mais_itens:
+    um:
+      pt-BR: "mais {n} item ▸"
+      en: "{n} more item ▸"
+    varios:
+      pt-BR: "mais {n} itens ▸"
+      en: "{n} more items ▸"
 estado:
   analisando:
     pt-BR: "Analisando…"

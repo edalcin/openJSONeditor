@@ -66,8 +66,8 @@ impl Render for BarraDeEstado {
                     t!("estado.erro", linha = linha, motivo = motivo).into();
                 (mensagem.clone(), Some(self.botao_do_erro(mensagem, *erro, cx)))
             }
-            Some(Ok(estrutura)) => match estrutura.avisos() {
-                [] if estrutura.raiz().is_none() => (t!("estado.vazio").into(), None),
+            Some(Ok(conteudo)) => match conteudo.estrutura().avisos() {
+                [] if conteudo.estrutura().raiz().is_none() => (t!("estado.vazio").into(), None),
                 [] => (t!("estado.valido").into(), None),
                 avisos => {
                     let atual = documento.aviso_atual();

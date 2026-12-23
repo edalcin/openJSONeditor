@@ -1,0 +1,337 @@
+//! Projeção do Documento em Nós, Campos e Conexões.
+
+use crate::{
+    analise::Tipo,
+    conteudo::{Conteudo, Mudanca, acompanhar},
+};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+/// Campos de um Nó, ou Nós de um array de objetos, que cada Lote acrescenta.
+pub const LOTE: usize = 100;
+
+/// Quantos Nós são criados entre duas consultas ao sinal de cancelamento.
+const NOS_POR_CONSULTA: usize = 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TipoDeNo {
+    /// Objeto, com um Campo por chave.
+    Objeto,
+    /// Nó de lista, com um Campo por item.
+    Lista,
+    /// Nó raiz com uma linha sem chave, ou sem linha alguma.
+    Raiz,
+    /// Substitui os Nós além do Lote. Tem só a linha que mostra o próximo.
+    Mais,
+}
+
+/// De onde vem o nome de um Nó.
+#[derive(Clone, Copy, Debug)]
+enum Base {
+    /// Nome do Documento.
+    Raiz,
+    /// Chave deste item.
+    Chave(u32),
+    /// Índice em um Nó de lista.
+    Indice(u32),
+}
+
+#[derive(Clone, Debug)]
+pub struct No {
+    pub tipo: TipoDeNo,
+    /// Objeto ou array representado. No Nó "mais", o array que ele continua. Ausente no Nó raiz de
+    /// um Documento vazio.
+    pub item: Option<usize>,
+    pub pai: Option<usize>,
+    pub profundidade: usize,
+    /// Índices em [`Projecao::campos`].
+    pub campos: Range<usize>,
+    /// Todos os Nós ligados aos seus Campos, em ordem.
+    pub filhos: Range<usize>,
+    /// Posição na paleta de cores, sem limite. Ausente no Nó raiz.
+    pub cor: Option<usize>,
+    base: Base,
+    /// Índice do objeto, que acompanha o nome: `orders[0]`.
+    indice: Option<u32>,
+    /// Item da chave mais próxima acima do Nó.
+    origem: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Linha {
+    /// Um valor do Documento. Em objeto ou array, `quantos` itens ele contém.
+    Valor {
+        item: usize,
+        quantos: usize,
+    },
+    /// Mostra o próximo Lote. Faltam `quantos`.
+    Mais {
+        quantos: usize,
+    },
+    DocumentoVazio,
+}
+
+#[derive(Clone, Debug)]
+pub struct Campo {
+    pub linha: Linha,
+    /// Nós ligados a este Campo.
+    pub filhos: Range<usize>,
+}
+
+/// Nós em ordem de profundidade. O pai vem sempre antes dos filhos.
+#[derive(Debug)]
+pub struct Projecao {
+    conteudo: Arc<Conteudo>,
+    nos: Vec<No>,
+    campos: Vec<Campo>,
+}
+
+/// Lotes abertos além do primeiro, por item do Documento.
+#[derive(Clone, Debug, Default)]
+pub struct Lotes(HashMap<usize, usize>);
+
+impl Lotes {
+    /// Mostra mais um Lote do objeto ou array.
+    pub fn abrir(&mut self, item: usize) {
+        *self.0.entry(item).or_default() += 1;
+    }
+
+    /// Os mesmos Lotes em outra versão do Documento.
+    pub fn acompanhar(&self, antigo: &Conteudo, novo: &Conteudo, mudancas: &[Mudanca]) -> Self {
+        let novos = self.0.iter().filter_map(|(&item, &abertos)| {
+            Some((acompanhar(item, antigo, novo, mudancas)?, abertos))
+        });
+        Self(novos.collect())
+    }
+
+    /// Quantos itens mostrar, de um total.
+    fn limite(&self, item: usize, total: usize) -> usize {
+        total.min(LOTE * (1 + self.0.get(&item).copied().unwrap_or(0)))
+    }
+}
+
+/// Posição na paleta de cada chave que já deu origem a um Nó, pela ordem de aparição.
+#[derive(Clone, Debug, Default)]
+pub struct Cores(HashMap<String, usize>);
+
+impl Projecao {
+    /// Projeta o Documento. Devolve `None` se for cancelada.
+    pub fn nova(
+        conteudo: Arc<Conteudo>,
+        lotes: &Lotes,
+        cores: &mut Cores,
+        cancelar: &AtomicBool,
+    ) -> Option<Self> {
+        let mut projecao = Self { conteudo, nos: Vec::new(), campos: Vec::new() };
+        projecao.criar_raiz();
+        // Cada Nó acrescenta os seus filhos no fim, e por isso eles ficam em sequência.
+        let mut atual = 0;
+        while atual < projecao.nos.len() {
+            if atual.is_multiple_of(NOS_POR_CONSULTA) && cancelar.load(Ordering::Relaxed) {
+                return None;
+            }
+            projecao.preencher(atual, lotes);
+            atual += 1;
+        }
+        projecao.colorir(cores);
+        Some(projecao)
+    }
+
+    /// Só o Nó raiz, sem linhas: um Documento que ainda não teve uma versão sem Erro.
+    pub fn sem_conteudo() -> Self {
+        let mut projecao = Self { conteudo: Arc::default(), nos: Vec::new(), campos: Vec::new() };
+        projecao.criar_raiz();
+        projecao
+    }
+
+    pub fn conteudo(&self) -> &Arc<Conteudo> {
+        &self.conteudo
+    }
+
+    pub fn nos(&self) -> &[No] {
+        &self.nos
+    }
+
+    pub fn campos(&self) -> &[Campo] {
+        &self.campos
+    }
+
+    /// Nome do Nó, sem o índice, que vem à parte para nunca ser cortado. Ausente no Nó raiz, que
+    /// leva o nome do Documento, e no Nó "mais".
+    pub fn nome(&self, no: usize) -> Option<(String, String)> {
+        let no = &self.nos[no];
+        if no.pai.is_none() || no.tipo == TipoDeNo::Mais {
+            return None;
+        }
+        let nome = match no.base {
+            Base::Raiz => String::new(),
+            // Nenhum nome é exibido com mais do que isto.
+            Base::Chave(item) => self.conteudo.chave(item as usize).take(256).collect(),
+            Base::Indice(indice) => indice.to_string(),
+        };
+        Some((nome, no.indice.map_or_else(String::new, |indice| format!("[{indice}]"))))
+    }
+
+    /// Nó mais interno que contém a posição do Texto. Vale o Nó raiz se nenhum a contém.
+    pub fn no_da_posicao(&self, posicao: usize) -> usize {
+        let contem = |no: &No| {
+            let trecho = self.conteudo.item(no.item?).valor.intervalo();
+            (no.tipo != TipoDeNo::Mais && trecho.start < posicao && posicao < trecho.end)
+                .then_some(trecho.start)
+        };
+        let dentro = self.nos.iter().enumerate();
+        let dentro = dentro.filter_map(|(indice, no)| Some((contem(no)?, indice)));
+        dentro.max().map_or(0, |(_, indice)| indice)
+    }
+
+    /// Nó que representa o item.
+    pub fn no_do_item(&self, item: usize) -> Option<usize> {
+        self.nos.iter().position(|no| no.item == Some(item) && no.tipo != TipoDeNo::Mais)
+    }
+
+    fn criar_raiz(&mut self) {
+        let item = self.conteudo.estrutura().raiz();
+        let tipo = match item.map(|item| self.conteudo.item(item).tipo) {
+            Some(Tipo::Objeto) if self.quantos(0) > 0 => TipoDeNo::Objeto,
+            Some(Tipo::Array) if self.quantos(0) > 0 && !self.so_de_objetos(0) => TipoDeNo::Lista,
+            _ => TipoDeNo::Raiz,
+        };
+        self.nos.push(No {
+            tipo,
+            item,
+            pai: None,
+            profundidade: 0,
+            campos: 0..0,
+            filhos: 0..0,
+            cor: None,
+            base: Base::Raiz,
+            indice: None,
+            origem: None,
+        });
+    }
+
+    fn quantos(&self, item: usize) -> usize {
+        self.conteudo.estrutura().filhos(item).count()
+    }
+
+    fn so_de_objetos(&self, array: usize) -> bool {
+        let estrutura = self.conteudo.estrutura();
+        estrutura.filhos(array).all(|item| estrutura.item(item).tipo == Tipo::Objeto)
+    }
+
+    /// Cria os Campos do Nó e os Nós ligados a eles.
+    fn preencher(&mut self, no: usize, lotes: &Lotes) {
+        let conteudo = self.conteudo.clone();
+        let No { tipo, item, base, origem, .. } = self.nos[no];
+        let primeiro_campo = self.campos.len();
+        let primeiro_filho = self.nos.len();
+        match (tipo, item) {
+            (TipoDeNo::Mais, Some(array)) => {
+                let quantos = self.quantos(array);
+                self.linha_mais(quantos - lotes.limite(array, quantos));
+            }
+            (_, None) => self.campos.push(Campo { linha: Linha::DocumentoVazio, filhos: 0..0 }),
+            (TipoDeNo::Raiz, Some(item)) => self.campo(no, item, Base::Raiz, None, None, lotes),
+            (TipoDeNo::Objeto, Some(objeto)) => {
+                let quantos = self.quantos(objeto);
+                let limite = lotes.limite(objeto, quantos);
+                for item in conteudo.estrutura().filhos(objeto).take(limite) {
+                    let chave = item as u32;
+                    self.campo(no, item, Base::Chave(chave), None, Some(chave), lotes);
+                }
+                self.linha_mais(quantos - limite);
+            }
+            (TipoDeNo::Lista, Some(lista)) => {
+                let quantos = self.quantos(lista);
+                let limite = lotes.limite(lista, quantos);
+                let itens = conteudo.estrutura().filhos(lista).take(limite);
+                for (indice, item) in (0..).zip(itens) {
+                    // Um objeto leva o nome da lista e o índice; um array, só o índice.
+                    let (base, indice) = match conteudo.item(item).tipo {
+                        Tipo::Objeto => (base, Some(indice)),
+                        _ => (Base::Indice(indice), None),
+                    };
+                    self.campo(no, item, base, indice, origem, lotes);
+                }
+                self.linha_mais(quantos - limite);
+            }
+        }
+        self.nos[no].campos = primeiro_campo..self.campos.len();
+        self.nos[no].filhos = primeiro_filho..self.nos.len();
+    }
+
+    fn linha_mais(&mut self, quantos: usize) {
+        if quantos > 0 {
+            self.campos.push(Campo { linha: Linha::Mais { quantos }, filhos: 0..0 });
+        }
+    }
+
+    /// Acrescenta o Campo do item e os Nós que ele contém.
+    fn campo(
+        &mut self,
+        no: usize,
+        item: usize,
+        base: Base,
+        indice: Option<u32>,
+        origem: Option<u32>,
+        lotes: &Lotes,
+    ) {
+        let conteudo = self.conteudo.clone();
+        let quantos = self.quantos(item);
+        let primeiro = self.nos.len();
+        let filho = |tipo, item, indice| No {
+            tipo,
+            item: Some(item),
+            pai: Some(no),
+            profundidade: self.nos[no].profundidade + 1,
+            campos: 0..0,
+            filhos: 0..0,
+            cor: None,
+            base,
+            indice,
+            origem,
+        };
+        let mut novos = Vec::new();
+        match conteudo.item(item).tipo {
+            _ if quantos == 0 => {}
+            Tipo::Objeto => novos.push(filho(TipoDeNo::Objeto, item, indice)),
+            _ if self.so_de_objetos(item) => {
+                let limite = lotes.limite(item, quantos);
+                let objetos = conteudo.estrutura().filhos(item).take(limite);
+                novos.extend(
+                    (0..).zip(objetos).map(|(i, item)| filho(TipoDeNo::Objeto, item, Some(i))),
+                );
+                if quantos > limite {
+                    novos.push(filho(TipoDeNo::Mais, item, None));
+                }
+            }
+            _ => novos.push(filho(TipoDeNo::Lista, item, indice)),
+        }
+        self.nos.append(&mut novos);
+        let filhos = if quantos == 0 { 0..0 } else { primeiro..self.nos.len() };
+        self.campos.push(Campo { linha: Linha::Valor { item, quantos }, filhos });
+    }
+
+    /// Dá a cada Nó a cor da sua chave de origem, na ordem em que as chaves aparecem no Texto.
+    fn colorir(&mut self, cores: &mut Cores) {
+        let mut por_origem: HashMap<Option<u32>, usize> = HashMap::new();
+        let mut origens: Vec<Option<u32>> = self.nos[1..].iter().map(|no| no.origem).collect();
+        origens.sort_unstable();
+        origens.dedup();
+        for origem in origens {
+            let chave: String = origem
+                .map_or_else(String::new, |item| self.conteudo.chave(item as usize).collect());
+            let proxima = cores.0.len();
+            por_origem.insert(origem, *cores.0.entry(chave).or_insert(proxima));
+        }
+        for no in &mut self.nos[1..] {
+            no.cor = por_origem.get(&no.origem).copied();
+        }
+    }
+}

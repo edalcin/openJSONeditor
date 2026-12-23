@@ -37,7 +37,8 @@ São metas de projeto: orientam a implementação, sem benchmarks, e não barram
 ## Avaliação do usuário
 
 - O usuário recebe um `.msi` ao fim de cada marco: `0.1.0` com o Núcleo e `1.0.0` com a Paridade. O marco 2 só começa depois do aceite do marco 1.
-- Cada `.msi` vem com um roteiro de cerca de 10 passos, que está na issue de conferência final do marco, além de uso livre.
+- Durante a implementação, cada fatia também gera um `.msi`, que o usuário pode instalar para dar retorno, inclusive sobre desempenho. Ele não substitui o aceite do marco.
+- O `.msi` do fim de cada marco vem com um roteiro de cerca de 10 passos, que está na issue de conferência final do marco, além de uso livre.
 - Cada problema encontrado vira uma issue. Só seguram o aceite os que impedem o uso, causam perda de dados ou deixam o aplicativo sem fluidez.
 - A fluidez em computador comum só é conferida aqui. Se falhar, a causa é investigada, e a [escolha da biblioteca de interface](../adr/0001-interface-com-gpui-kit.md) pode voltar à discussão.
 

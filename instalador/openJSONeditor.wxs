@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Instalador por usuário. Variáveis de `wix build`:
+    Versao      versão do Cargo.toml, no formato X.Y.Z
+    Executavel  caminho do openJSONeditor.exe
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="openJSONeditor" Manufacturer="Eduardo Dalcin" Version="$(Versao)" Language="1033"
+           Scope="perUser" UpgradeCode="F483565E-03F8-46EE-9818-BB80B835F4C6">
+    <!-- A mesma versão também é substituída: os .msi de cada push têm a versão do Cargo.toml. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Já há uma versão mais nova do openJSONeditor instalada. / A newer version of openJSONeditor is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/edalcin/openJSONeditor" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- %LocalAppData%\Programs -->
+    <StandardDirectory Id="PerUserProgramFilesFolder">
+      <Directory Id="INSTALLFOLDER" Name="openJSONeditor" />
+    </StandardDirectory>
+
+    <Feature Id="Principal">
+      <Component Id="Executavel" Directory="INSTALLFOLDER" Guid="67AD672E-A6AA-4E51-ABD3-5FA10ACEC535">
+        <File Id="Exe" Name="openJSONeditor.exe" Source="$(Executavel)" />
+        <!-- Em instalação por usuário, a chave do componente fica no HKCU. -->
+        <RegistryValue Root="HKCU" Key="Software\openJSONeditor" Name="Instalado" Type="integer" Value="1"
+                       KeyPath="yes" />
+        <Shortcut Id="MenuIniciar" Directory="ProgramMenuFolder" Name="openJSONeditor" Target="[#Exe]"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoverPasta" Directory="INSTALLFOLDER" On="uninstall" />
+        <!-- Só some se estiver vazia. -->
+        <RemoveFolder Id="RemoverProgramas" Directory="PerUserProgramFilesFolder" On="uninstall" />
+
+        <!-- Só candidato em "Abrir com": o programa padrão de .json não muda. -->
+        <RegistryKey Root="HKCU" Key="Software\Classes\openJSONeditor.json">
+          <RegistryValue Type="string" Value="JSON" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[#Exe]&quot;,0" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#Exe]&quot; &quot;%1&quot;" />
+        </RegistryKey>
+        <RegistryValue Root="HKCU" Key="Software\Classes\.json\OpenWithProgids" Name="openJSONeditor.json"
+                       Type="string" Value="" />
+        <RegistryKey Root="HKCU" Key="Software\openJSONeditor\Capabilities">
+          <RegistryValue Name="ApplicationName" Type="string" Value="openJSONeditor" />
+          <RegistryValue Name="ApplicationDescription" Type="string" Value="openJSONeditor" />
+          <RegistryValue Key="FileAssociations" Name=".json" Type="string" Value="openJSONeditor.json" />
+        </RegistryKey>
+        <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="openJSONeditor" Type="string"
+                       Value="Software\openJSONeditor\Capabilities" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

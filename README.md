@@ -11,7 +11,7 @@ tags: [json, editor, windows, rust]
 
 É um aplicativo leve para Windows, que roda no seu computador, sem conta, sem nuvem e sem enviar seus arquivos para lugar nenhum.
 
-> **Em desenvolvimento.** Não há versão para baixar. Este documento resume a [especificação da primeira versão](docs/especificacao/index.md).
+> **Em desenvolvimento.** Ainda não há versão publicada; cada mudança gera um [instalador de teste](#instalar-uma-versão-de-teste). Este documento resume a [especificação da primeira versão](docs/especificacao/index.md).
 
 ## Por que você vai gostar
 
@@ -32,6 +32,14 @@ A interface será toda em Rust nativo, com [GPUI Kit](docs/adr/0001-interface-co
 2. **Paridade:** JSON Schema, ocultar campos e visões em árvore e em tabela.
 
 Outros formatos, recursos de nuvem, Linux e macOS estão fora da primeira versão.
+
+## Instalar uma versão de teste
+
+1. Em [Actions](https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), abra a execução mais recente e baixe o artefato `instalador` (é preciso estar conectado ao GitHub).
+2. Extraia e execute o `.msi`. Ele instala só para você, sem pedir administrador, e substitui a versão anterior.
+3. O instalador não tem assinatura digital. Se o SmartScreen avisar, escolha "Mais informações" e "Executar assim mesmo".
+
+O openJSONeditor aparece no menu Iniciar e em "Abrir com" dos arquivos `.json`, sem virar o programa padrão. Para remover, use "Aplicativos instalados" do Windows.
 
 ## Compilar
 

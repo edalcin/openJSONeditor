@@ -18,7 +18,8 @@ Marco 1 em implementação. Já existe:
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, só para leitura, com zoom, Lotes e congelamento com Erro;
 - o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
-- a CI com build, testes, `clippy` e `cargo-deny`, e o Dependabot.
+- o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, ainda sem ícone, atualização pelo aplicativo nem publicação por tag, que ficam em [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42);
+- a CI com build, testes, `clippy`, `cargo-deny` e o `.msi` como artefato de cada push, e o Dependabot.
 
 - **O que construir:** a [Especificação da v1](./especificacao/index.md), única fonte vigente das decisões de produto.
 - **Como construir:** a [Arquitetura da v1](./arquitetura.md) e as [Decisões de arquitetura](./adr/index.md).
@@ -40,7 +41,7 @@ Em cada sessão:
 2. Implementar e conferir os critérios de aceite, conforme [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#quando-uma-fatia-está-pronta).
 3. Fechar a issue e atualizar este documento.
 
-O usuário avalia só os `.msi` do fim de cada marco. O marco 2 começa depois do aceite do marco 1.
+O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal continua no fim de cada marco. O marco 2 começa depois do aceite do marco 1.
 
 ## Provisório
 

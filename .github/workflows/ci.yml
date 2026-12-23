@@ -41,6 +41,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --locked --release
+      - run: dotnet tool restore
+      - name: Gera o instalador
+        shell: bash
+        run: |
+          versao=$(cargo pkgid -p openjsoneditor | sed 's/.*[#@]//')
+          dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d "Versao=$versao" -d Executavel=target/release/openJSONeditor.exe -o "target/openJSONeditor-$versao.msi"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instalador
+          path: target/openJSONeditor-*.msi
+          if-no-files-found: error
 
   deny:
     name: cargo-deny

@@ -31,6 +31,9 @@ dialogo:
     pt-BR: "Fechar"
     en: "Close"
 arquivo:
+  abrindo:
+    pt-BR: "Abrindo “%{nome}”…"
+    en: "Opening “%{nome}”…"
   nao_abriu:
     pt-BR: "Não foi possível abrir “%{nome}”"
     en: "Could not open “%{nome}”"
@@ -50,8 +53,8 @@ arquivo:
     pt-BR: "O arquivo pode ter ficado incompleto. Há uma cópia do conteúdo em %{caminho}"
     en: "The file may be incomplete. A copy of the content is in %{caminho}"
   grande_demais:
-    pt-BR: "O arquivo passa do limite de 50 MB."
-    en: "The file exceeds the 50 MB limit."
+    pt-BR: "O arquivo passa do limite de 512 MB."
+    en: "The file exceeds the 512 MB limit."
   outra_codificacao:
     pt-BR: "O arquivo não está em UTF-8 nem em UTF-16 com BOM. Converta-o para UTF-8 em outro programa e abra de novo."
     en: "The file is neither UTF-8 nor UTF-16 with a BOM. Convert it to UTF-8 in another program and open it again."

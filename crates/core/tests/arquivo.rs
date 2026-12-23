@@ -102,9 +102,9 @@ proptest! {
             Codificacao::Utf16Be,
         ]),
     ) {
-        let bytes = codificar(&texto, codificacao);
+        let bytes = codificar(texto.clone(), codificacao);
         if let Some(lido) = decodificar(bytes.clone()) {
-            prop_assert_eq!(codificar(&lido.texto, lido.codificacao), bytes);
+            prop_assert_eq!(codificar(lido.texto, lido.codificacao), bytes);
         } else {
             prop_assert!(texto.contains('\0'));
         }
@@ -115,7 +115,7 @@ proptest! {
         bytes in prop::collection::vec(any::<u8>(), 0..12),
     ) {
         if let Some(lido) = decodificar(bytes.clone()) {
-            prop_assert_eq!(codificar(&lido.texto, lido.codificacao), bytes);
+            prop_assert_eq!(codificar(lido.texto, lido.codificacao), bytes);
         }
     }
 }

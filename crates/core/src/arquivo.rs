@@ -9,8 +9,8 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-/// Maior arquivo que o aplicativo abre, em bytes.
-pub const TAMANHO_MAXIMO: u64 = 50 * 1024 * 1024;
+/// Maior arquivo que o aplicativo abre, em bytes. Provisório, até a decisão da issue #57.
+pub const TAMANHO_MAXIMO: u64 = 512 * 1024 * 1024;
 
 const BOM_UTF8: &[u8] = &[0xEF, 0xBB, 0xBF];
 const BOM_UTF16_LE: &[u8] = &[0xFF, 0xFE];
@@ -86,7 +86,11 @@ impl From<io::Error> for FalhaAoGravar {
 pub fn ler(caminho: &Path) -> Result<Lido, FalhaAoAbrir> {
     let acesso = |erro: io::Error| FalhaAoAbrir::Acesso(erro.into());
     let arquivo = File::open(caminho).map_err(acesso)?;
-    let mut bytes = Vec::new();
+    let tamanho = arquivo.metadata().map_err(acesso)?.len();
+    if tamanho > TAMANHO_MAXIMO {
+        return Err(FalhaAoAbrir::GrandeDemais);
+    }
+    let mut bytes = Vec::with_capacity(tamanho as usize + 1);
     // O arquivo pode crescer durante a leitura: vale o que foi lido, não o tamanho informado.
     arquivo.take(TAMANHO_MAXIMO + 1).read_to_end(&mut bytes).map_err(acesso)?;
     if bytes.len() as u64 > TAMANHO_MAXIMO {
@@ -126,14 +130,14 @@ fn de_utf16(bytes: &[u8], unidade: fn([u8; 2]) -> u16) -> Option<String> {
 }
 
 /// Bytes do arquivo, com o BOM da codificação.
-pub fn codificar(texto: &str, codificacao: Codificacao) -> Vec<u8> {
+pub fn codificar(texto: String, codificacao: Codificacao) -> Vec<u8> {
     let utf16 = |bom: &[u8], bytes: fn(u16) -> [u8; 2]| {
         let mut saida = bom.to_vec();
         saida.extend(texto.encode_utf16().flat_map(bytes));
         saida
     };
     match codificacao {
-        Codificacao::Utf8 => texto.as_bytes().to_vec(),
+        Codificacao::Utf8 => texto.into_bytes(),
         Codificacao::Utf8ComBom => [BOM_UTF8, texto.as_bytes()].concat(),
         Codificacao::Utf16Le => utf16(BOM_UTF16_LE, u16::to_le_bytes),
         Codificacao::Utf16Be => utf16(BOM_UTF16_BE, u16::to_be_bytes),

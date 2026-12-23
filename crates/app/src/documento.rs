@@ -10,7 +10,7 @@ use openjsoneditor_core::{
     arquivo::{self, Codificacao, FalhaAoGravar},
     conteudo::{Conteudo, Mudanca},
     layout::{Contagem, Diagrama, Rotulos},
-    projecao::{Cores, Limite, Lotes, Projecao},
+    projecao::{Cores, Limite, Lotes, Projecao, TAMANHO_FLUIDO},
 };
 use rust_i18n::t;
 use std::{
@@ -24,6 +24,9 @@ use std::{
 
 /// Tempo sem digitar até um Erro aparecer, para não piscar a cada tecla.
 const ESPERA_DO_ERRO: Duration = Duration::from_millis(500);
+
+/// Tempo sem digitar até analisar um Texto acima do tamanho fluido, que é copiado por inteiro.
+const ESPERA_DO_TEXTO_GRANDE: Duration = Duration::from_millis(500);
 
 /// De onde o Documento veio, e para onde volta ao ser salvo.
 pub struct Origem {
@@ -214,7 +217,7 @@ impl Documento {
         let gravacao = cx.background_spawn({
             let caminho = caminho.clone();
             async move {
-                let bytes = arquivo::codificar(&texto.to_string(), codificacao);
+                let bytes = arquivo::codificar(String::from(&texto), codificacao);
                 let mut ultima = ultima.lock().unwrap_or_else(PoisonError::into_inner);
                 // Uma gravação pedida depois pode ter passado na frente.
                 if let Some((gravado, mais_nova)) = &*ultima
@@ -382,8 +385,16 @@ impl Documento {
                 pedido.mudancas = self.mudancas.clone();
                 let texto = texto.text().clone();
                 let cancelar = cancelar.clone();
+                let espera = (self.versao > 0 && texto.len() > TAMANHO_FLUIDO)
+                    .then(|| cx.background_executor().timer(ESPERA_DO_TEXTO_GRANDE));
                 cx.background_spawn(async move {
-                    let conteudo = Conteudo::analisar(texto.to_string(), &cancelar)?;
+                    if let Some(espera) = espera {
+                        espera.await;
+                    }
+                    if cancelar.load(Ordering::Relaxed) {
+                        return Err(Falha::Cancelada);
+                    }
+                    let conteudo = Conteudo::analisar(String::from(&texto), &cancelar)?;
                     pedido.executar(Arc::new(conteudo), &cancelar)
                 })
             }

@@ -12,6 +12,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         dialog::DialogFooter,
         input::{Editor, EditorState},
+        live_region::LiveRegion,
         menu::DropdownMenu as _,
         notification::Notification,
         resizable::{h_resizable, resizable_panel},
@@ -31,6 +32,9 @@ actions!(janela, [Abrir, Salvar, SalvarComo]);
 
 /// Conteúdo de um Documento novo.
 const DOCUMENTO_NOVO: &str = "{}";
+
+/// A partir daqui, em bytes, o Texto fica sem cores: a árvore de sintaxe ocuparia gigabytes.
+const TAMANHO_SEM_CORES: usize = 50 * 1024 * 1024;
 
 /// O que fazer na janela depois de uma pergunta ou de uma gravação.
 type Acao = Box<dyn FnOnce(&mut Janela, &mut Window, &mut Context<Janela>)>;
@@ -59,6 +63,7 @@ impl Painel {
         window: &mut Window,
         cx: &mut Context<Janela>,
     ) -> Self {
+        let sem_cores = lido.texto.len() > TAMANHO_SEM_CORES;
         let texto = cx.new(|cx| {
             // A dobra de código estoura o quadro com 5 MB (ADR 0001).
             EditorState::new(window, cx)
@@ -68,7 +73,12 @@ impl Painel {
                 .soft_wrap(false)
                 .default_value(lido.texto)
         });
-        texto.update(cx, |texto, cx| texto.focus(window, cx));
+        texto.update(cx, |texto, cx| {
+            if sem_cores {
+                texto.set_highlighter_factory(Rc::new(|_| None), cx);
+            }
+            texto.focus(window, cx);
+        });
         let origem = Origem { caminho, codificacao: lido.codificacao };
         let documento = cx.new(|cx| Documento::novo(texto, origem, cx));
         let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
@@ -86,6 +96,8 @@ impl Painel {
 pub struct Janela {
     painel: Painel,
     titulo: String,
+    /// Nome do arquivo que está sendo aberto.
+    abrindo: Option<String>,
     _aparencia: Subscription,
 }
 
@@ -103,6 +115,7 @@ impl Janela {
         let mut janela = Self {
             painel: Painel::novo(novo, None, window, cx),
             titulo: String::new(),
+            abrindo: None,
             _aparencia: aparencia,
         };
         janela.atualizar_titulo(window, cx);
@@ -143,26 +156,32 @@ impl Janela {
 
     /// Troca o Documento da janela pelo do arquivo.
     fn abrir(&mut self, caminho: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.abrindo = Some(nome_de(&caminho));
+        cx.notify();
         let leitura = cx.background_spawn({
             let caminho = caminho.clone();
             async move { arquivo::ler(&caminho) }
         });
         cx.spawn_in(window, async move |janela, cx| {
             let leitura = leitura.await;
-            let _ = janela.update_in(cx, |janela, window, cx| match leitura {
-                Ok(lido) => {
-                    let mostrar: Acao = Box::new(move |janela, window, cx| {
-                        janela.painel = Painel::novo(lido, Some(caminho), window, cx);
-                        janela.atualizar_titulo(window, cx);
-                        cx.notify();
-                    });
-                    janela.resolver_alteracoes(mostrar, window, cx);
-                }
-                Err(falha) => {
-                    let titulo = t!("arquivo.nao_abriu", nome = nome_de(&caminho));
-                    let fechar = Botao::novo(t!("dialogo.fechar"), None).principal();
-                    let motivo = motivo_de_nao_abrir(falha);
-                    janela.perguntar(titulo.into(), motivo, vec![fechar], window, cx);
+            let _ = janela.update_in(cx, |janela, window, cx| {
+                janela.abrindo = None;
+                cx.notify();
+                match leitura {
+                    Ok(lido) => {
+                        let mostrar: Acao = Box::new(move |janela, window, cx| {
+                            janela.painel = Painel::novo(lido, Some(caminho), window, cx);
+                            janela.atualizar_titulo(window, cx);
+                            cx.notify();
+                        });
+                        janela.resolver_alteracoes(mostrar, window, cx);
+                    }
+                    Err(falha) => {
+                        let titulo = t!("arquivo.nao_abriu", nome = nome_de(&caminho));
+                        let fechar = Botao::novo(t!("dialogo.fechar"), None).principal();
+                        let motivo = motivo_de_nao_abrir(falha);
+                        janela.perguntar(titulo.into(), motivo, vec![fechar], window, cx);
+                    }
                 }
             });
         })
@@ -398,7 +417,12 @@ impl Render for Janela {
                     .p_1()
                     .border_b_1()
                     .border_color(cx.theme().border)
-                    .child(self.menu(cx)),
+                    .items_center()
+                    .gap_2()
+                    .child(self.menu(cx))
+                    .children(self.abrindo.as_ref().map(|nome| {
+                        LiveRegion::new("abrindo", t!("arquivo.abrindo", nome = nome))
+                    })),
             )
             .child(
                 div().flex_1().min_h_0().child(

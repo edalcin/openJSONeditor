@@ -7,6 +7,7 @@ mod configuracoes;
 mod disco;
 mod pergunta;
 mod sessao;
+mod sobre;
 
 use crate::{
     documento::{Documento, NoDisco},
@@ -53,7 +54,8 @@ actions!(
         Configurar,
         AumentarLetra,
         DiminuirLetra,
-        LetraPadrao
+        LetraPadrao,
+        Sobre
     ]
 );
 
@@ -328,6 +330,7 @@ impl Janela {
                     .menu(t!("menu.fechar_aba"), Box::new(FecharAba))
                     .separator()
                     .menu(t!("menu.configuracoes"), Box::new(Configurar))
+                    .menu(t!("menu.sobre"), Box::new(Sobre))
             })
     }
 
@@ -475,6 +478,9 @@ impl Render for Janela {
             }))
             .on_action(cx.listener(|janela, _: &Configurar, window, cx| {
                 janela.configurar(window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &Sobre, window, cx| {
+                janela.mostrar_sobre(window, cx);
             }))
             .on_drop(cx.listener(|janela, soltos: &ExternalPaths, window, cx| {
                 janela.abrir(soltos.paths().to_vec(), window, cx);

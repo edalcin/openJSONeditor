@@ -21,6 +21,7 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Shell_Common",
 ] }
 windows-sys = { version = "0.101.0", features = [
+    "Wdk_System_SystemServices",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
@@ -30,6 +31,7 @@ windows-sys = { version = "0.101.0", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Pipes",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ] }

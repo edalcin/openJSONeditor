@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-24, ao fim da sessão que criou as Configurações e a atualização pelo aplicativo.
+Atualizado em 2026-12-24, ao fim da sessão que criou as Configurações, a atualização pelo aplicativo e o Sobre, e publicou a `0.1.0`.
 
 ## Onde estamos
 
@@ -25,12 +25,13 @@ Marco 1 em implementação. Já existe:
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
 - as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface, só trocar um valor simples, por duplo clique ou `Enter` no Diagrama;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
-- o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`. De [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42) faltam o diálogo Sobre e as licenças de terceiros;
+- o Sobre (`janela/sobre.rs` na `app`), com as licenças de terceiros que a CI gera com o `cargo-about` (`about.toml` e `licencas.hbs`);
+- o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`.
 - a CI com build, testes, `clippy`, `cargo-deny` e o `.msi` como artefato de cada push, e o Dependabot.
 
 - **O que construir:** a [Especificação da v1](./especificacao/index.md), única fonte vigente das decisões de produto.
 - **Como construir:** a [Arquitetura da v1](./arquitetura.md) e as [Decisões de arquitetura](./adr/index.md).
-- **Em que ordem:** 22 issues, uma por fatia, nos [milestones](https://github.com/edalcin/openJSONeditor/milestones) do marco 1 (Núcleo, `0.1.0`) e do marco 2 (Paridade, `1.0.0`), com bloqueios nativos do GitHub.
+- **Em que ordem:** 22 issues, uma por fatia, nos [milestones](https://github.com/edalcin/openJSONeditor/milestones) do marco 1 (Núcleo, `0.x`) e do marco 2 (Paridade, `1.0.0`), com bloqueios nativos do GitHub.
 
 ## Retomar aqui
 
@@ -48,11 +49,10 @@ Em cada sessão:
 2. Implementar e conferir os critérios de aceite, conforme [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#quando-uma-fatia-está-pronta).
 3. Fechar a issue e atualizar este documento.
 
-O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal continua no fim de cada marco. O marco 2 começa depois do aceite do marco 1.
+Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o usuário instala por "Procurar atualizações". Ele testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal continua no fim de cada marco. O marco 2 começa depois do aceite do marco 1.
 
 ## Provisório
 
-- Enquanto não há Release publicado, "Procurar atualizações" responde "Ainda não há versão publicada". A primeira tag precisa de autorização do usuário.
 - Com a restauração desligada, reiniciar o Windows ainda fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento.
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
@@ -80,8 +80,10 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Compilar com `CARGO_TARGET_DIR` em disco local: em `S:` é lento.
 - Atualizar o GPUI Kit exige mudar juntas as quatro versões `gpui-*` de `crates/app/Cargo.toml`. O Dependabot as ignora de propósito.
 - O gpui só põe a barra de título no tema do Windows, e o faz logo depois de avisar que ele mudou. Com um tema escolhido, `barra_de_titulo` na `core` a corrige em seguida.
-- Para publicar: mudar `version` no `Cargo.toml` da raiz, commitar com o `Cargo.lock` e enviar a tag `v<versão>`. O Release tem um só `.msi`, que é o que o aplicativo baixa.
+- Para publicar: mudar `version` no `Cargo.toml` da raiz, commitar com o `Cargo.lock` e enviar a tag `v<versão>`. O Release tem um só `.msi`, que é o que o aplicativo baixa. Em seguida, subir a versão de correção no `main`: um build `-dev` é anterior à versão de mesmo número.
 - Para testar a atualização: um build de desenvolvimento aceita outra origem em `OPENJSONEDITOR_RELEASES` (`http://127.0.0.1:<porta>`, com `/latest` no formato da API do GitHub). Usar uma cópia do `.wxs` com outro nome, pasta, `UpgradeCode` e `Guid`, para não tocar no aplicativo do usuário. O aplicativo aberto pelo instalador não herda as variáveis do teste.
+- Sem `LICENCAS_DE_TERCEIROS`, com o caminho do arquivo gerado, um build local traz só um aviso no lugar das licenças. O de uma tag falha.
+- Em `Role::Label`, o leitor de tela lê `aria_value`, não `aria_label`.
 - O diálogo do GPUI Kit trata `Enter` antes do botão em foco. `janela::instalar_teclas` anula essa tecla.
 - Trocar o tema do GPUI Kit volta aos tamanhos de letra dele: o do Texto é reaplicado depois.
 - Para testar sem tocar nos dados nem na janela aberta do usuário, trocar `APPDATA` e `LOCALAPPDATA` do processo: a instância única é por pasta de dados locais. Assim, vários cenários rodam em paralelo.

@@ -33,7 +33,7 @@
 O openJSONeditor transforma um arquivo JSON em um diagrama vivo. Você edita onde for mais natural, digitando ou direto nas caixas, e o outro lado acompanha. Não há conta, nuvem nem envio de arquivos.
 
 > [!NOTE]
-> **Em desenvolvimento, antes da versão 0.1.0.** Ainda não há versão publicada, mas cada mudança gera um [instalador de teste](#instalar). Tudo em "O que já funciona" está nesse instalador; o que falta está no [Roteiro](#roteiro).
+> **Em desenvolvimento.** As versões `0.x` já podem ser [instaladas](#instalar) e se atualizam pelo próprio aplicativo. O que falta está no [Roteiro](#roteiro).
 
 ## O que já funciona
 
@@ -107,13 +107,13 @@ Com mais de 512 níveis de aninhamento, só o texto abre.
 
 **Requisitos:** Windows 10 (1903 ou mais novo) ou Windows 11, x64, com placa de vídeo compatível com DirectX 11.
 
-1. Entre no GitHub, abra a execução mais recente em [Actions](https://github.com/edalcin/openJSONeditor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) e baixe o artefato `instalador`.
-2. Extraia o `.zip` e execute o `.msi`. Ele instala só para o seu usuário, sem pedir administrador, e substitui a versão anterior. Ao terminar, o aplicativo abre.
+1. Baixe o `.msi` da [versão mais recente](https://github.com/edalcin/openJSONeditor/releases/latest).
+2. Execute-o. Ele instala só para o seu usuário, sem pedir administrador, e substitui a versão anterior. Ao terminar, o aplicativo abre.
 3. O instalador não tem assinatura digital. Se o SmartScreen avisar, escolha **Mais informações** e **Executar assim mesmo**.
 
-**Atualizar:** em **Menu > Configurações… > Sistema**, clique em **Procurar atualizações** e depois em **Atualizar agora**. O aplicativo confere o arquivo baixado, fecha, instala e reabre com as suas abas. Ele só consulta o GitHub quando você clica. Vale a partir da primeira versão publicada.
+**Atualizar:** em **Menu > Configurações… > Sistema**, clique em **Procurar atualizações** e depois em **Atualizar agora**. O aplicativo confere o arquivo baixado, fecha, instala e reabre com as suas abas. Ele só consulta o GitHub quando você clica.
 
-O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, sem virar o programa padrão. Para remover, use **Aplicativos instalados** nas Configurações do Windows.
+O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, sem virar o programa padrão. Para remover, use **Aplicativos instalados** nas Configurações do Windows. Seus dados ficam; para limpá-los, apague as pastas `%APPDATA%\openJSONeditor` e `%LOCALAPPDATA%\openJSONeditor`.
 
 > [!IMPORTANT]
 > Fechar não pergunta nada: ao reabrir, as abas voltam com as alterações não salvas, também após uma falha ou um reinício do Windows. Acima de 50 MB, uma falha pode perder cerca de 30 segundos de edição. Se outro programa mudar um arquivo aberto, a aba é recarregada ou pergunta o que fazer.
@@ -202,7 +202,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 
 ## Roteiro
 
-**Marco 1: Núcleo (`0.1.0`), em andamento**
+**Marco 1: Núcleo (`0.x`), em andamento**
 
 - [x] Texto e diagrama sincronizados
 - [x] Abrir e salvar com segurança

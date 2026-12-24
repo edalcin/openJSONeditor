@@ -51,7 +51,29 @@ jobs:
             exit 1
           fi
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Gera as licenças de terceiros
+        shell: bash
+        env:
+          VERSAO: 0.9.3
+          SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
+        run: |
+          pacote="cargo-about-$VERSAO-x86_64-pc-windows-msvc"
+          cd "$(cygpath -u "$RUNNER_TEMP")"
+          curl -fsSL -o about.tar.gz "https://github.com/EmbarkStudios/cargo-about/releases/download/$VERSAO/$pacote.tar.gz"
+          echo "$SHA256 *about.tar.gz" | sha256sum -c
+          tar xzf about.tar.gz
+          about="$PWD/$pacote/cargo-about.exe"
+          cd - && mkdir -p target
+          "$about" generate --locked --fail -m crates/app/Cargo.toml -c about.toml licencas.hbs -o target/licencas.txt
       - run: cargo build --locked --release
+        env:
+          LICENCAS_DE_TERCEIROS: ${{ github.workspace }}\target\licencas.txt
+      - name: Confere o tamanho do executável, de até 30 MB
+        shell: bash
+        run: |
+          tamanho=$(stat -c %s target/release/openJSONeditor.exe)
+          echo "$tamanho bytes"
+          [ "$tamanho" -le 30000000 ]
       - run: dotnet tool restore
       - name: Gera o instalador
         shell: bash

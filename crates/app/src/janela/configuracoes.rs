@@ -19,6 +19,7 @@ use gpui_kit::{
         notification::Notification,
         progress::Progress,
         radio::{Radio, RadioGroup},
+        scroll::ScrollableElement as _,
         switch::Switch,
     },
     *,
@@ -34,6 +35,10 @@ use rust_i18n::t;
 const APLICATIVOS_PADRAO: &str = "ms-settings:defaultapps?registeredAppUser=openJSONeditor";
 
 const LARGURA: Pixels = px(620.);
+/// Altura do diálogo além do conteúdo: margens, título e rodapé.
+const MOLDURA: Pixels = px(190.);
+/// Posição da seção Sistema entre as do diálogo.
+const SECAO_SISTEMA: usize = 2;
 
 /// Na ordem em que aparecem.
 const IDIOMAS: [Option<Idioma>; 3] = [None, Some(Idioma::Portugues), Some(Idioma::Ingles)];
@@ -44,8 +49,23 @@ impl Janela {
         if window.has_active_dialog(cx) {
             return;
         }
+        self.abrir_configuracoes(window, cx);
+    }
+
+    /// Abre com a seção Sistema à vista.
+    pub(super) fn configurar_sistema(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rolagem = self.abrir_configuracoes(window, cx);
+        // Antes do primeiro quadro, as seções ainda não têm posição.
+        window.on_next_frame(move |window, _| {
+            rolagem.scroll_to_top_of_item(SECAO_SISTEMA);
+            window.refresh();
+        });
+    }
+
+    fn abrir_configuracoes(&mut self, window: &mut Window, cx: &mut Context<Self>) -> ScrollHandle {
         let janela = cx.entity();
         let configuracoes = cx.new(|cx| Configuracoes::novas(&janela, cx));
+        let rolagem = configuracoes.read(cx).rolagem.clone();
         window.open_dialog(cx, move |dialogo, _, _| {
             dialogo
                 .title(t!("configuracoes.titulo").to_string())
@@ -62,6 +82,7 @@ impl Janela {
                     ),
                 )
         });
+        rolagem
     }
 
     /// Muda as preferências na hora e as grava em segundo plano.
@@ -286,6 +307,7 @@ impl Janela {
 /// Conteúdo do diálogo.
 struct Configuracoes {
     janela: WeakEntity<Janela>,
+    rolagem: ScrollHandle,
     _assinaturas: [Subscription; 2],
 }
 
@@ -296,6 +318,7 @@ impl Configuracoes {
     fn novas(janela: &Entity<Janela>, cx: &mut Context<Self>) -> Self {
         Self {
             janela: janela.downgrade(),
+            rolagem: ScrollHandle::new(),
             _assinaturas: [
                 preferencias::observar(cx, |_, cx| cx.notify()),
                 cx.observe(janela, |_, _, cx| cx.notify()),
@@ -452,7 +475,7 @@ fn botoes(botoes: impl IntoIterator<Item = Button>) -> Div {
 }
 
 impl Render for Configuracoes {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let preferencias = em_uso(cx).clone();
         let pode_limpar =
             self.janela.upgrade().is_some_and(|janela| janela.read(cx).guardada.pode_esquecer());
@@ -492,7 +515,7 @@ impl Render for Configuracoes {
                 div()
                     .id("pasta-padrao")
                     .role(Role::Label)
-                    .aria_label(pasta.clone())
+                    .aria_value(pasta.clone())
                     .text_color(cx.theme().muted_foreground)
                     .child(pasta),
             )
@@ -522,11 +545,17 @@ impl Render for Configuracoes {
             },
         );
 
-        div()
+        let conteudo = div()
+            .id("secoes")
+            .track_scroll(&self.rolagem)
+            .overflow_y_scroll()
+            .max_h((window.viewport_size().height - MOLDURA).max(px(120.)))
             .flex()
             .flex_col()
             .gap_6()
             .py_2()
+            .pl_1()
+            .pr_3()
             .text_sm()
             .child(
                 secao(t!("configuracoes.geral").into())
@@ -583,7 +612,7 @@ impl Render for Configuracoes {
                         div()
                             .id("versao")
                             .role(Role::Label)
-                            .aria_label(versao.to_string())
+                            .aria_value(versao.to_string())
                             .child(versao.to_string()),
                     )
                     .child(botoes([
@@ -625,6 +654,7 @@ impl Render for Configuracoes {
                         Janela::perguntar_se_restaura_padroes,
                     ),
                 ])),
-            )
+            );
+        div().relative().child(conteudo).vertical_scrollbar(&self.rolagem)
     }
 }

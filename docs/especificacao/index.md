@@ -4,7 +4,7 @@ Descreve como o openJSONeditor se comporta na v1. É a **única fonte vigente** 
 
 Termos em [Glossário](../../GLOSSARY.md), estrutura do código em [Arquitetura da v1](../arquitetura.md) e motivos das escolhas técnicas em [Decisões de arquitetura](../adr/index.md).
 
-## Marco 1: Núcleo (versão 0.1.0)
+## Marco 1: Núcleo (versões 0.x)
 
 - [Documento e sincronização](./documento.md) - Arquivos aceitos, limites de tamanho, análise, edição sem perda e desfazer.
 - [Arquivos e abas](./arquivos-e-abas.md) - Abrir, salvar, recarregar, fechar, Rascunhos e dados do aplicativo.

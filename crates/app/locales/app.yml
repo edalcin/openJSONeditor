@@ -38,6 +38,9 @@ menu:
   fechar_aba:
     pt-BR: "Fechar aba"
     en: "Close tab"
+  sobre:
+    pt-BR: "Sobre o openJSONeditor"
+    en: "About openJSONeditor"
   configuracoes:
     pt-BR: "Configurações…"
     en: "Settings…"
@@ -235,6 +238,31 @@ atualizacao:
   nao_confere:
     pt-BR: "O arquivo baixado é diferente do publicado e foi descartado. Nada foi instalado."
     en: "The downloaded file differs from the published one and was discarded. Nothing was installed."
+sobre:
+  versao:
+    pt-BR: "Versão %{versao}"
+    en: "Version %{versao}"
+  autor:
+    pt-BR: "Criado por Eduardo Dalcin"
+    en: "Created by Eduardo Dalcin"
+  data:
+    pt-BR: "Build de %{data}"
+    en: "Built on %{data}"
+  licenca:
+    pt-BR: "Licença: %{licenca}"
+    en: "License: %{licenca}"
+  licencas:
+    pt-BR: "Licenças de terceiros"
+    en: "Third-party licenses"
+  copiar:
+    pt-BR: "Copiar informações"
+    en: "Copy information"
+  copiado:
+    pt-BR: "Copiado"
+    en: "Copied"
+  procurar:
+    pt-BR: "Procurar atualizações…"
+    en: "Check for updates…"
 dialogo:
   cancelar:
     pt-BR: "Cancelar"

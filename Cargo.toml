@@ -18,6 +18,7 @@ unsafe_code = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [profile.release]
-lto = "thin"
+# O executável tem um limite de 30 MB: com "thin", passa dele.
+lto = "fat"
 codegen-units = 1
 strip = true

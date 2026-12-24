@@ -57,7 +57,9 @@ fn licencas() {
             fs::copy(&origem, destino).expect("LICENCAS_DE_TERCEIROS deve ser um arquivo");
         }
         None => {
-            assert!(!de_uma_tag(), "falta LICENCAS_DE_TERCEIROS no build de uma tag");
+            // O Clippy também roda na tag, mas não gera o que será publicado.
+            let publicavel = de_uma_tag() && env::var("PROFILE").is_ok_and(|p| p == "release");
+            assert!(!publicavel, "falta LICENCAS_DE_TERCEIROS no build de uma tag");
             let aviso = "Este build de desenvolvimento não traz as licenças de terceiros.\n";
             fs::write(destino, aviso).expect("a pasta de saída aceita gravação");
         }

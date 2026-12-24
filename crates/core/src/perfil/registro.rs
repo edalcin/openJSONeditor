@@ -1,5 +1,6 @@
 //! Log local de erros e falhas inesperadas.
 
+use super::ignorar_ausente;
 use crate::arquivo::Motivo;
 use std::{
     fs::{self, File, OpenOptions},
@@ -13,7 +14,8 @@ use std::{
 /// Maior tamanho do log, em bytes.
 pub const TAMANHO_DO_REGISTRO: usize = 1024 * 1024;
 
-const ARQUIVO: &str = "registro.log";
+/// `.txt` porque nem todo Windows tem um programa que abra `.log`.
+const ARQUIVO: &str = "registro.txt";
 
 /// O que pode ir para o log. Não há campo que aceite conteúdo ou caminho de um arquivo.
 #[derive(Clone, Debug)]
@@ -45,6 +47,15 @@ pub struct Registro {
 impl Registro {
     pub fn novo(pasta: &Path) -> Self {
         Self { caminho: pasta.join(ARQUIVO), escrita: Mutex::new(()) }
+    }
+
+    pub fn caminho(&self) -> &Path {
+        &self.caminho
+    }
+
+    pub fn apagar(&self) -> io::Result<()> {
+        let _escrita = self.escrita.lock().unwrap_or_else(PoisonError::into_inner);
+        ignorar_ausente(fs::remove_file(&self.caminho))
     }
 
     /// Acrescenta uma linha. As mais antigas saem quando o log chega ao tamanho máximo.

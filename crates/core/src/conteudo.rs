@@ -1,6 +1,6 @@
 //! Última versão sem Erro de um Documento, e como reconhecer nela os itens de outra versão.
 
-use crate::analise::{Estrutura, Falha, Item, Tipo, analisar, caracteres, sem_escapes};
+use crate::analise::{Aviso, Estrutura, Falha, Item, Tipo, analisar, caracteres, sem_escapes};
 use std::{borrow::Cow, sync::atomic::AtomicBool};
 
 /// Texto sem Erro, com a sua estrutura.
@@ -22,6 +22,10 @@ impl Conteudo {
 
     pub fn estrutura(&self) -> &Estrutura {
         &self.estrutura
+    }
+
+    pub(crate) fn acrescentar_avisos(&mut self, avisos: Vec<Aviso>) {
+        self.estrutura.acrescentar_avisos(avisos);
     }
 
     pub fn item(&self, indice: usize) -> &Item {

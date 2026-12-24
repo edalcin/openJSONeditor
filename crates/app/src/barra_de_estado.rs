@@ -126,6 +126,8 @@ fn motivo_do_aviso(tipo: TipoDeAviso) -> SharedString {
         TipoDeAviso::ChaveDuplicada => t!("aviso.chave_duplicada"),
         TipoDeAviso::NumeroSemPrecisao => t!("aviso.numero_sem_precisao"),
         TipoDeAviso::MuitoProfundo => t!("aviso.muito_profundo"),
+        TipoDeAviso::PreferenciaInvalida => t!("aviso.preferencia_invalida"),
+        TipoDeAviso::PreferenciaDesconhecida => t!("aviso.preferencia_desconhecida"),
     }
     .into()
 }

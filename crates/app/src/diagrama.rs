@@ -6,6 +6,7 @@ mod selecao;
 
 use crate::{
     documento::{DiagramaTrocado, Documento},
+    preferencias::em_uso,
     tema::CoresDoDiagrama,
 };
 use desenho::{Desenho, ZOOM_DO_TEXTO};
@@ -198,7 +199,7 @@ impl VisaoDoDiagrama {
         let cursor = cx.observe_in(&texto, window, |visao, texto, window, cx| {
             // Só o que o usuário faz no Texto. Selecionar no Diagrama também move o cursor.
             if texto.focus_handle(cx).is_focused(window) {
-                visao.seguir_cursor(true, cx);
+                visao.seguir_cursor(em_uso(cx).seguir_cursor, cx);
             }
         });
         Self {

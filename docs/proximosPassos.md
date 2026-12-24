@@ -6,17 +6,18 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-24, ao fim da sessão que criou os Rascunhos, a restauração das abas e a reação a mudanças no disco.
+Atualizado em 2026-12-24, ao fim da sessão que criou as Configurações.
 
 ## Onde estamos
 
 Marco 1 em implementação. Já existe:
 
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
-- a janela com abas, cada uma com um Documento, que abre com `{}` e segue o tema e o idioma do Windows;
+- a janela com abas, cada uma com um Documento, que abre com `{}`;
+- as Configurações (`janela/configuracoes.rs` na `app`), com tema, idioma, pasta padrão, preferências de edição e dados locais. As preferências em uso ficam em um só lugar (`preferencias.rs` na `app`), e uma nova entra na tabela `CAMPOS` da `core`;
 - abrir, salvar e "Salvar como", com codificações, gravação segura e limites de tamanho (`arquivo` na `core`), pelo menu, por atalho, por arrastar e soltar ou com caminhos na linha de comando;
 - a instância única (`instancia` na `core`): a segunda execução entrega os caminhos à primeira;
-- os 10 recentes, a última pasta e o arquivo de preferências (`perfil` na `core`), que por enquanto só tem `pastaPadrao` e `restaurarAbas`;
+- os 10 recentes, a última pasta e o arquivo de preferências (`perfil` na `core`), que pode ser editado à mão, com Avisos no que não vale;
 - a sessão, os Rascunhos e o log (`perfil` na `core`): fechar não pergunta nada, e as abas voltam com as alterações e a vista do Diagrama, também após falha ou reinício do Windows;
 - a reação a mudanças feitas por outros programas: recarga sozinha ou faixa, pergunta antes de salvar por cima e arquivo apagado;
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
@@ -33,7 +34,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão. A próxima é a das [Configurações](https://github.com/edalcin/openJSONeditor/issues/39), pedidas pelo usuário e já desbloqueadas pelos Rascunhos.
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Editar chaves e valores no Diagrama](https://github.com/edalcin/openJSONeditor/issues/36).
 
 Para listar as que estão livres, em ordem:
 
@@ -51,11 +52,10 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 
 ## Provisório
 
-- A restauração das abas só é desligada pelo arquivo de preferências, e vale no início seguinte. O diálogo vem com as Configurações.
+- A seção Sistema das Configurações mostra a versão do `Cargo.toml`, sem a marca de build fora de tag, e não tem "Procurar atualizações". Os dois vêm com [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42).
 - Com a restauração desligada, reiniciar o Windows ainda fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento.
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
-- A vista sempre segue o cursor do Texto. A preferência que desliga isso vem com as Configurações.
 
 ## Riscos a comprovar cedo
 
@@ -79,7 +79,8 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O repositório fica em um drive de rede (`S:`), onde subagentes com `isolation: "worktree"` falham. Para trabalho paralelo, usar um clone por agente em disco local.
 - Compilar com `CARGO_TARGET_DIR` em disco local: em `S:` é lento.
 - Atualizar o GPUI Kit exige mudar juntas as quatro versões `gpui-*` de `crates/app/Cargo.toml`. O Dependabot as ignora de propósito.
-- O gpui chama o observador de aparência uma vez ao abrir a janela. Um tema escolhido pelo usuário precisa ser respeitado nele, ou volta ao do Windows.
+- O gpui só põe a barra de título no tema do Windows, e o faz logo depois de avisar que ele mudou. Com um tema escolhido, `barra_de_titulo` na `core` a corrige em seguida.
+- Trocar o tema do GPUI Kit volta aos tamanhos de letra dele: o do Texto é reaplicado depois.
 - Para testar sem tocar nos dados nem na janela aberta do usuário, trocar `APPDATA` e `LOCALAPPDATA` do processo: a instância única é por pasta de dados locais. Assim, vários cenários rodam em paralelo.
 - O GPUI Kit só embute 101 ícones. Um `IconName` fora de `default-icons.txt` compila, mas não aparece.
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.

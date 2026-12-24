@@ -1,7 +1,7 @@
 //! O Documento e o seu arquivo: salvar, perceber que outro programa o mudou e recarregar.
 
 use super::{Documento, TAMANHO_GRANDE};
-use crate::perfil::pasta_de_recuperacao;
+use crate::perfil::{e_das_preferencias, pasta_de_recuperacao};
 use gpui_kit::{component::input::Rope, *};
 use openjsoneditor_core::{
     arquivo::{
@@ -185,6 +185,9 @@ impl Documento {
                     documento.origem.arquivo = Some((caminho, identidade));
                     // O Nó raiz mostra o nome do arquivo.
                     documento.pendente.dobras = documento.diagrama.is_some();
+                    // Só o arquivo de preferências tem os Avisos dele.
+                    documento.pendente.texto |=
+                        documento.identidade().is_some_and(e_das_preferencias);
                     documento.trabalhar(cx);
                 }
             });

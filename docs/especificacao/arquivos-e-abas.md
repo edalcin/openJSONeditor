@@ -47,7 +47,7 @@ tags: [especificacao, marco-1, arquivos]
 - Um arquivo sem alterações que não existe mais ao reabrir não volta, e um aviso diz o nome dele.
 - Fechar uma aba alterada pergunta: "Salvar", "Descartar" ou "Cancelar".
 - Se o arquivo mudou no disco entre as sessões, vale a faixa de "Alteração por outro programa".
-- **Com a restauração desligada,** fechar o aplicativo pergunta pelos Documentos alterados, e nenhum Rascunho é gravado, nem para recuperar após falha. Rascunhos que já existiam ainda são abertos, para não perder trabalho. Enquanto não há o diálogo de Configurações, desliga-se com `"restaurarAbas": false` no arquivo de preferências.
+- **Com a restauração desligada,** fechar o aplicativo pergunta pelos Documentos alterados, e nenhum Rascunho é gravado, nem para recuperar após falha. Rascunhos que já existiam ainda são abertos, para não perder trabalho. Vale na hora, no diálogo de [Configurações](./configuracoes.md#configurações). Um Rascunho que já existia ao desligar não é mais atualizado.
 
 ## Dados do aplicativo
 

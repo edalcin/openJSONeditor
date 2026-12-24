@@ -6,12 +6,12 @@ mod diagrama;
 mod documento;
 mod janela;
 mod perfil;
+mod preferencias;
 mod tema;
 
-use gpui_kit::{component::Theme, *};
+use gpui_kit::*;
 use janela::Janela;
 use openjsoneditor_core::{
-    idioma::Idioma,
     instancia::{self, Instancia},
     perfil::Ocorrencia,
 };
@@ -55,12 +55,10 @@ fn main() {
     };
     gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(move |cx| {
         gpui_kit::init(cx);
-        // Vale também para os textos do próprio GPUI Kit.
-        rust_i18n::set_locale(Idioma::do_windows().tag());
         tema::instalar(cx);
+        let leitura = preferencias::iniciar(cx);
         diagrama::instalar_teclas(cx);
         janela::instalar_teclas(cx);
-        Theme::sync_system_appearance(None, cx);
 
         let opcoes = WindowOptions {
             titlebar: Some(TitlebarOptions {
@@ -70,8 +68,8 @@ fn main() {
             window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
             ..Default::default()
         };
-        gpui_kit::open_window(opcoes, cx, |window, cx| {
-            cx.new(|cx| Janela::nova(arquivos, pedidos, window, cx))
+        gpui_kit::open_window(opcoes, cx, move |window, cx| {
+            cx.new(|cx| Janela::nova(arquivos, pedidos, leitura, window, cx))
         })
         .detach_and_log_err(cx);
     });

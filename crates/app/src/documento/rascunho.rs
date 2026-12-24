@@ -22,6 +22,8 @@ pub(super) struct Guarda {
     em_andamento: bool,
     ultima: Option<Instant>,
     falhou: bool,
+    /// Versão do Texto cujo Rascunho o usuário apagou. Só fechar o aplicativo a grava de novo.
+    esquecida: Option<u64>,
     pedidos: u64,
     /// Último pedido atendido. Travado durante um, para que um antigo não desfaça o mais novo.
     atendido: Arc<Mutex<u64>>,
@@ -35,6 +37,7 @@ impl Guarda {
             em_andamento: false,
             ultima: None,
             falhou: false,
+            esquecida: None,
             pedidos: 0,
             atendido: Arc::default(),
         }
@@ -115,6 +118,9 @@ impl Documento {
         if self.guarda.em_andamento {
             return None;
         }
+        if self.guarda.esquecida == Some(self.versao) && !agora {
+            return None;
+        }
         let desejada = self.a_guardar(restaurar);
         let espacado = self.guarda.falhou || self.texto.read(cx).text().len() > TAMANHO_GRANDE;
         let cedo = self.guarda.ultima.is_some_and(|ultima| ultima.elapsed() < INTERVALO_LONGO);
@@ -122,6 +128,7 @@ impl Documento {
             return None;
         }
         let pedido = self.rascunho_pendente(restaurar, cx)?;
+        let numero = pedido.numero;
         self.guarda.em_andamento = true;
         let atendimento = cx.background_spawn(async move { pedido.atender() });
         Some(cx.spawn(async move |documento, cx| {
@@ -132,12 +139,21 @@ impl Documento {
                 guarda.em_andamento = false;
                 guarda.ultima = Some(Instant::now());
                 guarda.falhou = resultado.is_err();
-                if resultado.is_ok() {
+                // Um pedido mais novo pode tê-lo apagado.
+                if resultado.is_ok() && guarda.pedidos == numero {
                     guarda.gravada = desejada;
                 }
             });
             resultado
         }))
+    }
+
+    /// Apaga o Rascunho e não grava outro até a próxima edição, ou até o aplicativo fechar.
+    pub fn esquecer_rascunho(&mut self, cx: &App) -> Option<PedidoDeRascunho> {
+        let pedido = self.descartar_rascunho(cx);
+        self.guarda.gravada = None;
+        self.guarda.esquecida = Some(self.versao);
+        pedido
     }
 
     /// Apaga o Rascunho, se há ou pode haver um. O Documento vai ser fechado.

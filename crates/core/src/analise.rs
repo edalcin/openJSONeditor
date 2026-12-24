@@ -107,6 +107,11 @@ impl Estrutura {
     pub fn avisos(&self) -> &[Aviso] {
         &self.avisos
     }
+
+    pub(crate) fn acrescentar_avisos(&mut self, avisos: Vec<Aviso>) {
+        self.avisos.extend(avisos);
+        self.avisos.sort_by_key(|aviso| aviso.trecho.inicio);
+    }
 }
 
 fn filhos(itens: &[Item], indice: usize) -> impl Iterator<Item = usize> {
@@ -131,6 +136,10 @@ pub enum TipoDeAviso {
     NumeroSemPrecisao,
     /// Há mais de [`PROFUNDIDADE_MAXIMA`] níveis. Aparece uma vez, no primeiro nível a mais.
     MuitoProfundo,
+    /// O arquivo de preferências tem um valor que não vale para esse item.
+    PreferenciaInvalida,
+    /// O arquivo de preferências tem um item que esta versão não conhece.
+    PreferenciaDesconhecida,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

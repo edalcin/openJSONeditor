@@ -64,6 +64,12 @@ impl Guardada {
         self.restaura
     }
 
+    /// Outra instância pode ser a dona dos dados, e antes de as abas voltarem eles são a única
+    /// cópia delas.
+    pub(super) fn pode_esquecer(&self) -> bool {
+        self.dona && self.fase == Fase::Aberta
+    }
+
     pub(super) fn restaurando(&self) -> bool {
         self.fase == Fase::Restaurando
     }
@@ -262,6 +268,62 @@ impl Janela {
         }))
     }
 
+    /// Guarda as abas mesmo que o usuário as tenha apagado do disco e nada tenha mudado desde então.
+    fn guardar_sessao_ao_fechar(&mut self, cx: &mut Context<Self>) -> Option<Task<()>> {
+        self.guardada.ultima = None;
+        self.guardar_sessao(cx)
+    }
+
+    pub(super) fn ligar_restauracao(&mut self, ligar: bool, cx: &App) {
+        self.guardada.restaura = self.guardada.dona && ligar;
+        self.guardada.ultima = None;
+        // Os Rascunhos que já existem ficam: podem ser a única cópia de um trabalho.
+        if !ligar && self.guardada.pode_esquecer() {
+            cx.background_spawn(async {
+                if let Err(erro) = Sessao::apagar(&pasta_local()) {
+                    registrar_falha("apagar a sessão", erro.into());
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// Apaga os dados locais. As abas e os Rascunhos só voltam ao disco quando algo mudar, ou ao
+    /// fechar o aplicativo.
+    pub(super) fn esquecer_sessao(&mut self, cx: &mut Context<Self>) -> Task<Result<(), Motivo>> {
+        cx.spawn(async move |janela, cx| {
+            loop {
+                let Ok(limpeza) = janela.update(cx, |janela, cx| {
+                    // Uma gravação em andamento traria a sessão de volta.
+                    (!janela.guardada.gravando).then(|| {
+                        janela.guardada.ultima = Some(janela.sessao(cx));
+                        let pedidos: Vec<_> = janela
+                            .abas
+                            .iter()
+                            .filter_map(|aba| {
+                                aba.documento
+                                    .update(cx, |documento, cx| documento.esquecer_rascunho(cx))
+                            })
+                            .collect();
+                        let perfil = janela.perfil.clone();
+                        cx.background_spawn(async move {
+                            // Todos, mesmo que um falhe.
+                            let rascunhos: Vec<_> =
+                                pedidos.into_iter().map(|pedido| pedido.atender()).collect();
+                            perfil.apagar_dados_locais().and(rascunhos.into_iter().collect())
+                        })
+                    })
+                }) else {
+                    return Ok(());
+                };
+                match limpeza {
+                    Some(limpeza) => return limpeza.await,
+                    None => cx.background_executor().timer(ESPERA_AO_FECHAR).await,
+                }
+            }
+        })
+    }
+
     fn guardar_rascunhos(
         &mut self,
         agora: bool,
@@ -381,7 +443,7 @@ impl Janela {
             // Sem as abas de antes, a sessão em disco continua valendo.
             if !restaurando
                 && let Ok(Some(gravacao)) =
-                    janela.update(cx, |janela, cx| janela.guardar_sessao(cx))
+                    janela.update(cx, |janela, cx| janela.guardar_sessao_ao_fechar(cx))
             {
                 gravacao.await;
             }
@@ -401,7 +463,7 @@ impl Janela {
             self.apagar_rascunho(&documento, cx);
         }
         let apagando = std::mem::take(&mut self.guardada.apagando);
-        let sessao = self.guardar_sessao(cx);
+        let sessao = self.guardar_sessao_ao_fechar(cx);
         cx.spawn_in(window, async move |_, cx| {
             for tarefa in apagando.into_iter().chain(sessao) {
                 tarefa.await;
@@ -423,6 +485,7 @@ impl Janela {
                 registrar_falha("guardar um Rascunho ao sair", motivo);
             }
         }
+        self.guardada.ultima = None;
         if let Some(sessao) = self.sessao_pendente(cx) {
             gravar_sessao(&sessao);
         }

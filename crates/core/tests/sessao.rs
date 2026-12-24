@@ -90,7 +90,7 @@ fn o_nome_do_rascunho_nao_sai_da_pasta() {
 #[test]
 fn o_registro_guarda_as_ocorrencias_mais_novas_em_ate_1_mb() {
     let pasta = tempfile::tempdir().unwrap();
-    let caminho = pasta.path().join("registro.log");
+    let caminho = pasta.path().join("registro.txt");
     fs::write(&caminho, "linha antiga\n".repeat(TAMANHO_DO_REGISTRO / 13)).unwrap();
     let registro = Registro::novo(pasta.path());
     let falha = Ocorrencia::Falha { operacao: "salvar", motivo: Motivo::DiscoCheio };

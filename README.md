@@ -89,7 +89,7 @@ Com o texto incompleto, o diagrama congela na última versão válida e aponta a
 | **Texto** | Cores por tipo de valor, números de linha, buscar e substituir. |
 | **Abas** | Vários arquivos em uma janela só: pelo menu, arrastando ou pelo Explorer. Os 10 últimos ficam em **Abrir recente**. |
 | **Arquivos** | UTF-8 e UTF-16, mantendo a codificação e o BOM. A gravação usa um arquivo temporário, para não corromper o original em caso de falha. |
-| **Aparência e idioma** | Tema claro ou escuro e interface em português ou inglês, conforme o Windows. |
+| **Aparência e idioma** | Tema claro ou escuro e interface em português ou inglês, conforme o Windows ou à sua escolha. A letra do texto vai de 10 a 24 px. |
 | **Privacidade** | Funciona sem internet. Nenhum dado é coletado. |
 
 ### Tamanho dos arquivos
@@ -124,8 +124,11 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Nova aba; fechar aba | <kbd>Ctrl</kbd>+<kbd>N</kbd>; <kbd>Ctrl</kbd>+<kbd>W</kbd> |
 | | Próxima aba; anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | | Salvar; salvar como | <kbd>Ctrl</kbd>+<kbd>S</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
+| | Configurações | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
 | | Desfazer; refazer | <kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
 | Texto | Buscar | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| | Tamanho da letra | <kbd>Ctrl</kbd>+roda, <kbd>Ctrl</kbd>+<kbd>+</kbd> e <kbd>Ctrl</kbd>+<kbd>-</kbd> |
+| | Tamanho padrão, 13 px | <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Diagrama | Linha anterior ou seguinte | <kbd>↑</kbd> <kbd>↓</kbd> |
 | | Entrar no ramo; voltar | <kbd>→</kbd>; <kbd>←</kbd> |
 | | Recolher ou expandir | <kbd>Espaço</kbd> |
@@ -208,7 +211,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [ ] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
 - [ ] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
-- [ ] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
+- [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
 - [ ] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
 - [ ] [Atualização pelo aplicativo](https://github.com/edalcin/openJSONeditor/issues/42)
 

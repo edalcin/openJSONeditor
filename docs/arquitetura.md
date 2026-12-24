@@ -79,7 +79,7 @@ C4Component
 | arquivos | mundo externo | Leitura, codificação, gravação segura, comparação com o disco e vigia das pastas |
 | instância | mundo externo | Primeira execução, ou entrega dos caminhos à que já existe |
 | diálogo | mundo externo | "Abrir" do Windows e a pasta Documentos |
-| perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log |
+| perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log. Confere e edita o arquivo de preferências pela **análise** e pela **edição** |
 | atualização | mundo externo | Consulta, download, SHA-256 e `msiexec` |
 | idioma | mundo externo | Idioma de exibição do Windows e a tradução que ele escolhe |
 
@@ -145,7 +145,7 @@ sequenceDiagram
 - **Diálogo "Abrir":** próprio, por COM, porque o do gpui não aceita a pasta em que começa. Roda em uma thread só dele.
 - **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema. O WinHTTP roda em modo assíncrono por dentro da função síncrona, para que o cancelamento funcione mesmo com o servidor parado. HTTP sem TLS só é aceito em `127.0.0.1`, para os testes.
 - **Fim da sessão do Windows:** o gpui encerra o processo sem esperar tarefas. Por isso, os últimos Rascunhos são gravados ali mesmo, na thread da interface.
-- **Log:** `registro.log`, até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
+- **Log:** `registro.txt`, até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
 
 ## Testes e desempenho
 

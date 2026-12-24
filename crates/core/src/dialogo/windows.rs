@@ -14,8 +14,8 @@ use windows::{
         },
         UI::Shell::{
             FOLDERID_Documents, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
-            FileOpenDialog, IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT,
-            SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
+            FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem,
+            KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
         },
     },
     core::{HSTRING, PWSTR, Result},
@@ -39,16 +39,24 @@ impl Drop for Com {
     }
 }
 
-pub(super) fn escolher_arquivos(dono: isize, pasta: Option<&Path>) -> Result<Vec<PathBuf>> {
+#[derive(Clone, Copy)]
+pub(super) enum Alvo {
+    Arquivos,
+    Pasta,
+}
+
+pub(super) fn escolher(dono: isize, pasta: Option<&Path>, alvo: Alvo) -> Result<Vec<PathBuf>> {
     // Declarado antes, para ser o último a sair.
     let _com = Com::novo()?;
     // SAFETY: o COM está ligado nesta thread.
     let dialogo: IFileOpenDialog =
         unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)? };
+    let opcoes = match alvo {
+        Alvo::Arquivos => FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
+        Alvo::Pasta => FOS_PICKFOLDERS | FOS_PATHMUSTEXIST,
+    };
     // SAFETY: a interface é válida.
-    unsafe {
-        dialogo.SetOptions(FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM)?;
-    }
+    unsafe { dialogo.SetOptions(opcoes | FOS_FORCEFILESYSTEM)? };
     // Uma pasta que sumiu só deixa o diálogo onde o Windows quiser.
     if let Some(pasta) = pasta {
         // SAFETY: o texto vive durante a chamada, e a interface é válida.

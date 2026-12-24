@@ -2,6 +2,7 @@
 
 use super::{PASSO_DA_SETA, Revelar, VisaoDoDiagrama, desenho::Destaques};
 use crate::documento::DiagramaTrocado;
+use crate::preferencias::em_uso;
 use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
 use openjsoneditor_core::{
     analise::Tipo,
@@ -171,8 +172,9 @@ impl VisaoDoDiagrama {
         });
         self.marca = None;
         let no_texto = documento.texto().focus_handle(cx).is_focused(window);
+        let segue = no_texto && em_uso(cx).seguir_cursor;
         let a_revelar = self.a_revelar.take();
-        self.seguir_cursor(no_texto || a_revelar == Some(Revelar::Cursor), cx);
+        self.seguir_cursor(segue || a_revelar == Some(Revelar::Cursor), cx);
         self.vista_restaurada = false;
         if let Some(a_revelar) = a_revelar {
             self.revelar(a_revelar, cx);

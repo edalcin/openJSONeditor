@@ -6,6 +6,7 @@
 pub mod analise;
 pub mod arquivo;
 pub mod atualizacao;
+pub mod barra_de_titulo;
 pub mod conteudo;
 pub mod cor;
 pub mod dialogo;

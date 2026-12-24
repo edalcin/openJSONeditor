@@ -38,6 +38,9 @@ menu:
   fechar_aba:
     pt-BR: "Fechar aba"
     en: "Close tab"
+  configuracoes:
+    pt-BR: "Configurações…"
+    en: "Settings…"
 abas:
   fechar:
     pt-BR: "Fechar “%{nome}”"
@@ -65,6 +68,118 @@ preferencias:
   invalidas:
     pt-BR: "O arquivo de preferências tem itens inválidos. Valem os padrões no lugar deles, e o arquivo foi mantido."
     en: "The preferences file has invalid items. Defaults are used in their place, and the file was kept."
+  nao_gravou:
+    pt-BR: "Não foi possível gravar as preferências. A mudança vale só até fechar o aplicativo."
+    en: "Preferences could not be saved. The change only lasts until you close the app."
+configuracoes:
+  titulo:
+    pt-BR: "Configurações"
+    en: "Settings"
+  geral:
+    pt-BR: "Geral"
+    en: "General"
+  idioma:
+    pt-BR: "Idioma"
+    en: "Language"
+  tema:
+    pt-BR: "Tema"
+    en: "Theme"
+  do_windows:
+    pt-BR: "Seguir o Windows"
+    en: "Follow Windows"
+  claro:
+    pt-BR: "Claro"
+    en: "Light"
+  escuro:
+    pt-BR: "Escuro"
+    en: "Dark"
+  pasta_padrao:
+    pt-BR: "Pasta padrão"
+    en: "Default folder"
+  documentos:
+    pt-BR: "Documentos"
+    en: "Documents"
+  escolher_pasta:
+    pt-BR: "Escolher pasta…"
+    en: "Choose folder…"
+  usar_pasta_padrao:
+    pt-BR: "Usar a pasta padrão"
+    en: "Use the default folder"
+  edicao:
+    pt-BR: "Edição"
+    en: "Editing"
+  restaurar_abas:
+    pt-BR: "Restaurar as abas e as alterações não salvas ao abrir"
+    en: "Restore tabs and unsaved changes on startup"
+  seguir_cursor:
+    pt-BR: "A vista do Diagrama segue o cursor do Texto"
+    en: "The diagram view follows the text cursor"
+  cores_por_chave:
+    pt-BR: "Cor do cabeçalho dos Nós pelo nome da chave"
+    en: "Color node headers by key name"
+  letra:
+    pt-BR: "Letra do Texto"
+    en: "Text font size"
+  diminuir_letra:
+    pt-BR: "Diminuir a letra do Texto"
+    en: "Decrease text font size"
+  aumentar_letra:
+    pt-BR: "Aumentar a letra do Texto"
+    en: "Increase text font size"
+  sistema:
+    pt-BR: "Sistema"
+    en: "System"
+  versao:
+    pt-BR: "Versão instalada: %{versao}"
+    en: "Installed version: %{versao}"
+  tornar_padrao:
+    pt-BR: "Tornar padrão para .json"
+    en: "Make default for .json"
+  dados:
+    pt-BR: "Dados"
+    en: "Data"
+  abrir_preferencias:
+    pt-BR: "Abrir arquivo de preferências"
+    en: "Open preferences file"
+  abrir_registro:
+    pt-BR: "Abrir registro de falhas"
+    en: "Open failure log"
+  registro_vazio:
+    pt-BR: "Nenhuma falha registrada"
+    en: "No failures logged"
+  registro_vazio_detalhe:
+    pt-BR: "O registro é criado quando algo falha."
+    en: "The log is created when something fails."
+  limpar:
+    pt-BR: "Limpar dados locais"
+    en: "Clear local data"
+  limpar_pergunta:
+    pt-BR: "Limpar os dados locais?"
+    en: "Clear local data?"
+  limpar_explicacao:
+    pt-BR: "Apaga os arquivos recentes, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
+    en: "Erases recent files, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
+  limpar_confirma:
+    pt-BR: "Limpar"
+    en: "Clear"
+  limpou:
+    pt-BR: "Dados locais apagados."
+    en: "Local data cleared."
+  nao_limpou:
+    pt-BR: "Não foi possível apagar todos os dados locais."
+    en: "Some local data could not be cleared."
+  padroes_botao:
+    pt-BR: "Restaurar padrões"
+    en: "Restore defaults"
+  padroes_pergunta:
+    pt-BR: "Restaurar os padrões?"
+    en: "Restore defaults?"
+  padroes_explicacao:
+    pt-BR: "Todas as preferências voltam ao valor padrão."
+    en: "All preferences go back to their default values."
+  padroes:
+    pt-BR: "Restaurar"
+    en: "Restore"
 dialogo:
   cancelar:
     pt-BR: "Cancelar"
@@ -326,6 +441,12 @@ aviso:
   muito_profundo:
     pt-BR: "mais de 512 níveis de aninhamento"
     en: "more than 512 levels of nesting"
+  preferencia_invalida:
+    pt-BR: "valor inválido para esta preferência; continua valendo o anterior"
+    en: "invalid value for this preference; the previous one stays in use"
+  preferencia_desconhecida:
+    pt-BR: "esta preferência não existe"
+    en: "unknown preference"
 
 tipo:
   objeto:

@@ -2,89 +2,27 @@
 //!
 //! As pastas entram por parâmetro. Todas são criadas na primeira gravação.
 
+mod preferencias;
 mod registro;
 mod sessao;
 
 use crate::arquivo::{self, FalhaAoAbrir, FalhaAoGravar, Motivo, mesmo_caminho};
 use serde_json::{Map, Value, json};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
+pub use preferencias::{Leitura, Preferencias, TAMANHOS_DA_LETRA, Tema};
 pub use registro::{Ocorrencia, Registro, TAMANHO_DO_REGISTRO};
 pub use sessao::{AbaGuardada, Rascunho, Rascunhos, Sessao};
 
 /// Quantos arquivos recentes são lembrados.
 pub const RECENTES: usize = 10;
 
-const ARQUIVO_DE_PREFERENCIAS: &str = "preferencias.json";
 const ARQUIVO_DE_RECENTES: &str = "recentes.json";
-const PASTA_PADRAO: &str = "pastaPadrao";
-const RESTAURAR_ABAS: &str = "restaurarAbas";
 const ARQUIVOS: &str = "arquivos";
 const ULTIMA_PASTA: &str = "ultimaPasta";
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Preferencias {
-    /// Onde "Abrir" e "Salvar como" começam na falta de outra. Ausente, vale Documentos.
-    pub pasta_padrao: Option<PathBuf>,
-    /// Trazer de volta as abas e as alterações não salvas. Desligada, nenhum Rascunho é gravado.
-    pub restaurar_abas: bool,
-}
-
-impl Default for Preferencias {
-    fn default() -> Self {
-        Self { pasta_padrao: None, restaurar_abas: true }
-    }
-}
-
-/// O que foi encontrado no arquivo de preferências.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Leitura {
-    Ausente,
-    /// O arquivo, ou algum item dele, não pôde ser usado, e valem os padrões no lugar.
-    Invalida,
-    Valida,
-}
-
-impl Preferencias {
-    pub fn ler(pasta: &Path) -> (Self, Leitura) {
-        let padrao = Self::default();
-        let mut itens = match ler_objeto(&pasta.join(ARQUIVO_DE_PREFERENCIAS)) {
-            Ok(Some(itens)) => itens,
-            Ok(None) => return (padrao, Leitura::Ausente),
-            Err(()) => return (padrao, Leitura::Invalida),
-        };
-        let pasta_padrao = match itens.remove(PASTA_PADRAO) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(pasta)) => Ok(Some(pasta.into())),
-            Some(_) => Err(()),
-        };
-        let restaurar_abas = match itens.remove(RESTAURAR_ABAS) {
-            None => Ok(padrao.restaurar_abas),
-            Some(Value::Bool(restaurar)) => Ok(restaurar),
-            Some(_) => Err(()),
-        };
-        let valida = pasta_padrao.is_ok() && restaurar_abas.is_ok();
-        let lidas = Self {
-            pasta_padrao: pasta_padrao.unwrap_or_default(),
-            restaurar_abas: restaurar_abas.unwrap_or(padrao.restaurar_abas),
-        };
-        (lidas, if valida { Leitura::Valida } else { Leitura::Invalida })
-    }
-
-    /// Grava as preferências e mantém os itens do arquivo que esta versão não conhece.
-    ///
-    /// Um arquivo que não é um objeto JSON é substituído.
-    pub fn gravar(&self, pasta: &Path, recuperacao: &Path) -> Result<(), FalhaAoGravar> {
-        let caminho = pasta.join(ARQUIVO_DE_PREFERENCIAS);
-        let mut itens = ler_objeto(&caminho).ok().flatten().unwrap_or_default();
-        itens.insert(PASTA_PADRAO.into(), json!(self.pasta_padrao));
-        itens.insert(RESTAURAR_ABAS.into(), json!(self.restaurar_abas));
-        gravar_objeto(&caminho, itens, recuperacao)
-    }
-}
 
 /// Últimos arquivos abertos ou salvos, do mais novo ao mais antigo.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -136,6 +74,12 @@ impl Recentes {
     pub fn limpar(&mut self) {
         self.arquivos.clear();
     }
+
+    /// Esquece tudo, também em disco.
+    pub fn apagar(&mut self, pasta: &Path) -> io::Result<()> {
+        *self = Self::default();
+        ignorar_ausente(fs::remove_file(pasta.join(ARQUIVO_DE_RECENTES)))
+    }
 }
 
 /// `None` se o arquivo não existe, e erro se não dá para ler um objeto JSON nele.
@@ -157,4 +101,11 @@ fn gravar_objeto(
     }
     let texto = format!("{:#}\n", Value::Object(itens));
     arquivo::gravar(caminho, texto.as_bytes(), recuperacao)
+}
+
+fn ignorar_ausente(resultado: io::Result<()>) -> io::Result<()> {
+    resultado.or_else(|erro| match erro.kind() {
+        io::ErrorKind::NotFound => Ok(()),
+        _ => Err(erro),
+    })
 }

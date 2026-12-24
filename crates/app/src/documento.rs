@@ -3,7 +3,7 @@
 mod disco;
 mod rascunho;
 
-use crate::janela::nome_de;
+use crate::{janela::nome_de, perfil::e_das_preferencias};
 use disco::Disco;
 pub use disco::{Conferido, FalhaAoSalvar, NoDisco};
 use gpui_kit::{
@@ -22,6 +22,7 @@ use openjsoneditor_core::{
     conteudo::{Conteudo, Mudanca, avancar, recuar},
     edicao::{Recusa, Troca},
     layout::{Contagem, Diagrama, Rotulos},
+    perfil::Preferencias,
     projecao::{Cores, Dobras, Limite, Projecao, TAMANHO_FLUIDO, TipoDeNo},
     selecao::Alvo,
 };
@@ -539,6 +540,7 @@ impl Documento {
                 pedido.mudancas = self.mudancas.clone();
                 let texto = texto.text().clone();
                 let cancelar = cancelar.clone();
+                let preferencias = self.identidade().is_some_and(e_das_preferencias);
                 let espera = (self.versao > 0 && texto.len() > TAMANHO_FLUIDO)
                     .then(|| cx.background_executor().timer(ESPERA_DO_TEXTO_GRANDE));
                 cx.background_spawn(async move {
@@ -548,7 +550,9 @@ impl Documento {
                     if cancelar.load(Ordering::Relaxed) {
                         return Err(Falha::Cancelada);
                     }
-                    let conteudo = Conteudo::analisar(String::from(&texto), &cancelar)?;
+                    let analisar =
+                        if preferencias { Preferencias::analisar } else { Conteudo::analisar };
+                    let conteudo = analisar(String::from(&texto), &cancelar)?;
                     pedido.executar(Arc::new(conteudo), &cancelar)
                 })
             }
@@ -606,16 +610,30 @@ impl Documento {
             let _ = documento.update(cx, |documento, cx| {
                 documento.mostrar_analise(Err(erro));
                 if documento.diagrama.is_none() && documento.limite.is_none() {
-                    let vazio = Diagrama::novo(
-                        Projecao::sem_conteudo(),
-                        rotulos(documento.nome()),
-                        &AtomicBool::new(false),
-                    );
-                    documento.diagrama = vazio.map(Arc::new);
+                    documento.diagrama = documento.diagrama_vazio();
                 }
                 cx.notify();
             });
         }));
+    }
+
+    /// O que aparece no lugar do Diagrama de um Documento que só teve versões com Erro.
+    fn diagrama_vazio(&self) -> Option<Arc<Diagrama>> {
+        let projecao = Projecao::sem_conteudo();
+        let vazio = Diagrama::novo(projecao, rotulos(self.nome()), &AtomicBool::new(false));
+        vazio.map(Arc::new)
+    }
+
+    /// Refaz os textos do Diagrama no idioma atual.
+    pub fn traduzir(&mut self, cx: &mut Context<Self>) {
+        let Some(diagrama) = &self.diagrama else { return };
+        let sem_itens = diagrama.projecao().conteudo().estrutura().raiz().is_none();
+        if sem_itens && self.erro().is_some() {
+            self.diagrama = self.diagrama_vazio();
+            cx.notify();
+        } else {
+            self.redobrar(cx);
+        }
     }
 
     fn mostrar_analise(&mut self, analise: Result<Arc<Conteudo>, Erro>) {

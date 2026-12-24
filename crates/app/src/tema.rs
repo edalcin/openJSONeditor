@@ -1,5 +1,6 @@
 //! Cores do conteúdo do JSON sobre os temas padrão do GPUI Kit.
 
+use crate::preferencias::em_uso;
 use gpui_kit::{
     App, Hsla,
     component::{ActiveTheme as _, Theme, ThemeConfig, highlighter::ThemeStyle},
@@ -84,6 +85,7 @@ impl CoresDoDiagrama {
         let tema = cx.theme();
         let cores = if tema.mode.is_dark() { &ESCURO } else { &CLARO };
         let cor = |cor: u32| Hsla::from(rgb(cor));
+        let cabecalho_da_raiz = cor(cores.cabecalho_da_raiz);
         Self {
             fundo: tema.background,
             chave: cor(cores.chave),
@@ -98,8 +100,11 @@ impl CoresDoDiagrama {
             esmaecido: cor(cores.esmaecido),
             conexao: cor(cores.conexao),
             destaque: cor(cores.destaque),
-            cabecalho_da_raiz: cor(cores.cabecalho_da_raiz),
-            cabecalhos: cores.cabecalhos.map(cor),
+            cabecalho_da_raiz,
+            cabecalhos: match em_uso(cx).cores_por_chave {
+                true => cores.cabecalhos.map(cor),
+                false => [cabecalho_da_raiz; 8],
+            },
         }
     }
 

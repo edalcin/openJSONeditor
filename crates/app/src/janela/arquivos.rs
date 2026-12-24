@@ -8,7 +8,8 @@ use super::{
 };
 use crate::{
     documento::{Documento, FalhaAoSalvar, Origem},
-    perfil::registrar_falha,
+    perfil::{e_das_preferencias, registrar_falha},
+    preferencias::{em_uso, identificador},
 };
 use gpui_kit::{
     component::{WindowExt as _, notification::Notification},
@@ -18,7 +19,6 @@ use openjsoneditor_core::{
     arquivo::{self, FalhaAoAbrir, FalhaAoGravar, mesmo_caminho},
     dialogo,
 };
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rust_i18n::t;
 use std::{
     cell::RefCell,
@@ -32,17 +32,13 @@ impl Janela {
         if self.escolhendo {
             return;
         }
-        let Ok(RawWindowHandle::Win32(dono)) =
-            HasWindowHandle::window_handle(window).map(|dono| dono.as_raw())
-        else {
-            return;
-        };
+        let Some(dono) = identificador(window) else { return };
         self.escolhendo = true;
-        let dono = dono.hwnd.get();
         let perfil = self.perfil.clone();
         let do_documento = pasta_de(self.documento().read(cx));
+        let padrao = em_uso(cx).pasta_padrao.clone();
         let escolha = cx.background_spawn(async move {
-            let pasta = perfil.pasta_inicial(do_documento.as_deref());
+            let pasta = perfil.pasta_inicial(do_documento, padrao);
             dialogo::escolher_arquivos(dono, pasta.as_deref())
         });
         cx.spawn_in(window, async move |janela, cx| {
@@ -189,8 +185,8 @@ impl Janela {
         };
         let perfil = self.perfil.clone();
         let do_documento = pasta_de(atual);
-        let pasta =
-            cx.background_spawn(async move { perfil.pasta_inicial(do_documento.as_deref()) });
+        let padrao = em_uso(cx).pasta_padrao.clone();
+        let pasta = cx.background_spawn(async move { perfil.pasta_inicial(do_documento, padrao) });
         cx.spawn_in(window, async move |janela, cx| {
             let pasta = pasta.await.unwrap_or_default();
             let Ok(escolha) = cx.update(|_, cx| cx.prompt_for_new_path(&pasta, Some(&nome))) else {
@@ -247,6 +243,9 @@ impl Janela {
                     // Outro programa pode ter mudado o arquivo durante a gravação.
                     janela.conferir(documento.clone(), window, cx);
                     janela.registrar_recente(&caminho, cx);
+                    if documento.read(cx).identidade().is_some_and(e_das_preferencias) {
+                        janela.reler_preferencias(window, cx);
+                    }
                     if documento.read(cx).vazio(cx) {
                         let aviso = Notification::warning(t!("arquivo.salvo_vazio"));
                         window.push_notification(aviso, cx);

@@ -1,6 +1,6 @@
 //! Abas da última sessão e Rascunhos dos Documentos com alterações não salvas.
 
-use super::{gravar_objeto, ler_objeto};
+use super::{gravar_objeto, ignorar_ausente, ler_objeto};
 use crate::arquivo::{Codificacao, FalhaAoGravar, Versao, escrever_novo, mesmo_caminho};
 use serde_json::{Map, Value, json};
 use std::{
@@ -110,13 +110,6 @@ fn em_json(caminho: Option<&Path>) -> Option<&str> {
     caminho.and_then(Path::to_str)
 }
 
-fn ignorar_ausente(resultado: io::Result<()>) -> io::Result<()> {
-    resultado.or_else(|erro| match erro.kind() {
-        io::ErrorKind::NotFound => Ok(()),
-        _ => Err(erro),
-    })
-}
-
 /// De onde veio o Documento de um Rascunho. Fica junto do Texto, para valer sem a sessão.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rascunho {
@@ -187,6 +180,13 @@ impl Rascunhos {
                 let _ = fs::remove_file(caminho);
             }
         }
+    }
+
+    /// Apaga todos, inclusive os que nenhuma aba usa. Tenta cada um, e devolve a primeira falha.
+    pub fn apagar_todos(&self) -> io::Result<()> {
+        self.limpar_restos();
+        let tentativas: Vec<_> = self.nomes().iter().map(|nome| self.apagar(nome)).collect();
+        tentativas.into_iter().collect()
     }
 
     fn cabecalho(&self, nome: &str) -> io::Result<Rascunho> {

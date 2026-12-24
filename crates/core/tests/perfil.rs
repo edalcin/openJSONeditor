@@ -1,46 +1,155 @@
 //! Preferências e recentes, em pastas temporárias.
 
-use openjsoneditor_core::perfil::{Leitura, Preferencias, RECENTES, Recentes};
-use std::{fs, path::Path};
+use openjsoneditor_core::{
+    analise::TipoDeAviso,
+    arquivo::Motivo,
+    idioma::Idioma,
+    perfil::{
+        Leitura, Ocorrencia, Preferencias, RECENTES, Rascunho, Rascunhos, Recentes, Registro, Tema,
+    },
+};
+use std::{fs, path::Path, sync::atomic::AtomicBool};
 
-fn preferencias_com(conteudo: &str) -> (Preferencias, Leitura) {
+/// Preferências em que nenhum item tem o valor padrão.
+fn outras() -> Preferencias {
+    Preferencias {
+        idioma: Some(Idioma::Ingles),
+        tema: Some(Tema::Escuro),
+        pasta_padrao: Some(r"C:\Dados\ação".into()),
+        restaurar_abas: false,
+        seguir_cursor: false,
+        cores_por_chave: false,
+        tamanho_da_letra: 20,
+    }
+}
+
+fn ler_de(conteudo: &str, em_uso: &Preferencias) -> (Preferencias, Leitura) {
     let pasta = tempfile::tempdir().unwrap();
-    fs::write(pasta.path().join("preferencias.json"), conteudo).unwrap();
-    let lidas = Preferencias::ler(pasta.path());
-    let depois = fs::read_to_string(pasta.path().join("preferencias.json")).unwrap();
-    assert_eq!(depois, conteudo, "ler não muda o arquivo");
+    let arquivo = Preferencias::caminho(pasta.path());
+    fs::write(&arquivo, conteudo).unwrap();
+    let lidas = Preferencias::ler(pasta.path(), em_uso);
+    assert_eq!(fs::read_to_string(arquivo).unwrap(), conteudo, "ler não muda o arquivo");
     lidas
+}
+
+fn gravar_em(conteudo: &str, preferencias: &Preferencias) -> String {
+    let pasta = tempfile::tempdir().unwrap();
+    let arquivo = Preferencias::caminho(pasta.path());
+    fs::write(&arquivo, conteudo).unwrap();
+    preferencias.gravar(pasta.path(), pasta.path()).unwrap();
+    let padrao = Preferencias::default();
+    let lidas = Preferencias::ler(pasta.path(), &padrao);
+    assert_eq!(lidas, (preferencias.clone(), Leitura::Valida), "{conteudo}");
+    fs::read_to_string(arquivo).unwrap()
 }
 
 #[test]
 fn preferencias_voltam_como_foram_gravadas() {
     let raiz = tempfile::tempdir().unwrap();
     let pasta = raiz.path().join("ainda não existe");
-    assert_eq!(Preferencias::ler(&pasta), (Preferencias::default(), Leitura::Ausente));
-
-    let preferencias =
-        Preferencias { pasta_padrao: Some(r"C:\Dados\ação".into()), restaurar_abas: false };
-    preferencias.gravar(&pasta, raiz.path()).unwrap();
-    assert_eq!(Preferencias::ler(&pasta), (preferencias, Leitura::Valida));
-}
-
-#[test]
-fn preferencias_invalidas_dao_lugar_aos_padroes() {
-    for conteudo in ["", "{", "[]", "{\"pastaPadrao\": 3}", "{\"restaurarAbas\": 1}"] {
-        let esperado = (Preferencias::default(), Leitura::Invalida);
-        assert_eq!(preferencias_com(conteudo), esperado, "{conteudo}");
+    let padrao = Preferencias::default();
+    assert_eq!(Preferencias::ler(&pasta, &padrao), (padrao.clone(), Leitura::Ausente));
+    for preferencias in [outras(), padrao.clone()] {
+        preferencias.gravar(&pasta, raiz.path()).unwrap();
+        assert_eq!(Preferencias::ler(&pasta, &outras()), (preferencias, Leitura::Valida));
     }
 }
 
 #[test]
-fn gravar_preferencias_mantem_itens_desconhecidos() {
+fn um_arquivo_inutil_mantem_as_preferencias_em_uso() {
+    for conteudo in ["", "{", "[]", "3"] {
+        assert_eq!(ler_de(conteudo, &outras()), (outras(), Leitura::Invalida), "{conteudo}");
+        gravar_em(conteudo, &outras());
+    }
+}
+
+type Mudar = fn(&mut Preferencias);
+
+#[test]
+fn um_item_invalido_mantem_so_o_seu_valor_em_uso() {
+    let em_uso = outras();
+    let casos: [(&str, Mudar); 9] = [
+        (r#""idioma": "fr""#, |p| p.idioma = outras().idioma),
+        (r#""tema": null"#, |p| p.tema = outras().tema),
+        (r#""pastaPadrao": 3"#, |p| p.pasta_padrao = outras().pasta_padrao),
+        (r#""restaurarAbas": 1"#, |p| p.restaurar_abas = false),
+        (r#""vistaSegueCursor": "não""#, |p| p.seguir_cursor = false),
+        (r#""coresPorChave": []"#, |p| p.cores_por_chave = false),
+        (r#""tamanhoDaLetra": 9"#, |p| p.tamanho_da_letra = 20),
+        (r#""tamanhoDaLetra": 25"#, |p| p.tamanho_da_letra = 20),
+        (r#""tamanhoDaLetra": 269"#, |p| p.tamanho_da_letra = 20),
+    ];
+    for (item, manter) in casos {
+        // O que não está no arquivo volta ao padrão.
+        let mut esperadas = Preferencias::default();
+        manter(&mut esperadas);
+        let lidas = ler_de(&format!("{{{item}}}"), &em_uso);
+        assert_eq!(lidas, (esperadas, Leitura::Invalida), "{item}");
+    }
+}
+
+#[test]
+fn gravar_preferencias_so_troca_o_que_mudou() {
+    let antes = "{\r\n  // Para apresentações\r\n  \"tamanhoDaLetra\": 18, // px\r\n  \
+                 \"deOutraVersao\": [1, 2],\r\n  \"idioma\": \"windows\", \"tema\": \"claro\",\r\n  \
+                 \"pastaPadrao\": null, \"restaurarAbas\": true,\r\n  \
+                 \"vistaSegueCursor\": true, \"coresPorChave\": true,\r\n}";
+    let preferencias = Preferencias { tamanho_da_letra: 24, ..Default::default() };
+    let depois = gravar_em(antes, &preferencias);
+    assert_eq!(depois, antes.replace("18", "24").replace("claro", "windows"));
+}
+
+#[test]
+fn gravar_preferencias_completa_as_que_faltam() {
+    for conteudo in ["{}", r#"{"deOutraVersao": [1, 2]}"#, "{\n  \"tema\": \"claro\"\n}\n"] {
+        let depois = gravar_em(conteudo, &outras());
+        assert_eq!(depois.contains("deOutraVersao"), conteudo.contains("deOutraVersao"));
+    }
+}
+
+#[test]
+fn preferencias_que_nao_valem_geram_avisos_no_trecho() {
+    let texto = r#"{"tema": "verde", "tamanhoDaLetra": 13, "tamanho": 1, "restaurarAbas": 0,}"#;
+    let conteudo = Preferencias::analisar(texto.into(), &AtomicBool::new(false)).unwrap();
+    let avisos = conteudo.estrutura().avisos().iter();
+    let avisos: Vec<_> =
+        avisos.map(|aviso| (aviso.tipo, &texto[aviso.trecho.intervalo()])).collect();
+    assert_eq!(
+        avisos,
+        [
+            (TipoDeAviso::PreferenciaInvalida, r#""verde""#),
+            (TipoDeAviso::PreferenciaDesconhecida, r#""tamanho""#),
+            (TipoDeAviso::PreferenciaInvalida, "0"),
+            (TipoDeAviso::NaoEstrito, ","),
+        ]
+    );
+}
+
+#[test]
+fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     let pasta = tempfile::tempdir().unwrap();
-    let arquivo = pasta.path().join("preferencias.json");
-    fs::write(&arquivo, r#"{"deOutraVersao": [1, 2]}"#).unwrap();
-    Preferencias::default().gravar(pasta.path(), pasta.path()).unwrap();
-    let gravado: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(arquivo).unwrap()).unwrap();
-    assert_eq!(gravado["deOutraVersao"], serde_json::json!([1, 2]));
+    let local = pasta.path();
+    let mut recentes = Recentes::default();
+    recentes.registrar(Path::new(r"C:\Dados\a.json"));
+    recentes.gravar(local, local).unwrap();
+    let rascunhos = Rascunhos::em(local);
+    for nome in ["um", "dois"] {
+        rascunhos.gravar(nome, &Rascunho::default(), ["{}"].into_iter()).unwrap();
+    }
+    let registro = Registro::novo(local);
+    registro.escrever(Ocorrencia::Falha { operacao: "abrir", motivo: Motivo::EmUso }).unwrap();
+
+    // A segunda vez não encontra nada, e não falha.
+    for _ in 0..2 {
+        recentes.apagar(local).unwrap();
+        rascunhos.apagar_todos().unwrap();
+        registro.apagar().unwrap();
+        assert_eq!(recentes, Recentes::default());
+        let restantes = fs::read_dir(local).unwrap().map(|item| item.unwrap().path());
+        let arquivos: Vec<_> = restantes.filter(|caminho| caminho.is_file()).collect();
+        assert!(arquivos.is_empty(), "{arquivos:?}");
+        assert_eq!(fs::read_dir(local.join("rascunhos")).unwrap().count(), 0);
+    }
 }
 
 #[test]

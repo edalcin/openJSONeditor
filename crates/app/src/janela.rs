@@ -2,13 +2,15 @@
 
 mod aba;
 mod arquivos;
+mod configuracoes;
 mod disco;
 mod pergunta;
 mod sessao;
 
 use crate::{
     documento::{Documento, NoDisco},
-    perfil::Perfil,
+    perfil::{Perfil, gravar_preferencias},
+    preferencias::{aplicar_tema, em_uso},
 };
 use aba::{Aba, nome_na_aba};
 use async_channel::Receiver;
@@ -16,7 +18,7 @@ use disco::Vigias;
 use gpui_kit::{
     assets::IconName,
     component::{
-        ActiveTheme as _, Icon, Sizable as _, Theme, WindowExt as _,
+        ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         input::Editor,
         live_region::LiveRegion,
@@ -45,17 +47,24 @@ actions!(
         FecharAba,
         ProximaAba,
         AbaAnterior,
-        LimparRecentes
+        LimparRecentes,
+        Configurar,
+        AumentarLetra,
+        DiminuirLetra,
+        LetraPadrao
     ]
 );
 
 /// Largura a partir da qual o nome de uma aba é cortado.
 const LARGURA_DA_ABA: Pixels = px(240.);
 
+/// Contexto das teclas que só valem no Texto.
+const NO_TEXTO: &str = "Texto";
+
 /// O que fazer na janela depois de uma pergunta ou de uma gravação.
 type Acao = Box<dyn FnOnce(&mut Janela, &mut Window, &mut Context<Janela>)>;
 
-/// Teclas válidas em toda a janela.
+/// Teclas da janela e do Texto.
 pub fn instalar_teclas(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-n", Nova, None),
@@ -65,6 +74,12 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("ctrl-w", FecharAba, None),
         KeyBinding::new("ctrl-tab", ProximaAba, None),
         KeyBinding::new("ctrl-shift-tab", AbaAnterior, None),
+        KeyBinding::new("ctrl-,", Configurar, None),
+        KeyBinding::new("ctrl-+", AumentarLetra, Some(NO_TEXTO)),
+        KeyBinding::new("ctrl-shift-+", AumentarLetra, Some(NO_TEXTO)),
+        KeyBinding::new("ctrl-=", AumentarLetra, Some(NO_TEXTO)),
+        KeyBinding::new("ctrl--", DiminuirLetra, Some(NO_TEXTO)),
+        KeyBinding::new("ctrl-0", LetraPadrao, Some(NO_TEXTO)),
     ]);
 }
 
@@ -81,6 +96,8 @@ pub struct Janela {
     escolhendo: bool,
     guardada: Guardada,
     vigias: Vigias,
+    /// Linhas da roda do mouse, com `Ctrl`, que ainda não mudaram o tamanho da letra.
+    roda: f32,
     _assinaturas: [Subscription; 3],
 }
 
@@ -93,11 +110,12 @@ impl Janela {
     pub fn nova(
         arquivos: Vec<PathBuf>,
         pedidos: Option<Receiver<Vec<PathBuf>>>,
+        preferencias: Leitura,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let aparencia = cx.observe_window_appearance(window, |_, window, cx| {
-            Theme::sync_system_appearance(Some(window), cx);
+            aplicar_tema(Some(window), cx);
         });
         let janela = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -106,25 +124,27 @@ impl Janela {
         let ativacao = cx.observe_window_activation(window, |janela, window, cx| {
             if window.is_window_active() {
                 janela.conferir_arquivos(window, cx);
+                janela.aplicar_idioma(window, cx);
             }
         });
         // Ao sair do Windows, não há tempo para mais nada depois disto.
         let saida = cx.on_app_quit(|janela, cx| {
             janela.guardar_ao_sair(cx);
+            let _ = gravar_preferencias();
             async {}
         });
-        let (perfil, preferencias) = Perfil::abrir();
-        let guardada = Guardada::nova(pedidos.is_some(), perfil.restaurar_abas());
+        let guardada = Guardada::nova(pedidos.is_some(), em_uso(cx).restaurar_abas);
         let mut janela = Self {
             abas: vec![Aba::nova(1, window, cx)],
             ativa: 0,
             rolagem_das_abas: ScrollHandle::new(),
-            perfil,
+            perfil: Perfil::abrir(),
             titulo: String::new(),
             abrindo: Vec::new(),
             escolhendo: false,
             guardada,
             vigias: Vigias::novas(window, cx),
+            roda: 0.,
             _assinaturas: [aparencia, ativacao, saida],
         };
         janela.ativar(0, window, cx);
@@ -297,7 +317,47 @@ impl Janela {
                     .menu(t!("menu.salvar_tudo"), Box::new(SalvarTudo))
                     .separator()
                     .menu(t!("menu.fechar_aba"), Box::new(FecharAba))
+                    .separator()
+                    .menu(t!("menu.configuracoes"), Box::new(Configurar))
             })
+    }
+
+    fn area_do_texto(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let janela = cx.weak_entity();
+        // Antes do editor, que rolaria o Texto com a mesma roda.
+        let roda = canvas(
+            |area, window, _| window.insert_hitbox(area, HitboxBehavior::Normal),
+            move |_, area, window, _| {
+                window.on_mouse_event(move |evento: &ScrollEvent, fase, window, cx| {
+                    if fase.capture() && evento.modifiers.control && area.is_hovered(window) {
+                        cx.stop_propagation();
+                        let _ = janela.update(cx, |janela, cx| {
+                            janela.rolar_letra(evento.delta, window, cx);
+                        });
+                    }
+                });
+            },
+        );
+        div()
+            .key_context(NO_TEXTO)
+            .relative()
+            .size_full()
+            .on_action(cx.listener(|janela, _: &AumentarLetra, window, cx| {
+                janela.mudar_letra(Some(1), window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &DiminuirLetra, window, cx| {
+                janela.mudar_letra(Some(-1), window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &LetraPadrao, window, cx| {
+                janela.mudar_letra(None, window, cx);
+            }))
+            .child(
+                Editor::new(self.documento().read(cx).texto())
+                    .size_full()
+                    .bordered(false)
+                    .aria_label(t!("texto.nome")),
+            )
+            .child(roda.absolute().inset_0())
     }
 
     fn barra_de_abas(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -372,7 +432,6 @@ pub fn nome_de(caminho: &Path) -> String {
 impl Render for Janela {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let aba = &self.abas[self.ativa];
-        let texto = aba.documento.read(cx).texto();
         div()
             .size_full()
             .flex()
@@ -405,6 +464,9 @@ impl Render for Janela {
                 janela.limpar_recentes(cx);
                 cx.notify();
             }))
+            .on_action(cx.listener(|janela, _: &Configurar, window, cx| {
+                janela.configurar(window, cx);
+            }))
             .on_drop(cx.listener(|janela, soltos: &ExternalPaths, window, cx| {
                 janela.abrir(soltos.paths().to_vec(), window, cx);
             }))
@@ -418,14 +480,7 @@ impl Render for Janela {
             .child(
                 div().flex_1().min_h_0().child(
                     h_resizable("paineis")
-                        .child(
-                            resizable_panel().child(
-                                Editor::new(texto)
-                                    .size_full()
-                                    .bordered(false)
-                                    .aria_label(t!("texto.nome")),
-                            ),
-                        )
+                        .child(resizable_panel().child(self.area_do_texto(cx)))
                         .child(resizable_panel().child(aba.diagrama.clone())),
                 ),
             )

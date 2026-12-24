@@ -28,13 +28,24 @@ Abre a página de aplicativos padrão do Windows já no openJSONeditor, e o usu�
 
 ### Dados
 
-- **"Limpar dados locais"** apaga recentes, sessão de abas, **Rascunhos** e log, depois de uma confirmação. Ela avisa que as alterações não salvas abertas deixam de ser recuperáveis após falha até a próxima edição. As preferências ficam.
+- **"Limpar dados locais"** apaga recentes, sessão de abas, **Rascunhos** e log, depois de uma confirmação. Ela avisa que as alterações não salvas abertas deixam de ser recuperáveis após falha até a próxima edição. As preferências ficam. Fechar o aplicativo ainda guarda as abas e as alterações, se a restauração está ligada.
+- **"Abrir registro de falhas"** abre o log no programa padrão de `.txt`. Sem falhas registradas, uma mensagem informa isso.
 - **"Restaurar padrões"** volta as preferências ao padrão, com confirmação.
-- **Arquivo de preferências:** edições feitas à mão valem ao salvar a aba. Item inválido ou desconhecido mantém o valor em uso e gera um **Aviso** no trecho. Mudanças pelo diálogo com a aba aberta seguem a regra de [alteração por outro programa](./arquivos-e-abas.md#alteração-por-outro-programa). Se o aplicativo iniciar com o arquivo inválido, valem os padrões, com aviso, e o arquivo é mantido.
+- **Arquivo de preferências:** `preferencias.json`, com os itens abaixo. Pode ter comentários. Edições feitas à mão valem ao salvar a aba. Item inválido ou desconhecido mantém o valor em uso e gera um **Aviso** no trecho. Mudanças pelo diálogo com a aba aberta seguem a regra de [alteração por outro programa](./arquivos-e-abas.md#alteração-por-outro-programa). Se o aplicativo iniciar com o arquivo inválido, valem os padrões, com aviso, e o arquivo é mantido. Mudanças pelo diálogo só trocam os valores que são outros: comentários e itens desconhecidos ficam.
+
+| Item | Valores |
+|---|---|
+| `idioma` | `"windows"`, `"pt-BR"` ou `"en"` |
+| `tema` | `"windows"`, `"claro"` ou `"escuro"` |
+| `pastaPadrao` | Caminho, ou `null` para Documentos |
+| `restaurarAbas`, `vistaSegueCursor`, `coresPorChave` | `true` ou `false` |
+| `tamanhoDaLetra` | Inteiro de 10 a 24 |
+
+Um item ausente vale o padrão.
 
 ## Idioma
 
-- "Seguir o Windows" (padrão), "Português" ou "English". Muda na hora, sem reiniciar. Seguindo o Windows, outros idiomas usam inglês.
+- "Seguir o Windows" (padrão), "Português" ou "English". Muda na hora, sem reiniciar. Seguindo o Windows, outros idiomas usam inglês, e a mudança do sistema vale ao voltar para a janela.
 - Os textos da interface ficam em arquivos de tradução, nunca no código.
 
 ## Temas

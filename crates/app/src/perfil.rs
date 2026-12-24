@@ -1,7 +1,7 @@
 //! Pastas do perfil do Windows e os dados do aplicativo que ficam nelas.
 
 use openjsoneditor_core::{
-    arquivo::Motivo,
+    arquivo::{self, Motivo, mesmo_caminho},
     dialogo,
     perfil::{Leitura, Ocorrencia, Preferencias, Rascunhos, Recentes, Registro, Sessao},
 };
@@ -24,9 +24,15 @@ pub fn rascunhos() -> Rascunhos {
     Rascunhos::em(&pasta_local())
 }
 
+static REGISTRO: LazyLock<Registro> = LazyLock::new(|| Registro::novo(&pasta_local()));
+
+/// Onde o log fica, se já há um.
+pub fn registro() -> PathBuf {
+    REGISTRO.caminho().to_owned()
+}
+
 /// Põe a falha no log. Se nem isso é possível, não há mais o que fazer.
 pub fn registrar(ocorrencia: Ocorrencia) {
-    static REGISTRO: LazyLock<Registro> = LazyLock::new(|| Registro::novo(&pasta_local()));
     let _ = REGISTRO.escrever(ocorrencia);
 }
 
@@ -45,30 +51,62 @@ fn pasta_em(variavel: &str) -> PathBuf {
     raiz.join("openJSONeditor")
 }
 
+/// Preferências que ainda não estão em disco. Uma mudança mais nova toma o lugar da outra.
+static A_GRAVAR: Mutex<Option<Preferencias>> = Mutex::new(None);
+
+pub fn arquivo_de_preferencias() -> PathBuf {
+    Preferencias::caminho(&pasta_em("APPDATA"))
+}
+
+/// Informa se a identidade é a do arquivo de preferências.
+pub fn e_das_preferencias(identidade: &Path) -> bool {
+    static DAS_PREFERENCIAS: LazyLock<PathBuf> =
+        LazyLock::new(|| arquivo::identidade(&arquivo_de_preferencias()));
+    mesmo_caminho(identidade, &DAS_PREFERENCIAS)
+}
+
+/// Lê o arquivo de preferências e o cria, se ainda não há um.
+pub fn abrir_preferencias() -> (Preferencias, Leitura) {
+    let (preferencias, leitura) = ler_preferencias(&Preferencias::default());
+    if leitura == Leitura::Ausente {
+        // Sem o arquivo valem os mesmos padrões: uma falha aqui não muda nada.
+        pedir_preferencias(preferencias.clone());
+        let _ = gravar_preferencias();
+    }
+    (preferencias, leitura)
+}
+
+pub fn ler_preferencias(em_uso: &Preferencias) -> (Preferencias, Leitura) {
+    Preferencias::ler(&pasta_em("APPDATA"), em_uso)
+}
+
+/// Deixa as preferências para a próxima [`gravar_preferencias`].
+pub fn pedir_preferencias(preferencias: Preferencias) {
+    *A_GRAVAR.lock().unwrap_or_else(PoisonError::into_inner) = Some(preferencias);
+}
+
+/// Grava as preferências pedidas, se há alguma. Acessa o disco.
+pub fn gravar_preferencias() -> Result<(), Motivo> {
+    // Uma por vez, para que a mais nova seja sempre a última.
+    static GRAVANDO: Mutex<()> = Mutex::new(());
+    let _gravando = GRAVANDO.lock().unwrap_or_else(PoisonError::into_inner);
+    let pedidas = A_GRAVAR.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let Some(pedidas) = pedidas else { return Ok(()) };
+    pedidas.gravar(&pasta_em("APPDATA"), &pasta_de_recuperacao()).map_err(|falha| {
+        registrar_falha("gravar as preferências", falha.motivo);
+        falha.motivo
+    })
+}
+
 /// Uma cópia aponta para os mesmos recentes, para que sejam gravados em segundo plano.
 #[derive(Clone)]
 pub struct Perfil {
-    preferencias: Preferencias,
     recentes: Arc<Mutex<Recentes>>,
 }
 
 impl Perfil {
-    /// Lê os dados e cria o arquivo de preferências, se ainda não há um.
-    pub fn abrir() -> (Self, Leitura) {
-        let pasta = pasta_em("APPDATA");
-        let (preferencias, leitura) = Preferencias::ler(&pasta);
-        if leitura == Leitura::Ausente {
-            // Sem o arquivo valem os mesmos padrões: uma falha aqui não muda nada.
-            if let Err(falha) = preferencias.gravar(&pasta, &pasta_de_recuperacao()) {
-                registrar_falha("criar as preferências", falha.motivo);
-            }
-        }
-        let recentes = Arc::new(Mutex::new(Recentes::ler(&pasta_local())));
-        (Self { preferencias, recentes }, leitura)
-    }
-
-    pub fn restaurar_abas(&self) -> bool {
-        self.preferencias.restaurar_abas
+    pub fn abrir() -> Self {
+        Self { recentes: Arc::new(Mutex::new(Recentes::ler(&pasta_local()))) }
     }
 
     pub fn recentes(&self) -> MutexGuard<'_, Recentes> {
@@ -86,10 +124,25 @@ impl Perfil {
     }
 
     /// Pasta em que "Abrir" e "Salvar como" começam. Acessa o disco.
-    pub fn pasta_inicial(&self, do_documento: Option<&Path>) -> Option<PathBuf> {
+    pub fn pasta_inicial(
+        &self,
+        do_documento: Option<PathBuf>,
+        padrao: Option<PathBuf>,
+    ) -> Option<PathBuf> {
         let ultima = self.recentes().ultima_pasta().map(Path::to_owned);
-        let candidatas =
-            [do_documento.map(Path::to_owned), ultima, self.preferencias.pasta_padrao.clone()];
+        let candidatas = [do_documento, ultima, padrao];
         candidatas.into_iter().flatten().find(|pasta| pasta.is_dir()).or_else(dialogo::documentos)
+    }
+
+    /// Apaga recentes, sessão, Rascunhos e log. Tenta cada um, e devolve a primeira falha.
+    pub fn apagar_dados_locais(&self) -> Result<(), Motivo> {
+        let local = pasta_local();
+        let resultados = [
+            self.recentes().apagar(&local),
+            Sessao::apagar(&local),
+            rascunhos().apagar_todos(),
+            REGISTRO.apagar(),
+        ];
+        resultados.into_iter().collect::<Result<(), _>>().map_err(Motivo::from)
     }
 }

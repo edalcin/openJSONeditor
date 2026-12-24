@@ -20,7 +20,7 @@ pub struct Troca {
 }
 
 impl Troca {
-    fn nova(trecho: Range<usize>, novo: String) -> Self {
+    pub(crate) fn nova(trecho: Range<usize>, novo: String) -> Self {
         Self { trecho, novo, blocos: Default::default() }
     }
 

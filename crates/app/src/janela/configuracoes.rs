@@ -1,6 +1,10 @@
 //! O diálogo de Configurações, e o que acontece quando uma preferência muda.
 
-use super::{Acao, Janela, pergunta::Botao};
+use super::{
+    Acao, Janela,
+    atualizacao::{Atualizacao, VERSAO},
+    pergunta::Botao,
+};
 use crate::{
     perfil::{self, registrar_falha},
     preferencias::{self, em_uso, identificador},
@@ -13,6 +17,7 @@ use gpui_kit::{
         dialog::DialogFooter,
         live_region::LiveRegion,
         notification::Notification,
+        progress::Progress,
         radio::{Radio, RadioGroup},
         switch::Switch,
     },
@@ -381,6 +386,55 @@ impl Configuracoes {
     }
 }
 
+impl Configuracoes {
+    /// Situação da atualização e o próximo passo.
+    fn atualizacao(&self, atualizacao: &Atualizacao) -> Div {
+        let (situacao, passo): (SharedString, Option<(SharedString, Tarefa)>) = match atualizacao {
+            Atualizacao::Parada => return div(),
+            Atualizacao::Procurando => (t!("atualizacao.procurando").into(), None),
+            Atualizacao::EmDia => (t!("atualizacao.em_dia").into(), None),
+            Atualizacao::Falhou(causa) => (causa.clone(), None),
+            Atualizacao::Nova(versao) => (
+                t!("atualizacao.nova", versao = versao.numero).into(),
+                Some((t!("atualizacao.atualizar").into(), Janela::baixar_atualizacao)),
+            ),
+            Atualizacao::Baixando { versao, .. } => (
+                t!("atualizacao.baixando", versao = versao.numero).into(),
+                Some((t!("dialogo.cancelar").into(), Janela::cancelar_atualizacao)),
+            ),
+            Atualizacao::Pronta { versao, .. } => (
+                t!("atualizacao.pronta", versao = versao.numero).into(),
+                Some((t!("atualizacao.reiniciar").into(), Janela::reiniciar_e_atualizar)),
+            ),
+        };
+        let progresso = match atualizacao {
+            Atualizacao::Baixando { porcento, .. } => Some(
+                Progress::new("progresso-da-atualizacao")
+                    .value(f32::from(*porcento))
+                    .accessibility_label(situacao.clone()),
+            ),
+            _ => None,
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_3()
+                    .child(LiveRegion::new("situacao-da-atualizacao", situacao))
+                    // O mesmo botão em todos os passos, para não perder o foco do teclado.
+                    .children(passo.map(|(nome, tarefa)| {
+                        self.botao("passo-da-atualizacao", nome, tarefa).primary()
+                    })),
+            )
+            .children(progresso)
+    }
+}
+
 /// Nome da preferência à esquerda e o controle à direita.
 fn linha(nome: SharedString, controle: impl IntoElement) -> Div {
     div()
@@ -459,7 +513,14 @@ impl Render for Configuracoes {
             ]));
         let nome_do_idioma = SharedString::from(t!("configuracoes.idioma"));
         let nome_do_tema = SharedString::from(t!("configuracoes.tema"));
-        let versao = t!("configuracoes.versao", versao = env!("CARGO_PKG_VERSION"));
+        let versao = t!("configuracoes.versao", versao = VERSAO);
+        let (atualizacao, ocupada) = self.janela.upgrade().map_or_else(
+            || (div(), true),
+            |janela| {
+                let atualizacao = &janela.read(cx).atualizacao;
+                (self.atualizacao(atualizacao), atualizacao.ocupada())
+            },
+        );
 
         div()
             .flex()
@@ -525,11 +586,20 @@ impl Render for Configuracoes {
                             .aria_label(versao.to_string())
                             .child(versao.to_string()),
                     )
-                    .child(botoes([self.botao(
-                        "tornar-padrao",
-                        t!("configuracoes.tornar_padrao").into(),
-                        |_, _, cx| cx.open_url(APLICATIVOS_PADRAO),
-                    )])),
+                    .child(botoes([
+                        self.botao(
+                            "procurar-atualizacoes",
+                            t!("atualizacao.procurar").into(),
+                            Janela::procurar_atualizacoes,
+                        )
+                        .disabled(ocupada),
+                        self.botao(
+                            "tornar-padrao",
+                            t!("configuracoes.tornar_padrao").into(),
+                            |_, _, cx| cx.open_url(APLICATIVOS_PADRAO),
+                        ),
+                    ]))
+                    .child(atualizacao),
             )
             .child(
                 secao(t!("configuracoes.dados").into()).child(botoes([

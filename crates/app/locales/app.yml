@@ -180,6 +180,61 @@ configuracoes:
   padroes:
     pt-BR: "Restaurar"
     en: "Restore"
+atualizacao:
+  procurar:
+    pt-BR: "Procurar atualizações"
+    en: "Check for updates"
+  procurando:
+    pt-BR: "Procurando atualizações…"
+    en: "Checking for updates…"
+  em_dia:
+    pt-BR: "Você já tem a versão mais recente."
+    en: "You already have the latest version."
+  nenhuma_publicada:
+    pt-BR: "Ainda não há versão publicada."
+    en: "No version has been published yet."
+  nova:
+    pt-BR: "Versão nova: %{versao}"
+    en: "New version: %{versao}"
+  atualizar:
+    pt-BR: "Atualizar agora"
+    en: "Update now"
+  baixando:
+    pt-BR: "Baixando a versão %{versao}…"
+    en: "Downloading version %{versao}…"
+  pronta:
+    pt-BR: "A versão %{versao} foi baixada e conferida."
+    en: "Version %{versao} was downloaded and verified."
+  reiniciar:
+    pt-BR: "Reiniciar e atualizar"
+    en: "Restart and update"
+  nao_instalou:
+    pt-BR: "Não foi possível iniciar o instalador"
+    en: "Could not start the installer"
+  sem_rede:
+    pt-BR: "Não foi possível falar com o GitHub. Confira a conexão com a internet (código %{codigo})."
+    en: "Could not reach GitHub. Check your internet connection (code %{codigo})."
+  recusada:
+    pt-BR: "O GitHub recusou o pedido (código %{codigo}). Tente mais tarde."
+    en: "GitHub refused the request (code %{codigo}). Try again later."
+  interrompida:
+    pt-BR: "A conexão foi interrompida. Nada foi instalado."
+    en: "The connection was interrupted. Nothing was installed."
+  disco:
+    pt-BR: "Não foi possível gravar o instalador: %{motivo}"
+    en: "Could not save the installer: %{motivo}"
+  inesperada:
+    pt-BR: "O GitHub deu uma resposta inesperada."
+    en: "GitHub sent an unexpected response."
+  sem_instalador:
+    pt-BR: "A versão publicada não tem um instalador válido."
+    en: "The published version has no valid installer."
+  sem_digest:
+    pt-BR: "O GitHub não informou o SHA-256 do instalador, que não pode ser conferido. Nada foi instalado."
+    en: "GitHub did not provide the installer SHA-256, so it cannot be verified. Nothing was installed."
+  nao_confere:
+    pt-BR: "O arquivo baixado é diferente do publicado e foi descartado. Nada foi instalado."
+    en: "The downloaded file differs from the published one and was discarded. Nothing was installed."
 dialogo:
   cancelar:
     pt-BR: "Cancelar"

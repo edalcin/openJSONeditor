@@ -420,6 +420,10 @@ impl Janela {
 
     /// Com a restauração ligada, guarda tudo e fecha sem perguntar nada.
     pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // Quem desistiu de atualizar em uma pergunta e agora só fecha não quer mais instalar.
+        if !self.guardada.encerrando() {
+            self.a_instalar = None;
+        }
         if self.guardada.restaura() {
             self.guardar_e_fechar(window, cx);
         } else {

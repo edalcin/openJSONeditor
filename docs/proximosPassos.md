@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-24, ao fim da sessão que criou as Configurações.
+Atualizado em 2026-12-24, ao fim da sessão que criou as Configurações e a atualização pelo aplicativo.
 
 ## Onde estamos
 
@@ -24,8 +24,8 @@ Marco 1 em implementação. Já existe:
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
 - as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface, só trocar um valor simples, por duplo clique ou `Enter` no Diagrama;
-- o download por WinHTTP na `core`, com progresso e cancelamento, ainda sem uso pela interface;
-- o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, ainda sem atualização pelo aplicativo nem publicação por tag, que ficam em [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42);
+- a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
+- o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`. De [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42) faltam o diálogo Sobre e as licenças de terceiros;
 - a CI com build, testes, `clippy`, `cargo-deny` e o `.msi` como artefato de cada push, e o Dependabot.
 
 - **O que construir:** a [Especificação da v1](./especificacao/index.md), única fonte vigente das decisões de produto.
@@ -52,7 +52,7 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 
 ## Provisório
 
-- A seção Sistema das Configurações mostra a versão do `Cargo.toml`, sem a marca de build fora de tag, e não tem "Procurar atualizações". Os dois vêm com [Instalador, atualização e Sobre](https://github.com/edalcin/openJSONeditor/issues/42).
+- Enquanto não há Release publicado, "Procurar atualizações" responde "Ainda não há versão publicada". A primeira tag precisa de autorização do usuário.
 - Com a restauração desligada, reiniciar o Windows ainda fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento.
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
@@ -80,6 +80,9 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Compilar com `CARGO_TARGET_DIR` em disco local: em `S:` é lento.
 - Atualizar o GPUI Kit exige mudar juntas as quatro versões `gpui-*` de `crates/app/Cargo.toml`. O Dependabot as ignora de propósito.
 - O gpui só põe a barra de título no tema do Windows, e o faz logo depois de avisar que ele mudou. Com um tema escolhido, `barra_de_titulo` na `core` a corrige em seguida.
+- Para publicar: mudar `version` no `Cargo.toml` da raiz, commitar com o `Cargo.lock` e enviar a tag `v<versão>`. O Release tem um só `.msi`, que é o que o aplicativo baixa.
+- Para testar a atualização: um build de desenvolvimento aceita outra origem em `OPENJSONEDITOR_RELEASES` (`http://127.0.0.1:<porta>`, com `/latest` no formato da API do GitHub). Usar uma cópia do `.wxs` com outro nome, pasta, `UpgradeCode` e `Guid`, para não tocar no aplicativo do usuário. O aplicativo aberto pelo instalador não herda as variáveis do teste.
+- O diálogo do GPUI Kit trata `Enter` antes do botão em foco. `janela::instalar_teclas` anula essa tecla.
 - Trocar o tema do GPUI Kit volta aos tamanhos de letra dele: o do Texto é reaplicado depois.
 - Para testar sem tocar nos dados nem na janela aberta do usuário, trocar `APPDATA` e `LOCALAPPDATA` do processo: a instância única é por pasta de dados locais. Assim, vários cenários rodam em paralelo.
 - O GPUI Kit só embute 101 ícones. Um `IconName` fora de `default-icons.txt` compila, mas não aparece.

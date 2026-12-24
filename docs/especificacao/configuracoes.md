@@ -83,11 +83,12 @@ Cabeçalhos por nome da chave, na ordem de aparição:
 ## Atualização pelo aplicativo
 
 - **Só a pedido.** O aplicativo nunca consulta o GitHub sozinho.
-- "Procurar atualizações" consulta o Release estável mais recente. Sem versão nova: "Você já tem a versão mais recente".
-- Com versão nova, mostra a versão, as notas do Release em texto simples e rolável, e "Atualizar agora", que baixa o `.msi` com progresso e "Cancelar", [confere a integridade](./distribuicao.md#integridade-da-atualização) e segue para "Reiniciar e atualizar".
+- "Procurar atualizações" consulta o Release estável mais recente. Sem versão nova: "Você já tem a versão mais recente". Um [build fora de tag](#sobre) aceita a versão do mesmo número.
+- Com versão nova, mostra só o número dela, sem as notas do Release, e "Atualizar agora", que baixa o `.msi` com progresso e "Cancelar", [confere a integridade](./distribuicao.md#integridade-da-atualização) e segue para "Reiniciar e atualizar".
 - Falha (sem rede, `digest` ausente, SHA-256 diferente) mostra a causa, e nada é instalado.
-- **Restauração de abas ligada:** guarda os Rascunhos, fecha, roda o `msiexec` em modo passivo, e o instalador reabre o aplicativo com as abas.
+- **Restauração de abas ligada:** guarda os Rascunhos, fecha, roda o `msiexec` só com o progresso, e o instalador reabre o aplicativo com as abas.
 - **Restauração desligada:** lista os **Documentos** alterados com "Salvar tudo", "Descartar" e "Cancelar"; "Cancelar" desiste da atualização. Depois reabre como um início normal. Nenhum Rascunho é gravado.
+- **Instalação que falha:** o Windows mostra a causa, e a versão que já estava instalada reabre.
 
 ## Sobre
 

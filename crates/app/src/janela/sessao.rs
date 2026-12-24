@@ -77,6 +77,10 @@ impl Guardada {
     pub(super) fn fechando(&self) -> bool {
         self.fase == Fase::Fechando
     }
+
+    pub(super) fn encerrando(&self) -> bool {
+        matches!(self.fase, Fase::Fechando | Fase::Encerrada)
+    }
 }
 
 /// Uma aba lida do disco, pronta para ser mostrada.
@@ -394,7 +398,7 @@ impl Janela {
 
     /// Fecha quando tudo estiver em disco. Se não for possível guardar, volta a perguntar.
     pub(super) fn guardar_e_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.guardada.fase, Fase::Fechando | Fase::Encerrada) {
+        if self.guardada.encerrando() {
             return;
         }
         let restaurando = self.guardada.restaurando();
@@ -447,10 +451,7 @@ impl Janela {
             {
                 gravacao.await;
             }
-            let _ = janela.update_in(cx, |janela, window, _| {
-                janela.guardada.fase = Fase::Encerrada;
-                window.remove_window();
-            });
+            let _ = janela.update_in(cx, |janela, window, cx| janela.encerrar(window, cx));
         })
         .detach();
     }
@@ -464,13 +465,24 @@ impl Janela {
         }
         let apagando = std::mem::take(&mut self.guardada.apagando);
         let sessao = self.guardar_sessao_ao_fechar(cx);
-        cx.spawn_in(window, async move |_, cx| {
+        cx.spawn_in(window, async move |janela, cx| {
             for tarefa in apagando.into_iter().chain(sessao) {
                 tarefa.await;
             }
-            let _ = cx.update(|window, _| window.remove_window());
+            let _ = janela.update_in(cx, |janela, window, cx| janela.encerrar(window, cx));
         })
         .detach();
+    }
+
+    /// Último passo, com tudo em disco. A janela só continua se o instalador pedido não abrir.
+    fn encerrar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.entregar_instalador(window, cx) {
+            self.guardada.fase = Fase::Encerrada;
+            window.remove_window();
+        } else {
+            self.guardada.fase = Fase::Aberta;
+            cx.notify();
+        }
     }
 
     /// Guarda tudo antes de voltar: o Windows encerra o processo em seguida.

@@ -111,6 +111,8 @@ Com mais de 512 níveis de aninhamento, só o texto abre.
 2. Extraia o `.zip` e execute o `.msi`. Ele instala só para o seu usuário, sem pedir administrador, e substitui a versão anterior. Ao terminar, o aplicativo abre.
 3. O instalador não tem assinatura digital. Se o SmartScreen avisar, escolha **Mais informações** e **Executar assim mesmo**.
 
+**Atualizar:** em **Menu > Configurações… > Sistema**, clique em **Procurar atualizações** e depois em **Atualizar agora**. O aplicativo confere o arquivo baixado, fecha, instala e reabre com as suas abas. Ele só consulta o GitHub quando você clica. Vale a partir da primeira versão publicada.
+
 O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, sem virar o programa padrão. Para remover, use **Aplicativos instalados** nas Configurações do Windows.
 
 > [!IMPORTANT]
@@ -213,7 +215,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
 - [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
 - [ ] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
-- [ ] [Atualização pelo aplicativo](https://github.com/edalcin/openJSONeditor/issues/42)
+- [x] [Atualização pelo aplicativo](https://github.com/edalcin/openJSONeditor/issues/42)
 
 **Marco 2: Paridade (`1.0.0`)**
 

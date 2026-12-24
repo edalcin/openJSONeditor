@@ -2,6 +2,7 @@
 
 mod aba;
 mod arquivos;
+mod atualizacao;
 mod configuracoes;
 mod disco;
 mod pergunta;
@@ -14,6 +15,7 @@ use crate::{
 };
 use aba::{Aba, nome_na_aba};
 use async_channel::Receiver;
+use atualizacao::Atualizacao;
 use disco::Vigias;
 use gpui_kit::{
     assets::IconName,
@@ -80,6 +82,8 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("ctrl-=", AumentarLetra, Some(NO_TEXTO)),
         KeyBinding::new("ctrl--", DiminuirLetra, Some(NO_TEXTO)),
         KeyBinding::new("ctrl-0", LetraPadrao, Some(NO_TEXTO)),
+        // O GPUI Kit fecha o diálogo com `Enter`, sem acionar o botão em foco.
+        KeyBinding::new("enter", NoAction, Some("Dialog")),
     ]);
 }
 
@@ -98,6 +102,9 @@ pub struct Janela {
     vigias: Vigias,
     /// Linhas da roda do mouse, com `Ctrl`, que ainda não mudaram o tamanho da letra.
     roda: f32,
+    atualizacao: Atualizacao,
+    /// Instalador que deve rodar quando a janela fechar.
+    a_instalar: Option<PathBuf>,
     _assinaturas: [Subscription; 3],
 }
 
@@ -145,6 +152,8 @@ impl Janela {
             guardada,
             vigias: Vigias::novas(window, cx),
             roda: 0.,
+            atualizacao: Atualizacao::default(),
+            a_instalar: None,
             _assinaturas: [aparencia, ativacao, saida],
         };
         janela.ativar(0, window, cx);

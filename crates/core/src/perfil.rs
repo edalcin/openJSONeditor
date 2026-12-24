@@ -1,6 +1,9 @@
-//! Dados do aplicativo no perfil do usuário: preferências e arquivos recentes.
+//! Dados do aplicativo no perfil do usuário: preferências, recentes, sessão, Rascunhos e log.
 //!
 //! As pastas entram por parâmetro. Todas são criadas na primeira gravação.
+
+mod registro;
+mod sessao;
 
 use crate::arquivo::{self, FalhaAoAbrir, FalhaAoGravar, Motivo, mesmo_caminho};
 use serde_json::{Map, Value, json};
@@ -9,19 +12,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub use registro::{Ocorrencia, Registro, TAMANHO_DO_REGISTRO};
+pub use sessao::{AbaGuardada, Rascunho, Rascunhos, Sessao};
+
 /// Quantos arquivos recentes são lembrados.
 pub const RECENTES: usize = 10;
 
 const ARQUIVO_DE_PREFERENCIAS: &str = "preferencias.json";
 const ARQUIVO_DE_RECENTES: &str = "recentes.json";
 const PASTA_PADRAO: &str = "pastaPadrao";
+const RESTAURAR_ABAS: &str = "restaurarAbas";
 const ARQUIVOS: &str = "arquivos";
 const ULTIMA_PASTA: &str = "ultimaPasta";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferencias {
     /// Onde "Abrir" e "Salvar como" começam na falta de outra. Ausente, vale Documentos.
     pub pasta_padrao: Option<PathBuf>,
+    /// Trazer de volta as abas e as alterações não salvas. Desligada, nenhum Rascunho é gravado.
+    pub restaurar_abas: bool,
+}
+
+impl Default for Preferencias {
+    fn default() -> Self {
+        Self { pasta_padrao: None, restaurar_abas: true }
+    }
 }
 
 /// O que foi encontrado no arquivo de preferências.
@@ -46,8 +61,17 @@ impl Preferencias {
             Some(Value::String(pasta)) => Ok(Some(pasta.into())),
             Some(_) => Err(()),
         };
-        let leitura = if pasta_padrao.is_ok() { Leitura::Valida } else { Leitura::Invalida };
-        (Self { pasta_padrao: pasta_padrao.unwrap_or_default() }, leitura)
+        let restaurar_abas = match itens.remove(RESTAURAR_ABAS) {
+            None => Ok(padrao.restaurar_abas),
+            Some(Value::Bool(restaurar)) => Ok(restaurar),
+            Some(_) => Err(()),
+        };
+        let valida = pasta_padrao.is_ok() && restaurar_abas.is_ok();
+        let lidas = Self {
+            pasta_padrao: pasta_padrao.unwrap_or_default(),
+            restaurar_abas: restaurar_abas.unwrap_or(padrao.restaurar_abas),
+        };
+        (lidas, if valida { Leitura::Valida } else { Leitura::Invalida })
     }
 
     /// Grava as preferências e mantém os itens do arquivo que esta versão não conhece.
@@ -57,6 +81,7 @@ impl Preferencias {
         let caminho = pasta.join(ARQUIVO_DE_PREFERENCIAS);
         let mut itens = ler_objeto(&caminho).ok().flatten().unwrap_or_default();
         itens.insert(PASTA_PADRAO.into(), json!(self.pasta_padrao));
+        itens.insert(RESTAURAR_ABAS.into(), json!(self.restaurar_abas));
         gravar_objeto(&caminho, itens, recuperacao)
     }
 }

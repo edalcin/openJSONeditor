@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-23, ao fim da sessão que criou as abas, a instância única e os recentes.
+Atualizado em 2026-12-24, ao fim da sessão que criou os Rascunhos, a restauração das abas e a reação a mudanças no disco.
 
 ## Onde estamos
 
@@ -16,7 +16,9 @@ Marco 1 em implementação. Já existe:
 - a janela com abas, cada uma com um Documento, que abre com `{}` e segue o tema e o idioma do Windows;
 - abrir, salvar e "Salvar como", com codificações, gravação segura e limites de tamanho (`arquivo` na `core`), pelo menu, por atalho, por arrastar e soltar ou com caminhos na linha de comando;
 - a instância única (`instancia` na `core`): a segunda execução entrega os caminhos à primeira;
-- os 10 recentes, a última pasta e o arquivo de preferências (`perfil` na `core`), que por enquanto só tem `pastaPadrao`;
+- os 10 recentes, a última pasta e o arquivo de preferências (`perfil` na `core`), que por enquanto só tem `pastaPadrao` e `restaurarAbas`;
+- a sessão, os Rascunhos e o log (`perfil` na `core`): fechar não pergunta nada, e as abas voltam com as alterações e a vista do Diagrama, também após falha ou reinício do Windows;
+- a reação a mudanças feitas por outros programas: recarga sozinha ou faixa, pergunta antes de salvar por cima e arquivo apagado;
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
@@ -31,7 +33,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão. A próxima é a dos [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34), que começa por decidir com o usuário o que vale para arquivos de centenas de MB. As [Configurações](https://github.com/edalcin/openJSONeditor/issues/39), pedidas pelo usuário, dependem dela.
+Implementar uma issue por sessão. A próxima é a das [Configurações](https://github.com/edalcin/openJSONeditor/issues/39), pedidas pelo usuário e já desbloqueadas pelos Rascunhos.
 
 Para listar as que estão livres, em ordem:
 
@@ -49,9 +51,9 @@ O usuário instala o `.msi` de cada fatia, testa quando quiser, e o retorno dele
 
 ## Provisório
 
-- Fechar a janela pergunta por cada Documento alterado, e as abas não voltam ao reabrir. Com os [Rascunhos](https://github.com/edalcin/openJSONeditor/issues/34), vale a especificação.
-- Salvar ainda não confere se outro programa mudou o arquivo, o que também faz parte dos Rascunhos.
-- Reiniciar o Windows ou sair da sessão fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento. Os Rascunhos resolvem.
+- A restauração das abas só é desligada pelo arquivo de preferências, e vale no início seguinte. O diálogo vem com as Configurações.
+- Com a restauração desligada, reiniciar o Windows ainda fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento.
+- Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 - `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
 - A vista sempre segue o cursor do Texto. A preferência que desliga isso vem com as Configurações.
 
@@ -83,6 +85,8 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
+- O destaque da Seleção notifica o editor de Texto antes de o Documento anunciar o Diagrama novo: quem observa os dois recebe os avisos nessa ordem.
+- O fim da sessão do Windows pode ser simulado com `WM_ENDSESSION` para as janelas do processo, inclusive as só de mensagens.
 - O instalador precisa ser conferido como o usuário o usa, por `Invoke-Item`, além do modo silencioso.
 - Capturas de teste nunca entram no repositório. A exceção são as imagens do README, abaixo.
 - Ao testar um `.msi`, desinstalar no fim todo produto de teste e comparar o executável instalado com o gerado: um produto esquecido já impediu a atualização do aplicativo.

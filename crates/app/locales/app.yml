@@ -45,6 +45,22 @@ abas:
   alterada:
     pt-BR: "%{nome}, com alterações não salvas"
     en: "%{nome}, with unsaved changes"
+  ausente:
+    pt-BR: "%{nome} (não encontrado)"
+    en: "%{nome} (not found)"
+sessao:
+  restaurando:
+    pt-BR: "Restaurando as abas…"
+    en: "Restoring tabs…"
+  guardando:
+    pt-BR: "Guardando as alterações…"
+    en: "Keeping your changes…"
+  nao_voltaram:
+    pt-BR: "Não foi possível reabrir: %{nomes}"
+    en: "Could not reopen: %{nomes}"
+  sem_rascunho:
+    pt-BR: "Não foi possível guardar as alterações não salvas. Salve os Documentos antes de fechar."
+    en: "Unsaved changes could not be kept. Save your documents before closing."
 preferencias:
   invalidas:
     pt-BR: "O arquivo de preferências tem itens inválidos. Valem os padrões no lugar deles, e o arquivo foi mantido."
@@ -81,6 +97,27 @@ arquivo:
   salvo_vazio:
     pt-BR: "O Documento foi salvo vazio."
     en: "The document was saved empty."
+  recarregado:
+    pt-BR: "“%{nome}” mudou no disco e foi recarregado."
+    en: "“%{nome}” changed on disk and was reloaded."
+  mudou:
+    pt-BR: "Outro programa alterou “%{nome}”."
+    en: "Another program changed “%{nome}”."
+  recarregar:
+    pt-BR: "Recarregar"
+    en: "Reload"
+  manter:
+    pt-BR: "Manter a minha versão"
+    en: "Keep my version"
+  mudou_antes_de_salvar:
+    pt-BR: "Outro programa alterou “%{nome}”"
+    en: "Another program changed “%{nome}”"
+  por_cima_apaga:
+    pt-BR: "Salvar por cima apaga as mudanças que o outro programa gravou."
+    en: "Overwriting erases the changes the other program saved."
+  salvar_por_cima:
+    pt-BR: "Salvar por cima"
+    en: "Overwrite"
   copia_guardada:
     pt-BR: "O arquivo pode ter ficado incompleto. Há uma cópia do conteúdo em %{caminho}"
     en: "The file may be incomplete. A copy of the content is in %{caminho}"

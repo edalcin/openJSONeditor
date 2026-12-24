@@ -126,6 +126,7 @@ impl VisaoDoDiagrama {
 
     /// Marca o Campo com o cursor do Texto. Com `mover`, leva a vista ao Nó dele, se é outro.
     pub(super) fn seguir_cursor(&mut self, mover: bool, cx: &mut Context<Self>) {
+        let mover = mover && !self.vista_restaurada;
         let documento = self.documento.read(cx);
         let Some(diagrama) = documento.diagrama().cloned() else { return };
         let em_dia = documento.mudancas().is_empty();
@@ -172,6 +173,7 @@ impl VisaoDoDiagrama {
         let no_texto = documento.texto().focus_handle(cx).is_focused(window);
         let a_revelar = self.a_revelar.take();
         self.seguir_cursor(no_texto || a_revelar == Some(Revelar::Cursor), cx);
+        self.vista_restaurada = false;
         if let Some(a_revelar) = a_revelar {
             self.revelar(a_revelar, cx);
         }

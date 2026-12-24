@@ -1,0 +1,430 @@
+//! Guardar e restaurar as abas e as alterações não salvas.
+
+use super::{Janela, aba::Aba, nome_de};
+use crate::{
+    documento::{Documento, Origem},
+    perfil::{gravar_sessao, pasta_local, rascunhos, registrar_falha},
+};
+use gpui_kit::{
+    component::{WindowExt as _, notification::Notification},
+    *,
+};
+use openjsoneditor_core::{
+    arquivo::{self, FalhaAoAbrir, Motivo},
+    perfil::{AbaGuardada, Sessao},
+};
+use rust_i18n::t;
+use std::{path::PathBuf, time::Duration};
+
+/// De quanto em quanto tempo os Rascunhos e a sessão são postos em dia. Com o tempo da gravação,
+/// uma falha perde no máximo 2 segundos de edição.
+const INTERVALO: Duration = Duration::from_secs(1);
+
+/// Espera entre duas tentativas de fechar durante uma gravação.
+const ESPERA_AO_FECHAR: Duration = Duration::from_millis(30);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fase {
+    /// Antes de as abas voltarem, a sessão em disco é a única cópia delas.
+    Restaurando,
+    Aberta,
+    Fechando,
+    /// Tudo já foi guardado ou descartado.
+    Encerrada,
+}
+
+/// O que se sabe da sessão guardada em disco.
+pub(super) struct Guardada {
+    /// Esta instância é a dona da sessão.
+    dona: bool,
+    restaura: bool,
+    fase: Fase,
+    ultima: Option<Sessao>,
+    gravando: bool,
+    /// Rascunhos de abas fechadas, que ainda estão sendo apagados.
+    apagando: Vec<Task<()>>,
+    /// O usuário já sabe que os Rascunhos não estão sendo gravados.
+    avisou: bool,
+}
+
+impl Guardada {
+    pub(super) fn nova(dona: bool, restaurar: bool) -> Self {
+        Self {
+            dona,
+            restaura: dona && restaurar,
+            fase: Fase::Restaurando,
+            ultima: None,
+            gravando: false,
+            apagando: Vec::new(),
+            avisou: false,
+        }
+    }
+
+    pub(super) fn restaura(&self) -> bool {
+        self.restaura
+    }
+
+    pub(super) fn restaurando(&self) -> bool {
+        self.fase == Fase::Restaurando
+    }
+
+    pub(super) fn fechando(&self) -> bool {
+        self.fase == Fase::Fechando
+    }
+}
+
+/// Uma aba lida do disco, pronta para ser mostrada.
+struct Lida {
+    texto: Option<String>,
+    origem: Origem,
+    vista: Option<[f64; 3]>,
+}
+
+/// Lê o Rascunho ou, sem ele, o arquivo. Devolve o caminho se nada pôde ser lido.
+fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
+    let vista = aba.vista;
+    let com_identidade = |caminho: PathBuf| {
+        let identidade = arquivo::identidade(&caminho);
+        (caminho, identidade)
+    };
+    if let Some(nome) = aba.rascunho {
+        match rascunhos().ler(&nome) {
+            Ok((rascunho, texto)) => {
+                let origem = Origem {
+                    arquivo: rascunho.arquivo.map(com_identidade),
+                    numero: rascunho.numero,
+                    codificacao: rascunho.codificacao,
+                    base: rascunho.base,
+                    rascunho: Some(nome),
+                };
+                return Ok(Lida { texto: Some(texto), origem, vista });
+            }
+            // O arquivo do Rascunho fica onde está.
+            Err(erro) => registrar_falha("ler um Rascunho", erro.into()),
+        }
+    }
+    let Some(caminho) = aba.arquivo else {
+        let origem = Origem {
+            arquivo: None,
+            numero: aba.numero,
+            codificacao: Default::default(),
+            base: None,
+            rascunho: None,
+        };
+        return Ok(Lida { texto: None, origem, vista });
+    };
+    match arquivo::abrir(&caminho) {
+        Ok((lido, versao)) => {
+            let origem = Origem {
+                arquivo: Some(com_identidade(caminho)),
+                numero: aba.numero,
+                codificacao: lido.codificacao,
+                base: Some(versao),
+                rascunho: None,
+            };
+            Ok(Lida { texto: Some(lido.texto), origem, vista })
+        }
+        Err(falha) => {
+            if let FalhaAoAbrir::Acesso(motivo) = falha {
+                registrar_falha("reabrir", motivo);
+            }
+            Err(caminho)
+        }
+    }
+}
+
+impl Janela {
+    /// Traz de volta as abas da última sessão e só então abre os arquivos.
+    pub(super) fn restaurar(
+        &mut self,
+        arquivos: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.guardada.dona {
+            self.guardada.fase = Fase::Aberta;
+            return self.abrir(arquivos, window, cx);
+        }
+        let restaura = self.guardada.restaura;
+        let sessao = cx.background_spawn(async move {
+            rascunhos().limpar_restos();
+            let mut sessao = Sessao::ler(&pasta_local());
+            if !restaura {
+                // Um Rascunho pode ser a única cópia de um trabalho: volta mesmo assim.
+                sessao.abas.retain(|aba| aba.rascunho.is_some());
+                sessao.ativa = 0;
+                let _ = Sessao::apagar(&pasta_local());
+            }
+            sessao
+        });
+        cx.spawn_in(window, async move |janela, cx| {
+            let Sessao { abas, ativa } = sessao.await;
+            // Ao mesmo tempo: uma pasta de rede lenta não soma com as outras.
+            let leituras: Vec<_> =
+                abas.into_iter().map(|aba| cx.background_spawn(async move { ler(aba) })).collect();
+            let mut lidas = Vec::new();
+            for leitura in leituras {
+                lidas.push(leitura.await);
+            }
+            let _ = janela.update_in(cx, |janela, window, cx| {
+                janela.mostrar_sessao(lidas, ativa, window, cx);
+                janela.abrir(arquivos, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn mostrar_sessao(
+        &mut self,
+        lidas: Vec<Result<Lida, PathBuf>>,
+        ativa: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.guardada.fase == Fase::Restaurando {
+            self.guardada.fase = Fase::Aberta;
+        }
+        let mut perdidos = Vec::new();
+        let mut abas = Vec::new();
+        let mut a_ativar = 0;
+        for (indice, lida) in lidas.into_iter().enumerate() {
+            match lida {
+                Ok(Lida { texto, origem, vista }) => {
+                    abas.push(match texto {
+                        Some(texto) => Aba::com(texto, origem, vista, window, cx),
+                        None => Aba::nova(origem.numero, window, cx),
+                    });
+                }
+                Err(caminho) => perdidos.push(nome_de(&caminho)),
+            }
+            if indice == ativa {
+                a_ativar = abas.len().saturating_sub(1);
+            }
+        }
+        if !abas.is_empty() {
+            // O que o usuário fez enquanto esperava continua, depois das abas que voltaram.
+            let em_uso = std::mem::take(&mut self.abas).into_iter().filter(|aba| {
+                let documento = aba.documento.read(cx);
+                documento.caminho().is_some() || documento.alterado()
+            });
+            let restauradas = abas.len();
+            abas.extend(em_uso);
+            self.abas = abas;
+            let indice = if self.abas.len() > restauradas { restauradas } else { a_ativar };
+            self.ativar(indice, window, cx);
+            self.conferir_arquivos(window, cx);
+        }
+        if !perdidos.is_empty() {
+            let aviso = t!("sessao.nao_voltaram", nomes = perdidos.join(", "));
+            window.push_notification(Notification::warning(aviso).autohide(false), cx);
+        }
+        cx.notify();
+    }
+
+    fn sessao(&self, cx: &App) -> Sessao {
+        let abas = self.abas.iter().map(|aba| {
+            let documento = aba.documento.read(cx);
+            AbaGuardada {
+                arquivo: documento.caminho().map(ToOwned::to_owned),
+                numero: documento.numero().unwrap_or(1),
+                rascunho: Some(documento.nome_do_rascunho().to_owned()),
+                vista: aba.diagrama.read(cx).vista(),
+            }
+        });
+        Sessao { abas: abas.collect(), ativa: self.ativa }
+    }
+
+    /// Sessão que ainda não está em disco, se houver o que gravar.
+    fn sessao_pendente(&self, cx: &App) -> Option<Sessao> {
+        if !self.guardada.restaura || self.guardada.fase == Fase::Restaurando {
+            return None;
+        }
+        Some(self.sessao(cx)).filter(|sessao| self.guardada.ultima.as_ref() != Some(sessao))
+    }
+
+    fn guardar_sessao(&mut self, cx: &mut Context<Self>) -> Option<Task<()>> {
+        if self.guardada.gravando {
+            return None;
+        }
+        let sessao = self.sessao_pendente(cx)?;
+        self.guardada.gravando = true;
+        let gravacao = cx.background_spawn(async move {
+            gravar_sessao(&sessao);
+            sessao
+        });
+        Some(cx.spawn(async move |janela, cx| {
+            let sessao = gravacao.await;
+            let _ = janela.update(cx, |janela, _| {
+                janela.guardada.gravando = false;
+                // Depois de uma falha, só tenta de novo quando algo mudar.
+                janela.guardada.ultima = Some(sessao);
+            });
+        }))
+    }
+
+    fn guardar_rascunhos(
+        &mut self,
+        agora: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<Task<Result<(), Motivo>>> {
+        let restaura = self.guardada.restaura;
+        let documentos = self.abas.iter().map(|aba| aba.documento.clone());
+        documentos
+            .filter_map(|documento| {
+                documento.update(cx, |documento, cx| documento.guardar(restaura, agora, cx))
+            })
+            .collect()
+    }
+
+    /// Mantém os Rascunhos, a sessão e as vigias em dia enquanto a janela existir.
+    pub(super) fn guardar_sempre(&mut self, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |janela, cx| {
+            loop {
+                cx.background_executor().timer(INTERVALO).await;
+                let guardados = janela.update_in(cx, |janela, window, cx| {
+                    if matches!(janela.guardada.fase, Fase::Restaurando | Fase::Aberta) {
+                        janela.guardar_em_dia(window, cx);
+                    }
+                });
+                if guardados.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn guardar_em_dia(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.atualizar_vigias(cx);
+        if let Some(gravacao) = self.guardar_sessao(cx) {
+            gravacao.detach();
+        }
+        for rascunho in self.guardar_rascunhos(false, cx) {
+            cx.spawn_in(window, async move |janela, cx| {
+                let Err(motivo) = rascunho.await else { return };
+                cx.background_spawn(async move { registrar_falha("guardar um Rascunho", motivo) })
+                    .detach();
+                let _ = janela.update_in(cx, |janela, window, cx| {
+                    if !std::mem::replace(&mut janela.guardada.avisou, true) {
+                        let aviso = Notification::warning(t!("sessao.sem_rascunho"));
+                        window.push_notification(aviso.autohide(false), cx);
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    pub(super) fn apagar_rascunho(
+        &mut self,
+        documento: &Entity<Documento>,
+        cx: &mut Context<Self>,
+    ) {
+        let pedido = documento.update(cx, |documento, cx| documento.descartar_rascunho(cx));
+        let Some(pedido) = pedido else { return };
+        self.guardada.apagando.retain(|tarefa| !tarefa.is_ready());
+        self.guardada.apagando.push(cx.background_spawn(async move {
+            if let Err(motivo) = pedido.atender() {
+                registrar_falha("apagar um Rascunho", motivo);
+            }
+        }));
+    }
+
+    /// Fecha quando tudo estiver em disco. Se não for possível guardar, volta a perguntar.
+    pub(super) fn guardar_e_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.guardada.fase, Fase::Fechando | Fase::Encerrada) {
+            return;
+        }
+        let restaurando = self.guardada.restaurando();
+        self.guardada.fase = Fase::Fechando;
+        cx.notify();
+        let diagrama = self.abas[self.ativa].diagrama.clone();
+        diagrama.update(cx, |diagrama, cx| diagrama.concluir_edicao(window, cx));
+        cx.spawn_in(window, async move |janela, cx| {
+            loop {
+                let Ok(passo) = janela.update(cx, |janela, cx| {
+                    let ocupado = janela.guardada.gravando
+                        || janela.abas.iter().any(|aba| {
+                            let documento = aba.documento.read(cx);
+                            documento.salvando() || documento.guardando()
+                        });
+                    (!ocupado).then(|| {
+                        let apagando = std::mem::take(&mut janela.guardada.apagando);
+                        (janela.guardar_rascunhos(true, cx), apagando)
+                    })
+                }) else {
+                    return;
+                };
+                let Some((rascunhos, apagando)) = passo else {
+                    cx.background_executor().timer(ESPERA_AO_FECHAR).await;
+                    continue;
+                };
+                for tarefa in apagando {
+                    tarefa.await;
+                }
+                let nada_pendente = rascunhos.is_empty();
+                for rascunho in rascunhos {
+                    let Err(motivo) = rascunho.await else { continue };
+                    registrar_falha("guardar um Rascunho ao fechar", motivo);
+                    let _ = janela.update_in(cx, |janela, window, cx| {
+                        janela.guardada.fase = Fase::Aberta;
+                        let aviso = Notification::warning(t!("sessao.sem_rascunho"));
+                        window.push_notification(aviso.autohide(false), cx);
+                        janela.fechar_janela(Vec::new(), window, cx);
+                    });
+                    return;
+                }
+                if nada_pendente {
+                    break;
+                }
+            }
+            // Sem as abas de antes, a sessão em disco continua valendo.
+            if !restaurando
+                && let Ok(Some(gravacao)) =
+                    janela.update(cx, |janela, cx| janela.guardar_sessao(cx))
+            {
+                gravacao.await;
+            }
+            let _ = janela.update_in(cx, |janela, window, _| {
+                janela.guardada.fase = Fase::Encerrada;
+                window.remove_window();
+            });
+        })
+        .detach();
+    }
+
+    /// Fecha depois de o usuário ter respondido por cada Documento alterado.
+    pub(super) fn descartar_e_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.guardada.fase = Fase::Encerrada;
+        let documentos: Vec<_> = self.abas.iter().map(|aba| aba.documento.clone()).collect();
+        for documento in documentos {
+            self.apagar_rascunho(&documento, cx);
+        }
+        let apagando = std::mem::take(&mut self.guardada.apagando);
+        let sessao = self.guardar_sessao(cx);
+        cx.spawn_in(window, async move |_, cx| {
+            for tarefa in apagando.into_iter().chain(sessao) {
+                tarefa.await;
+            }
+            let _ = cx.update(|window, _| window.remove_window());
+        })
+        .detach();
+    }
+
+    /// Guarda tudo antes de voltar: o Windows encerra o processo em seguida.
+    pub(super) fn guardar_ao_sair(&mut self, cx: &mut Context<Self>) {
+        if !self.guardada.restaura || self.guardada.fase == Fase::Encerrada {
+            return;
+        }
+        for aba in &self.abas {
+            let pedido =
+                aba.documento.update(cx, |documento, cx| documento.rascunho_pendente(true, cx));
+            if let Some(Err(motivo)) = pedido.map(|pedido| pedido.atender()) {
+                registrar_falha("guardar um Rascunho ao sair", motivo);
+            }
+        }
+        if let Some(sessao) = self.sessao_pendente(cx) {
+            gravar_sessao(&sessao);
+        }
+    }
+}

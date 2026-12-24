@@ -1,6 +1,11 @@
 //! Documento aberto: o Texto e, em segundo plano, a análise e o Diagrama que o acompanham.
 
-use crate::{janela::nome_de, perfil::pasta_de_recuperacao};
+mod disco;
+mod rascunho;
+
+use crate::janela::nome_de;
+use disco::Disco;
+pub use disco::{Conferido, FalhaAoSalvar, NoDisco};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Theme,
@@ -13,19 +18,20 @@ use gpui_kit::{
 };
 use openjsoneditor_core::{
     analise::{Erro, Falha, Trecho},
-    arquivo::{self, Codificacao, FalhaAoGravar},
+    arquivo::{Codificacao, Versao},
     conteudo::{Conteudo, Mudanca, avancar, recuar},
     edicao::{Recusa, Troca},
     layout::{Contagem, Diagrama, Rotulos},
     projecao::{Cores, Dobras, Limite, Projecao, TAMANHO_FLUIDO, TipoDeNo},
     selecao::Alvo,
 };
+use rascunho::Guarda;
 use rust_i18n::t;
 use std::{
     ops::Range,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -40,6 +46,10 @@ const ESPERA_DO_TEXTO_GRANDE: Duration = Duration::from_millis(500);
 /// Quantos Lotes o cursor do Texto pode abrir de uma vez. Mostrar mais deixaria o Diagrama lento.
 const LOTES_PELO_CURSOR: usize = 50;
 
+/// Acima disto, em bytes, o Texto fica sem cores, o Rascunho é gravado com menos frequência e a
+/// recarga do disco só acontece a pedido.
+pub const TAMANHO_GRANDE: usize = 50 * 1024 * 1024;
+
 /// De onde o Documento veio, e para onde volta ao ser salvo.
 pub struct Origem {
     /// Caminho escolhido pelo usuário e a identidade do arquivo. Ausente em um Documento novo.
@@ -47,6 +57,10 @@ pub struct Origem {
     /// Aparece no nome enquanto não há arquivo.
     pub numero: usize,
     pub codificacao: Codificacao,
+    /// O arquivo, quando foi lido.
+    pub base: Option<Versao>,
+    /// Nome do Rascunho de onde o Texto veio.
+    pub rascunho: Option<String>,
 }
 
 pub struct Documento {
@@ -55,8 +69,11 @@ pub struct Documento {
     /// Número de mudanças no Texto: a atual e a que está no arquivo.
     versao: u64,
     versao_salva: u64,
-    /// Última gravação feita. Travada durante uma, para que rodem uma por vez.
-    ultima_gravacao: Arc<Mutex<Option<(PathBuf, u64)>>>,
+    /// Última gravação feita: caminho, versão do Texto e o arquivo que ela deixou. Travada durante
+    /// uma, para que rodem uma por vez.
+    ultima_gravacao: Arc<Mutex<Option<(PathBuf, u64, Versao)>>>,
+    disco: Disco,
+    guarda: Guarda,
     ultima_mudanca: Instant,
     /// Trocas no Texto desde a versão mostrada no Diagrama.
     mudancas: Vec<Mudanca>,
@@ -189,12 +206,16 @@ impl Documento {
         });
         let destaque =
             texto.update(cx, |texto, cx| texto.create_range_decorations_collection(Vec::new(), cx));
+        // O que veio de um Rascunho ainda não está no arquivo.
+        let versao = u64::from(origem.rascunho.is_some());
         let mut documento = Self {
             texto,
-            origem,
-            versao: 0,
+            versao,
             versao_salva: 0,
             ultima_gravacao: Arc::default(),
+            disco: Disco::novo(origem.base),
+            guarda: Guarda::nova(origem.rascunho.clone(), versao),
+            origem,
             ultima_mudanca: Instant::now(),
             mudancas: Vec::new(),
             edicao: None,
@@ -244,60 +265,15 @@ impl Documento {
         }
     }
 
-    /// Há mudanças que ainda não estão no arquivo.
+    /// O Texto tem algo que não está no arquivo, ou o arquivo não existe mais.
     pub fn alterado(&self) -> bool {
         self.versao != self.versao_salva
+            || matches!(self.no_disco(), NoDisco::Ausente | NoDisco::Mudou { dispensado: true })
     }
 
     /// Só tem espaços, ou nada.
     pub fn vazio(&self, cx: &App) -> bool {
         self.texto.read(cx).text().chars().all(char::is_whitespace)
-    }
-
-    /// Grava a versão atual do Texto e, com a gravação confirmada, passa a usar o caminho.
-    pub fn gravar(
-        &mut self,
-        (caminho, identidade): (PathBuf, PathBuf),
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(), FalhaAoGravar>> {
-        let versao = self.versao;
-        let texto = self.texto.read(cx).text().clone();
-        let codificacao = self.origem.codificacao;
-        let ultima = self.ultima_gravacao.clone();
-        let gravacao = cx.background_spawn({
-            let caminho = caminho.clone();
-            async move {
-                let bytes = arquivo::codificar(String::from(&texto), codificacao);
-                let mut ultima = ultima.lock().unwrap_or_else(PoisonError::into_inner);
-                // Uma gravação pedida depois pode ter passado na frente.
-                if let Some((gravado, mais_nova)) = &*ultima
-                    && *gravado == caminho
-                    && *mais_nova > versao
-                {
-                    return Ok(());
-                }
-                arquivo::gravar(&caminho, &bytes, &pasta_de_recuperacao())?;
-                *ultima = Some((caminho, versao));
-                Ok::<(), FalhaAoGravar>(())
-            }
-        });
-        cx.spawn(async move |documento, cx| {
-            gravacao.await?;
-            // Falha só se a aba já foi fechada.
-            let _ = documento.update(cx, |documento, cx| {
-                if documento.caminho() == Some(&*caminho) {
-                    documento.versao_salva = documento.versao_salva.max(versao);
-                } else {
-                    documento.versao_salva = versao;
-                    documento.origem.arquivo = Some((caminho, identidade));
-                    // O Nó raiz mostra o nome do arquivo.
-                    documento.pendente.dobras = documento.diagrama.is_some();
-                    documento.trabalhar(cx);
-                }
-                cx.notify();
-            });
-            Ok(())
-        })
     }
 
     /// Limite que mantém o Diagrama desligado.
@@ -503,6 +479,10 @@ impl Documento {
     fn texto_mudou(&mut self, cx: &mut Context<Self>) {
         let ja_alterado = self.alterado();
         self.versao += 1;
+        if self.disco.recarregou() {
+            self.versao_salva = self.versao;
+            cx.notify();
+        }
         if !ja_alterado {
             cx.notify();
         }

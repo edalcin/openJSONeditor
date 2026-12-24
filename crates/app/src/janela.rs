@@ -2,11 +2,17 @@
 
 mod aba;
 mod arquivos;
+mod disco;
 mod pergunta;
+mod sessao;
 
-use crate::{documento::Documento, perfil::Perfil};
-use aba::Aba;
+use crate::{
+    documento::{Documento, NoDisco},
+    perfil::Perfil,
+};
+use aba::{Aba, nome_na_aba};
 use async_channel::Receiver;
+use disco::Vigias;
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -25,6 +31,7 @@ use gpui_kit::{
 };
 use openjsoneditor_core::perfil::Leitura;
 use rust_i18n::t;
+use sessao::Guardada;
 use std::path::{Path, PathBuf};
 
 actions!(
@@ -72,13 +79,17 @@ pub struct Janela {
     abrindo: Vec<String>,
     /// O diálogo "Abrir" está na tela.
     escolhendo: bool,
-    _aparencia: Subscription,
+    guardada: Guardada,
+    vigias: Vigias,
+    _assinaturas: [Subscription; 3],
 }
 
 impl Janela {
-    /// Abre com os arquivos dados ou, sem eles, com um Documento novo.
+    /// Abre com as abas da última sessão e os arquivos dados ou, sem nada disso, com um Documento
+    /// novo.
     ///
-    /// `pedidos` traz os caminhos de cada nova execução do aplicativo.
+    /// `pedidos` traz os caminhos de cada nova execução do aplicativo. Sem ele, outra instância é
+    /// dona da sessão, e esta não a lê nem a muda.
     pub fn nova(
         arquivos: Vec<PathBuf>,
         pedidos: Option<Receiver<Vec<PathBuf>>>,
@@ -92,7 +103,18 @@ impl Janela {
         window.on_window_should_close(cx, move |window, cx| {
             janela.update(cx, |janela, cx| janela.pode_fechar(window, cx)).unwrap_or(true)
         });
+        let ativacao = cx.observe_window_activation(window, |janela, window, cx| {
+            if window.is_window_active() {
+                janela.conferir_arquivos(window, cx);
+            }
+        });
+        // Ao sair do Windows, não há tempo para mais nada depois disto.
+        let saida = cx.on_app_quit(|janela, cx| {
+            janela.guardar_ao_sair(cx);
+            async {}
+        });
         let (perfil, preferencias) = Perfil::abrir();
+        let guardada = Guardada::nova(pedidos.is_some(), perfil.restaurar_abas());
         let mut janela = Self {
             abas: vec![Aba::nova(1, window, cx)],
             ativa: 0,
@@ -101,10 +123,13 @@ impl Janela {
             titulo: String::new(),
             abrindo: Vec::new(),
             escolhendo: false,
-            _aparencia: aparencia,
+            guardada,
+            vigias: Vigias::novas(window, cx),
+            _assinaturas: [aparencia, ativacao, saida],
         };
         janela.ativar(0, window, cx);
-        janela.abrir(arquivos, window, cx);
+        janela.restaurar(arquivos, window, cx);
+        janela.guardar_sempre(window, cx);
         if preferencias == Leitura::Invalida {
             // A janela ainda está sendo criada, e as notificações dependem dela.
             window.defer(cx, |window, cx| {
@@ -206,7 +231,8 @@ impl Janela {
         let Some(indice) = self.abas.iter().position(|aba| aba.documento == *documento) else {
             return;
         };
-        self.abas.remove(indice);
+        let aba = self.abas.remove(indice);
+        self.apagar_rascunho(&aba.documento, cx);
         if self.abas.is_empty() {
             self.abas.push(Aba::nova(1, window, cx));
         }
@@ -215,6 +241,17 @@ impl Janela {
             self.ativa -= 1;
         }
         self.ativar(self.ativa.min(self.abas.len() - 1), window, cx);
+    }
+
+    /// O que a janela está fazendo em segundo plano, se demora.
+    fn andamento(&self) -> Option<SharedString> {
+        if self.guardada.fechando() {
+            return Some(t!("sessao.guardando").into());
+        }
+        if self.guardada.restaurando() {
+            return Some(t!("sessao.restaurando").into());
+        }
+        self.abrindo.last().map(|nome| t!("arquivo.abrindo", nome = nome).into())
     }
 
     fn menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -267,10 +304,13 @@ impl Janela {
         let abas = self.abas.iter().enumerate().map(|(indice, aba)| {
             let documento = aba.documento.read(cx);
             let nome = documento.nome();
-            let descricao = match documento.alterado() {
-                true => t!("abas.alterada", nome = nome).to_string(),
-                false => nome.clone(),
+            let mut descricao = match documento.no_disco() {
+                NoDisco::Ausente => t!("abas.ausente", nome = nome).to_string(),
+                _ => nome.clone(),
             };
+            if documento.alterado() {
+                descricao = t!("abas.alterada", nome = descricao).to_string();
+            }
             let caminho = documento.caminho().map(|caminho| caminho.display().to_string());
             let fechar = Button::new(("fechar-aba", indice))
                 .ghost()
@@ -329,12 +369,6 @@ pub fn nome_de(caminho: &Path) -> String {
     caminho.file_name().unwrap_or(caminho.as_os_str()).to_string_lossy().into_owned()
 }
 
-/// Nome do Documento, com um asterisco se há alterações não salvas.
-fn nome_na_aba(documento: &Documento) -> String {
-    let marca = if documento.alterado() { "*" } else { "" };
-    format!("{marca}{}", documento.nome())
-}
-
 impl Render for Janela {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let aba = &self.abas[self.ativa];
@@ -376,12 +410,11 @@ impl Render for Janela {
             }))
             .child(
                 div().flex().p_1().items_center().gap_2().child(self.menu(cx)).children(
-                    self.abrindo
-                        .last()
-                        .map(|nome| LiveRegion::new("abrindo", t!("arquivo.abrindo", nome = nome))),
+                    self.andamento().map(|mensagem| LiveRegion::new("andamento", mensagem)),
                 ),
             )
             .child(self.barra_de_abas(cx))
+            .children(self.faixa_do_disco(cx))
             .child(
                 div().flex_1().min_h_0().child(
                     h_resizable("paineis")

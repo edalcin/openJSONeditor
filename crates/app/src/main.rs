@@ -13,12 +13,25 @@ use janela::Janela;
 use openjsoneditor_core::{
     idioma::Idioma,
     instancia::{self, Instancia},
+    perfil::Ocorrencia,
 };
 use std::path::PathBuf;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
+/// Põe no log onde o programa entrou em pânico, sem a mensagem.
+fn registrar_panicos() {
+    let anterior = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panico| {
+        if let Some(local) = panico.location() {
+            perfil::registrar(Ocorrencia::Inesperada(local.into()));
+        }
+        anterior(panico);
+    }));
+}
+
 fn main() {
+    registrar_panicos();
     // Um caminho relativo vale para a pasta de onde o aplicativo foi chamado.
     let arquivos: Vec<PathBuf> = std::env::args_os()
         .skip(1)

@@ -18,14 +18,15 @@ fn preferencias_voltam_como_foram_gravadas() {
     let pasta = raiz.path().join("ainda não existe");
     assert_eq!(Preferencias::ler(&pasta), (Preferencias::default(), Leitura::Ausente));
 
-    let preferencias = Preferencias { pasta_padrao: Some(r"C:\Dados\ação".into()) };
+    let preferencias =
+        Preferencias { pasta_padrao: Some(r"C:\Dados\ação".into()), restaurar_abas: false };
     preferencias.gravar(&pasta, raiz.path()).unwrap();
     assert_eq!(Preferencias::ler(&pasta), (preferencias, Leitura::Valida));
 }
 
 #[test]
 fn preferencias_invalidas_dao_lugar_aos_padroes() {
-    for conteudo in ["", "{", "[]", "{\"pastaPadrao\": 3}"] {
+    for conteudo in ["", "{", "[]", "{\"pastaPadrao\": 3}", "{\"restaurarAbas\": 1}"] {
         let esperado = (Preferencias::default(), Leitura::Invalida);
         assert_eq!(preferencias_com(conteudo), esperado, "{conteudo}");
     }

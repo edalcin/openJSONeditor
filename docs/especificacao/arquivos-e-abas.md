@@ -30,19 +30,24 @@ tags: [especificacao, marco-1, arquivos]
 
 ## Alteração por outro programa
 
-- **Aba sem alterações:** recarrega sozinha, com aviso discreto. A recarga entra no desfazer.
-- **Aba com alterações:** uma faixa oferece "Recarregar" ou "Manter a minha versão".
-- **Antes de salvar,** o disco é conferido outra vez. Se o arquivo mudou, o aplicativo pergunta antes de sobrescrever.
-- **Arquivo apagado ou movido:** a aba continua aberta, marcada como inexistente no disco, e salvar o recria.
+- **Aba sem alterações:** recarrega sozinha, com aviso discreto. A recarga entra no desfazer. Acima de 50 MB, no Texto ou no arquivo, vale a faixa, para que nada pesado aconteça sem pedido.
+- **Aba com alterações:** uma faixa oferece "Recarregar" ou "Manter a minha versão". Quem mantém fica com a aba marcada como alterada, e salvar ainda pergunta.
+- Só conta como mudança outro conteúdo: regravar os mesmos bytes não avisa. Se o arquivo passa a ter o mesmo conteúdo da aba, ela deixa de constar como alterada. Um arquivo que não pode mais ser lido como Texto também mostra a faixa.
+- **Antes de salvar,** o disco é conferido outra vez. Se o arquivo mudou, o aplicativo pergunta antes de sobrescrever: "Cancelar", "Salvar por cima" ou "Salvar como…".
+- **Arquivo apagado ou movido:** a aba continua aberta, com "(não encontrado)" no nome e marcada como alterada, porque o Texto só existe nela. Salvar recria o arquivo. Se ele voltar igual, as marcas somem.
 - A verificação ocorre por aviso do Windows e quando a janela recebe o foco, porque pastas de rede nem sempre avisam.
 
 ## Fechar e restaurar
 
 - Fechar o aplicativo não pergunta nada. Ao abrir, voltam todas as abas, com alterações não salvas, Documentos sem arquivo e a vista que o **Diagrama** tinha. O mesmo vale após falha.
 - **Rascunhos** são gravados até 2 segundos após a última alteração, fora da thread da interface, só para Documentos com alterações não salvas. São apagados ao salvar ou descartar.
+- **Acima de 50 MB,** o Rascunho é gravado no máximo uma vez a cada 30 segundos, e sempre ao fechar, porque cada um copia o Texto inteiro. Uma falha pode perder esse tempo de edição.
+- Fechar espera as gravações terminarem e confirma o valor em edição no Diagrama. Sair do Windows guarda os Rascunhos antes de encerrar.
+- **Se um Rascunho não puder ser gravado,** como com o disco cheio, um aviso aparece, e fechar volta a perguntar pelos Documentos alterados.
+- Um arquivo sem alterações que não existe mais ao reabrir não volta, e um aviso diz o nome dele.
 - Fechar uma aba alterada pergunta: "Salvar", "Descartar" ou "Cancelar".
 - Se o arquivo mudou no disco entre as sessões, vale a faixa de "Alteração por outro programa".
-- **Com a restauração desligada,** fechar o aplicativo pergunta pelos Documentos alterados, e nenhum Rascunho é gravado, nem para recuperar após falha.
+- **Com a restauração desligada,** fechar o aplicativo pergunta pelos Documentos alterados, e nenhum Rascunho é gravado, nem para recuperar após falha. Rascunhos que já existiam ainda são abertos, para não perder trabalho. Enquanto não há o diálogo de Configurações, desliga-se com `"restaurarAbas": false` no arquivo de preferências.
 
 ## Dados do aplicativo
 
@@ -53,4 +58,4 @@ tags: [especificacao, marco-1, arquivos]
 
 ## Histórico
 
-Tickets: [ciclo de vida dos arquivos](https://github.com/edalcin/openJSONeditor/issues/8), [configurações](https://github.com/edalcin/openJSONeditor/issues/19).
+Tickets: [ciclo de vida dos arquivos](https://github.com/edalcin/openJSONeditor/issues/8), [configurações](https://github.com/edalcin/openJSONeditor/issues/19), [Rascunhos e arquivos grandes](https://github.com/edalcin/openJSONeditor/issues/34).

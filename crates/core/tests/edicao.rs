@@ -7,8 +7,8 @@ use openjsoneditor_core::{
     analise::Tipo,
     conteudo::{Conteudo, acompanhar, origem},
     edicao::{
-        Lugar, Recusa, Troca, apagar, inserir, mover_para_baixo, mover_para_cima, renomear,
-        trocar_valor,
+        Lugar, Recusa, Troca, apagar, diferenca, inserir, mover_para_baixo, mover_para_cima,
+        renomear, trocar_valor,
     },
 };
 use proptest::{prelude::*, sample::Index};
@@ -310,5 +310,29 @@ proptest! {
                 prop_assert!(antes.chave(outro).eq(depois.chave(achado)));
             }
         }
+    }
+}
+
+#[test]
+fn a_diferenca_e_so_o_trecho_que_mudou() {
+    let trecho = |antigo, novo| {
+        let troca = diferenca(antigo, novo).unwrap();
+        (troca.trecho, troca.novo)
+    };
+    assert_eq!(diferenca("[1]", "[1]"), None);
+    assert_eq!(trecho("[1, 2, 3]", "[1, 5, 3]"), (4..5, "5".into()));
+    // As letras têm o primeiro byte igual, que não pode ser separado do segundo.
+    assert_eq!(trecho("[\"é\"]", "[\"è\"]"), (2..4, "è".into()));
+    assert_eq!(trecho("1\r\n2", "1\r2"), (1..3, "\r".into()));
+}
+
+proptest! {
+    #[test]
+    fn a_diferenca_leva_de_um_texto_ao_outro(
+        antigo in "[aéè😀\r\n]{0,12}",
+        novo in "[aéè😀\r\n]{0,12}",
+    ) {
+        let depois = diferenca(&antigo, &novo).map_or(antigo.clone(), |troca| aplicar(&antigo, &troca));
+        prop_assert_eq!(depois, novo);
     }
 }

@@ -114,7 +114,7 @@ Com mais de 512 níveis de aninhamento, só o texto abre.
 O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, sem virar o programa padrão. Para remover, use **Aplicativos instalados** nas Configurações do Windows.
 
 > [!IMPORTANT]
-> Nesta fase não há recuperação automática, e as abas não voltam ao reabrir. Salve antes de reiniciar o Windows ou encerrar a sessão: as alterações não salvas se perdem. Ao salvar, o aplicativo também ainda não verifica se outro programa mudou o arquivo.
+> Fechar não pergunta nada: ao reabrir, as abas voltam com as alterações não salvas, também após uma falha ou um reinício do Windows. Acima de 50 MB, uma falha pode perder cerca de 30 segundos de edição. Se outro programa mudar um arquivo aberto, a aba é recarregada ou pergunta o que fazer.
 
 ## Atalhos
 
@@ -204,7 +204,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [x] Seleção, navegação por teclado e ramos recolhíveis
 - [x] Editar valores no diagrama
 - [x] [Abas e arquivos recentes](https://github.com/edalcin/openJSONeditor/issues/33)
-- [ ] [Rascunhos e restauração da sessão](https://github.com/edalcin/openJSONeditor/issues/34)
+- [x] [Rascunhos e restauração da sessão](https://github.com/edalcin/openJSONeditor/issues/34)
 - [ ] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
 - [ ] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)

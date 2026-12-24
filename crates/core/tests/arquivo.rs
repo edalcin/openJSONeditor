@@ -1,14 +1,16 @@
 //! Codificações e gravação segura, em pastas temporárias.
 
 use openjsoneditor_core::arquivo::{
-    Codificacao, FalhaAoAbrir, FalhaAoGravar, Lido, Motivo, TAMANHO_MAXIMO, codificar, decodificar,
-    gravar, identidade, ler,
+    Codificacao, Conferencia, FalhaAoAbrir, FalhaAoGravar, Lido, Motivo, TAMANHO_MAXIMO, Versao,
+    abrir, codificar, conferir, decodificar, gravar, identidade, ler, mudou, vigiar,
 };
 use proptest::prelude::*;
 use std::{
     fs::{self, File, OpenOptions},
     os::windows::fs::OpenOptionsExt as _,
     path::{Path, PathBuf},
+    sync::mpsc,
+    time::{Duration, SystemTime},
 };
 use tempfile::TempDir;
 
@@ -223,4 +225,84 @@ fn o_mesmo_arquivo_tem_uma_so_identidade() {
     let antes = identidade(&novo);
     fs::write(&novo, "{}").unwrap();
     assert_eq!(identidade(&novo), antes);
+}
+
+/// Regrava o arquivo com outra data, como outro programa faria algum tempo depois.
+fn regravar(caminho: &Path, conteudo: &[u8], segundos: u64) {
+    fs::write(caminho, conteudo).unwrap();
+    let data = SystemTime::now() + Duration::from_secs(segundos);
+    File::options().write(true).open(caminho).unwrap().set_modified(data).unwrap();
+}
+
+#[test]
+fn conferir_percebe_outro_conteudo_do_mesmo_tamanho() {
+    let pasta = Pasta::com(b"[1]");
+    let (_, aberta) = abrir(&pasta.arquivo).unwrap();
+    assert_eq!(conferir(&pasta.arquivo, Some(&aberta), 100), Conferencia::Igual);
+    assert!(!mudou(&pasta.arquivo, &[aberta]));
+
+    regravar(&pasta.arquivo, b"[2]", 10);
+    let Conferencia::Regravado(nova, Some(lido)) = conferir(&pasta.arquivo, Some(&aberta), 100)
+    else {
+        panic!("a mudança não foi percebida")
+    };
+    assert_eq!(lido.texto, "[2]");
+    assert!(!nova.mesmo_conteudo(&aberta));
+    assert!(mudou(&pasta.arquivo, &[aberta]));
+    assert!(!mudou(&pasta.arquivo, &[aberta, nova]));
+}
+
+#[test]
+fn regravar_o_mesmo_conteudo_nao_e_uma_mudanca() {
+    let pasta = Pasta::com(b"[1]");
+    let (_, aberta) = abrir(&pasta.arquivo).unwrap();
+    regravar(&pasta.arquivo, b"[1]", 10);
+    assert!(!mudou(&pasta.arquivo, &[aberta]));
+    // Acima do limite o Texto não vem, e o resumo é o mesmo da leitura inteira.
+    let Conferencia::Regravado(nova, None) = conferir(&pasta.arquivo, Some(&aberta), 2) else {
+        panic!("o Texto não deveria vir")
+    };
+    assert!(nova.mesmo_conteudo(&aberta));
+}
+
+#[test]
+fn a_propria_gravacao_nao_e_de_outro_programa() {
+    let pasta = Pasta::com(b"[1]");
+    pasta.gravar(b"[1, 2]").unwrap();
+    let gravada = Versao::gravada(&pasta.arquivo, b"[1, 2]");
+    assert_eq!(conferir(&pasta.arquivo, Some(&gravada), 100), Conferencia::Igual);
+}
+
+#[test]
+fn conferir_distingue_apagado_de_inacessivel() {
+    let pasta = Pasta::com(b"[1]");
+    let (_, aberta) = abrir(&pasta.arquivo).unwrap();
+    regravar(&pasta.arquivo, b"[1, 2]", 10);
+    let outro = pasta.abrir_em_outro_programa(0);
+    assert_eq!(conferir(&pasta.arquivo, Some(&aberta), 100), Conferencia::Inacessivel);
+    // Sem poder comparar, quem vai gravar precisa perguntar.
+    assert!(mudou(&pasta.arquivo, &[aberta]));
+    drop(outro);
+
+    fs::remove_file(&pasta.arquivo).unwrap();
+    assert_eq!(conferir(&pasta.arquivo, Some(&aberta), 100), Conferencia::Ausente);
+    assert!(!mudou(&pasta.arquivo, &[aberta]), "salvar recria o arquivo sem perguntar");
+}
+
+#[test]
+fn a_vigia_avisa_ate_ser_descartada() {
+    let pasta = Pasta::com(b"[1]");
+    let (envio, avisos) = mpsc::channel();
+    let vigia = vigiar(pasta.arquivo.parent().unwrap(), move || {
+        let _ = envio.send(());
+    })
+    .unwrap();
+    let prazo = Duration::from_secs(10);
+    avisos.recv_timeout(prazo).expect("aviso do começo");
+    fs::write(&pasta.arquivo, b"[1, 2]").unwrap();
+    avisos.recv_timeout(prazo).expect("aviso da mudança");
+    drop(vigia);
+    // A thread termina e solta o canal.
+    while avisos.recv_timeout(prazo).is_ok() {}
+    assert_eq!(avisos.recv_timeout(prazo), Err(mpsc::RecvTimeoutError::Disconnected));
 }

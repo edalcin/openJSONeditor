@@ -6,13 +6,16 @@ use super::{
     nome_de,
     pergunta::{Botao, motivo_de_nao_abrir, motivo_do_acesso},
 };
-use crate::documento::Documento;
+use crate::{
+    documento::{Documento, FalhaAoSalvar, Origem},
+    perfil::registrar_falha,
+};
 use gpui_kit::{
     component::{WindowExt as _, notification::Notification},
     *,
 };
 use openjsoneditor_core::{
-    arquivo::{self, FalhaAoGravar, mesmo_caminho},
+    arquivo::{self, FalhaAoAbrir, FalhaAoGravar, mesmo_caminho},
     dialogo,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -80,7 +83,13 @@ impl Janela {
                 let leitura = cx
                     .background_spawn({
                         let caminho = caminho.clone();
-                        async move { arquivo::ler(&caminho) }
+                        async move {
+                            let leitura = arquivo::abrir(&caminho);
+                            if let Err(FalhaAoAbrir::Acesso(motivo)) = leitura {
+                                registrar_falha("abrir", motivo);
+                            }
+                            leitura
+                        }
                     })
                     .await;
                 let mostrado = janela.update_in(cx, |janela, window, cx| {
@@ -92,9 +101,16 @@ impl Janela {
                     match leitura {
                         // Outro pedido pode tê-lo aberto durante a leitura.
                         Ok(_) if janela.ativar_arquivo(&identidade, window, cx) => {}
-                        Ok(lido) => {
+                        Ok((lido, versao)) => {
                             janela.registrar_recente(&caminho, cx);
-                            let aba = Aba::do_arquivo(lido, (caminho, identidade), window, cx);
+                            let origem = Origem {
+                                arquivo: Some((caminho, identidade)),
+                                numero: 1,
+                                codificacao: lido.codificacao,
+                                base: Some(versao),
+                                rascunho: None,
+                            };
+                            let aba = Aba::com(lido.texto, origem, None, window, cx);
                             janela.mostrar(aba, window, cx);
                         }
                         Err(falha) => {
@@ -152,7 +168,7 @@ impl Janela {
         cx: &mut Context<Self>,
     ) {
         match documento.read(cx).caminho().map(Path::to_owned) {
-            Some(caminho) => self.gravar(documento, caminho, depois, window, cx),
+            Some(caminho) => self.gravar(documento, caminho, false, depois, window, cx),
             None => self.salvar_como(documento, depois, window, cx),
         }
     }
@@ -182,16 +198,18 @@ impl Janela {
             };
             let Ok(Ok(Some(caminho))) = escolha.await else { return };
             let _ = janela.update_in(cx, |janela, window, cx| {
-                janela.gravar(documento, caminho, depois, window, cx);
+                janela.gravar(documento, caminho, false, depois, window, cx);
             });
         })
         .detach();
     }
 
+    /// Sem `por_cima`, pergunta antes de apagar o que outro programa gravou.
     fn gravar(
         &mut self,
         documento: Entity<Documento>,
         caminho: PathBuf,
+        por_cima: bool,
         depois: Option<Acao>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -216,12 +234,18 @@ impl Janela {
                     return None;
                 }
                 let arquivo = (caminho.clone(), identidade);
-                Some(documento.update(cx, |documento, cx| documento.gravar(arquivo, cx)))
+                Some(documento.update(cx, |documento, cx| documento.gravar(arquivo, por_cima, cx)))
             });
             let Ok(Some(gravacao)) = gravacao else { return };
             let gravacao = gravacao.await;
+            if let Err(FalhaAoSalvar::Gravacao(falha)) = &gravacao {
+                let motivo = falha.motivo;
+                cx.background_spawn(async move { registrar_falha("salvar", motivo) }).detach();
+            }
             let _ = janela.update_in(cx, |janela, window, cx| match gravacao {
                 Ok(()) => {
+                    // Outro programa pode ter mudado o arquivo durante a gravação.
+                    janela.conferir(documento.clone(), window, cx);
                     janela.registrar_recente(&caminho, cx);
                     if documento.read(cx).vazio(cx) {
                         let aviso = Notification::warning(t!("arquivo.salvo_vazio"));
@@ -231,12 +255,46 @@ impl Janela {
                         depois(janela, window, cx);
                     }
                 }
-                Err(falha) => {
+                Err(FalhaAoSalvar::MudouNoDisco) => {
+                    janela.conferir(documento.clone(), window, cx);
+                    janela.perguntar_por_cima(documento, caminho, depois, window, cx);
+                }
+                Err(FalhaAoSalvar::Gravacao(falha)) => {
                     janela.explicar_falha(documento, &caminho, falha, depois, window, cx);
                 }
             });
         })
         .detach();
+    }
+
+    fn perguntar_por_cima(
+        &mut self,
+        documento: Entity<Documento>,
+        caminho: PathBuf,
+        depois: Option<Acao>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ativar_documento(&documento, window, cx);
+        let titulo = t!("arquivo.mudou_antes_de_salvar", nome = nome_de(&caminho));
+        // Só um dos dois botões chega a usá-la.
+        let depois = Rc::new(RefCell::new(depois));
+        let por_cima: Acao = Box::new({
+            let (documento, depois) = (documento.clone(), depois.clone());
+            move |janela, window, cx| {
+                janela.gravar(documento, caminho, true, depois.take(), window, cx);
+            }
+        });
+        let salvar_como: Acao = Box::new(move |janela, window, cx| {
+            janela.salvar_como(documento, depois.take(), window, cx);
+        });
+        let botoes = vec![
+            Botao::novo(t!("dialogo.cancelar"), None),
+            Botao::novo(t!("arquivo.salvar_por_cima"), Some(por_cima)),
+            Botao::novo(t!("menu.salvar_como"), Some(salvar_como)).principal(),
+        ];
+        let explicacao = t!("arquivo.por_cima_apaga").into();
+        self.perguntar(titulo.into(), explicacao, botoes, window, cx);
     }
 
     fn explicar_falha(
@@ -341,7 +399,7 @@ impl Janela {
     ///
     /// `resolvidos` são os que já tiveram resposta. Nenhuma aba é fechada antes da última, para
     /// que "Cancelar" não perca nada.
-    fn fechar_janela(
+    pub(super) fn fechar_janela(
         &mut self,
         mut resolvidos: Vec<Entity<Documento>>,
         window: &mut Window,
@@ -352,20 +410,25 @@ impl Janela {
             .iter()
             .map(|aba| &aba.documento)
             .find(|documento| documento.read(cx).alterado() && !resolvidos.contains(documento));
-        let Some(proximo) = proximo.cloned() else { return window.remove_window() };
+        let Some(proximo) = proximo.cloned() else {
+            return self.descartar_e_fechar(window, cx);
+        };
         resolvidos.push(proximo.clone());
         let seguir: Acao =
             Box::new(move |janela, window, cx| janela.fechar_janela(resolvidos, window, cx));
         self.resolver_alteracoes(proximo, seguir, window, cx);
     }
 
+    /// Com a restauração ligada, guarda tudo e fecha sem perguntar nada.
     pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.abas.iter().any(|aba| aba.documento.read(cx).alterado()) {
-            return true;
-        }
-        // O diálogo aberto precisa de uma resposta antes.
-        if !window.has_active_dialog(cx) {
-            self.fechar_janela(Vec::new(), window, cx);
+        if self.guardada.restaura() {
+            self.guardar_e_fechar(window, cx);
+        } else {
+            let alterado = self.abas.iter().any(|aba| aba.documento.read(cx).alterado());
+            // O diálogo aberto precisa de uma resposta antes.
+            if !alterado || !window.has_active_dialog(cx) {
+                self.fechar_janela(Vec::new(), window, cx);
+            }
         }
         false
     }

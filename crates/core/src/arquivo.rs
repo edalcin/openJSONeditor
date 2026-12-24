@@ -1,13 +1,17 @@
 //! Leitura e gravação dos arquivos do usuário, com a codificação original.
 
+mod vigia;
 mod windows;
 
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read as _, Write as _},
+    os::windows::fs::MetadataExt as _,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
 };
+
+pub use vigia::{Vigia, vigiar};
 
 /// Maior arquivo que o aplicativo abre, em bytes.
 pub const TAMANHO_MAXIMO: u64 = 512 * 1024 * 1024;
@@ -32,6 +36,44 @@ pub enum Codificacao {
 pub struct Lido {
     pub texto: String,
     pub codificacao: Codificacao,
+}
+
+/// Como o arquivo estava no disco, para saber se outro programa o mudou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Versao {
+    pub(crate) tamanho: u64,
+    /// Data da última gravação, como o Windows a informa. Zero se não é conhecida.
+    pub(crate) modificado: u64,
+    pub(crate) resumo: u64,
+}
+
+impl Versao {
+    /// Do arquivo que acabou de ser gravado com estes bytes.
+    pub fn gravada(caminho: &Path, bytes: &[u8]) -> Self {
+        let tamanho = bytes.len() as u64;
+        // Com outro tamanho, alguém já mudou o arquivo de novo, e a data não é a desta gravação.
+        let dados = fs::metadata(caminho).ok().filter(|dados| dados.len() == tamanho);
+        let modificado = dados.map_or(0, |dados| dados.last_write_time());
+        Self { tamanho, modificado, resumo: resumir(RESUMO_VAZIO, bytes) }
+    }
+
+    pub fn mesmo_conteudo(&self, outra: &Self) -> bool {
+        (self.tamanho, self.resumo) == (outra.tamanho, outra.resumo)
+    }
+}
+
+/// Resultado de [`conferir`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum Conferencia {
+    /// Tamanho e data não mudaram.
+    Igual,
+    /// O arquivo foi apagado, movido ou está em uma unidade desconectada.
+    Ausente,
+    /// Não dá para saber agora. Outro programa pode estar gravando.
+    Inacessivel,
+    /// Foi gravado de novo, talvez com o mesmo conteúdo. O Texto só vem se está em uma
+    /// [`Codificacao`] aceita e não passa do limite pedido.
+    Regravado(Versao, Option<Lido>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,19 +126,101 @@ impl From<io::Error> for FalhaAoGravar {
 }
 
 pub fn ler(caminho: &Path) -> Result<Lido, FalhaAoAbrir> {
+    abrir(caminho).map(|(lido, _)| lido)
+}
+
+/// Lê o arquivo e a [`Versao`] que servirá para saber se ele mudou.
+pub fn abrir(caminho: &Path) -> Result<(Lido, Versao), FalhaAoAbrir> {
+    let (bytes, versao) = ler_bytes(caminho)?;
+    let lido = decodificar(bytes).ok_or(FalhaAoAbrir::OutraCodificacao)?;
+    Ok((lido, versao))
+}
+
+fn ler_bytes(caminho: &Path) -> Result<(Vec<u8>, Versao), FalhaAoAbrir> {
     let acesso = |erro: io::Error| FalhaAoAbrir::Acesso(erro.into());
     let arquivo = File::open(caminho).map_err(acesso)?;
-    let tamanho = arquivo.metadata().map_err(acesso)?.len();
-    if tamanho > TAMANHO_MAXIMO {
+    // Antes da leitura: uma gravação durante ela deixa a data diferente.
+    let dados = arquivo.metadata().map_err(acesso)?;
+    if dados.len() > TAMANHO_MAXIMO {
         return Err(FalhaAoAbrir::GrandeDemais);
     }
-    let mut bytes = Vec::with_capacity(tamanho as usize + 1);
+    let mut bytes = Vec::with_capacity(dados.len() as usize + 1);
     // O arquivo pode crescer durante a leitura: vale o que foi lido, não o tamanho informado.
     arquivo.take(TAMANHO_MAXIMO + 1).read_to_end(&mut bytes).map_err(acesso)?;
     if bytes.len() as u64 > TAMANHO_MAXIMO {
         return Err(FalhaAoAbrir::GrandeDemais);
     }
-    decodificar(bytes).ok_or(FalhaAoAbrir::OutraCodificacao)
+    let versao = Versao {
+        tamanho: bytes.len() as u64,
+        modificado: dados.last_write_time(),
+        resumo: resumir(RESUMO_VAZIO, &bytes),
+    };
+    Ok((bytes, versao))
+}
+
+/// Compara o arquivo com a última versão vista. Só o lê se o tamanho ou a data mudou.
+///
+/// Acima de `limite`, em bytes, o Texto não é devolvido.
+pub fn conferir(caminho: &Path, vista: Option<&Versao>, limite: u64) -> Conferencia {
+    let dados = match fs::metadata(caminho) {
+        Ok(dados) => dados,
+        Err(erro) if erro.kind() == io::ErrorKind::NotFound => return Conferencia::Ausente,
+        Err(_) => return Conferencia::Inacessivel,
+    };
+    let atual = (dados.len(), dados.last_write_time());
+    if vista.is_some_and(|vista| (vista.tamanho, vista.modificado) == atual) {
+        return Conferencia::Igual;
+    }
+    if dados.len() <= limite.min(TAMANHO_MAXIMO) {
+        match ler_bytes(caminho) {
+            Ok((bytes, versao)) => return Conferencia::Regravado(versao, decodificar(bytes)),
+            // Cresceu durante a leitura.
+            Err(FalhaAoAbrir::GrandeDemais) => {}
+            Err(_) => return Conferencia::Inacessivel,
+        }
+    }
+    match versao_no_disco(caminho) {
+        Ok(versao) => Conferencia::Regravado(versao, None),
+        Err(_) => Conferencia::Inacessivel,
+    }
+}
+
+/// O arquivo existe e tem outro conteúdo, diferente de todas as versões conhecidas.
+///
+/// Na dúvida, responde que sim: quem pergunta está prestes a gravar por cima.
+pub fn mudou(caminho: &Path, conhecidas: &[Versao]) -> bool {
+    let Ok(dados) = fs::metadata(caminho) else { return false };
+    let atual = (dados.len(), dados.last_write_time());
+    if conhecidas.iter().any(|versao| (versao.tamanho, versao.modificado) == atual) {
+        return false;
+    }
+    let Ok(atual) = versao_no_disco(caminho) else { return true };
+    !conhecidas.iter().any(|versao| versao.mesmo_conteudo(&atual))
+}
+
+/// Lê aos poucos, sem guardar o conteúdo.
+fn versao_no_disco(caminho: &Path) -> io::Result<Versao> {
+    let mut arquivo = File::open(caminho)?;
+    let modificado = arquivo.metadata()?.last_write_time();
+    let mut versao = Versao { tamanho: 0, modificado, resumo: RESUMO_VAZIO };
+    let mut parte = vec![0; 1024 * 1024];
+    loop {
+        let lidos = arquivo.read(&mut parte)?;
+        if lidos == 0 {
+            return Ok(versao);
+        }
+        versao.tamanho += lidos as u64;
+        versao.resumo = resumir(versao.resumo, &parte[..lidos]);
+    }
+}
+
+const RESUMO_VAZIO: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a. É gravado nos Rascunhos: o resultado não pode depender da versão do Rust.
+fn resumir(resumo: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(resumo, |resumo, &byte| {
+        (resumo ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// Caminho que identifica o arquivo, seja qual for a forma usada para chegar a ele: maiúsculas,
@@ -181,7 +305,8 @@ pub fn gravar(caminho: &Path, bytes: &[u8], recuperacao: &Path) -> Result<(), Fa
         Err(erro) => return Err(erro.into()),
     }
 
-    if let Ok(temporario) = escrever_novo(pasta_de(&destino), bytes) {
+    let escrever = |arquivo: &mut File| arquivo.write_all(bytes);
+    if let Ok(temporario) = escrever_novo(pasta_de(&destino), escrever) {
         if windows::trocar(&destino, &temporario).is_ok() {
             return Ok(());
         }
@@ -198,7 +323,7 @@ pub fn gravar(caminho: &Path, bytes: &[u8], recuperacao: &Path) -> Result<(), Fa
 }
 
 fn criar(destino: &Path, bytes: &[u8]) -> io::Result<()> {
-    let temporario = escrever_novo(pasta_de(destino), bytes)?;
+    let temporario = escrever_novo(pasta_de(destino), |arquivo| arquivo.write_all(bytes))?;
     fs::rename(&temporario, destino).inspect_err(|_| {
         let _ = fs::remove_file(&temporario);
     })
@@ -208,7 +333,7 @@ fn gravar_direto(destino: &Path, bytes: &[u8], recuperacao: &Path) -> Result<(),
     // Sem truncar ao abrir: se a abertura falha, o original continua intacto.
     let mut arquivo = OpenOptions::new().write(true).open(destino)?;
     fs::create_dir_all(recuperacao)?;
-    let copia = escrever_novo(recuperacao, bytes)?;
+    let copia = escrever_novo(recuperacao, |arquivo| arquivo.write_all(bytes))?;
     let resultado = arquivo
         .write_all(bytes)
         .and_then(|()| arquivo.set_len(bytes.len() as u64))
@@ -227,7 +352,10 @@ fn pasta_de(arquivo: &Path) -> &Path {
 }
 
 /// Cria na pasta um arquivo de nome único, já gravado em disco.
-fn escrever_novo(pasta: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+pub(crate) fn escrever_novo(
+    pasta: &Path,
+    escrever: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     static PROXIMO: AtomicU32 = AtomicU32::new(0);
     let (caminho, mut arquivo) = loop {
         let numero = PROXIMO.fetch_add(1, Ordering::Relaxed);
@@ -239,7 +367,7 @@ fn escrever_novo(pasta: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
             Err(erro) => return Err(erro),
         }
     };
-    let resultado = arquivo.write_all(bytes).and_then(|()| arquivo.sync_all());
+    let resultado = escrever(&mut arquivo).and_then(|()| arquivo.sync_all());
     drop(arquivo);
     match resultado {
         Ok(()) => Ok(caminho),

@@ -31,6 +31,35 @@ impl Troca {
     }
 }
 
+/// Menor troca contínua que leva de um Texto ao outro. Ausente se eles são iguais.
+pub fn diferenca(antigo: &str, novo: &str) -> Option<Troca> {
+    if antigo == novo {
+        return None;
+    }
+    let iguais = |(a, b): &(u8, u8)| a == b;
+    let mut inicio = antigo.bytes().zip(novo.bytes()).take_while(iguais).count();
+    while !antigo.is_char_boundary(inicio) || !novo.is_char_boundary(inicio) {
+        inicio -= 1;
+    }
+    // Um CRLF não é dividido.
+    if antigo[..inicio].ends_with('\r') {
+        inicio -= 1;
+    }
+    let (resto_antigo, resto_novo) = (&antigo[inicio..], &novo[inicio..]);
+    let mut fim =
+        resto_antigo.bytes().rev().zip(resto_novo.bytes().rev()).take_while(iguais).count();
+    while !resto_antigo.is_char_boundary(resto_antigo.len() - fim)
+        || !resto_novo.is_char_boundary(resto_novo.len() - fim)
+    {
+        fim -= 1;
+    }
+    if resto_antigo[resto_antigo.len() - fim..].starts_with('\n') {
+        fim -= 1;
+    }
+    let trecho = inicio..antigo.len() - fim;
+    Some(Troca::nova(trecho, resto_novo[..resto_novo.len() - fim].to_owned()))
+}
+
 /// Onde entra um item novo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lugar {

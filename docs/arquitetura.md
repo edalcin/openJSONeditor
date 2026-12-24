@@ -76,7 +76,7 @@ C4Component
 | busca | lógica pura | Busca do Diagrama |
 | exportação | lógica pura | SVG próprio, e PNG pelo `resvg` |
 | JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |
-| arquivos | mundo externo | Leitura, codificação, gravação segura e mudança no disco |
+| arquivos | mundo externo | Leitura, codificação, gravação segura, comparação com o disco e vigia das pastas |
 | instância | mundo externo | Primeira execução, ou entrega dos caminhos à que já existe |
 | diálogo | mundo externo | "Abrir" do Windows e a pasta Documentos |
 | perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log |
@@ -127,15 +127,25 @@ sequenceDiagram
 - Toda mudança entra pelo editor de Texto do GPUI Kit, que guarda o único histórico do Documento.
 - Uma ação no Diagrama vira a troca de um trecho contínuo. Ela é calculada sobre a versão mostrada no Diagrama e recusada se o Texto já mudou.
 - `Ctrl+Z` com foco em outra Visão aciona o desfazer do editor.
-- Uma recarga do disco troca só o trecho que mudou.
+- Uma recarga do disco troca só o trecho que mudou, sem dividir um caractere nem um CRLF.
 - O editor nunca fica em somente leitura, porque isso apaga o histórico.
+
+## Sessão, Rascunhos e disco
+
+- A cada segundo, a `app` compara o que está em disco com as abas e grava só o que mudou, em segundo plano: a sessão (`sessao.json`) e um arquivo por Documento alterado, em `rascunhos`.
+- Cada Rascunho traz no cabeçalho o caminho, a codificação e a versão do arquivo sobre a qual foi feito. Assim, vale mesmo sem a sessão: o que ela não conhece vira uma aba.
+- Os pedidos de um mesmo Rascunho são numerados, para que gravar com atraso não desfaça um apagar mais novo.
+- A versão de um arquivo é o tamanho, a data e um resumo FNV-1a do conteúdo. O arquivo só é lido quando o tamanho ou a data muda, e só outro resumo conta como mudança.
+- Cada pasta com arquivo aberto tem uma vigia do Windows, em uma thread própria. O aviso não diz o que mudou: ele só pede a conferência, que também ocorre ao voltar para a janela.
+- Uma instância que não conseguiu falar com a primeira não lê nem grava a sessão, que tem outra dona.
 
 ## Integração com o Windows
 
 - **Instância única:** *named pipe* restrito ao usuário, que só um processo consegue criar e que recebe os caminhos a abrir. O nome vem da pasta de dados locais: outro `%LOCALAPPDATA%` tem a sua própria instância. Antes de enviar, a segunda execução confere se o pipe é do mesmo usuário; se não for, ou se ninguém responder em 5 segundos, abre a sua própria janela.
 - **Diálogo "Abrir":** próprio, por COM, porque o do gpui não aceita a pasta em que começa. Roda em uma thread só dele.
 - **Rede:** só no módulo de atualização, por WinHTTP, com os certificados e o proxy do sistema. O WinHTTP roda em modo assíncrono por dentro da função síncrona, para que o cancelamento funcione mesmo com o servidor parado. HTTP sem TLS só é aceito em `127.0.0.1`, para os testes.
-- **Log:** até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
+- **Fim da sessão do Windows:** o gpui encerra o processo sem esperar tarefas. Por isso, os últimos Rascunhos são gravados ali mesmo, na thread da interface.
+- **Log:** `registro.log`, até 1 MB em `%LOCALAPPDATA%`, com erros e falhas inesperadas. Nunca grava conteúdo nem caminho de arquivo, e omite a mensagem original das falhas inesperadas, que pode conter um trecho do Texto.
 
 ## Testes e desempenho
 

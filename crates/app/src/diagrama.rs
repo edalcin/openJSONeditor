@@ -157,6 +157,8 @@ pub struct VisaoDoDiagrama {
     documento: Entity<Documento>,
     /// Ausente até o primeiro Diagrama aparecer.
     vista: Option<Vista>,
+    /// A vista veio da última sessão, e o primeiro Diagrama não pode movê-la.
+    vista_restaurada: bool,
     /// Onde o Diagrama foi desenhado na janela.
     area: Bounds<Pixels>,
     arraste: Option<Arraste>,
@@ -173,7 +175,13 @@ pub struct VisaoDoDiagrama {
 }
 
 impl VisaoDoDiagrama {
-    pub fn nova(documento: Entity<Documento>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// `vista` é a que outra sessão deixou, no formato de [`Self::vista`].
+    pub fn nova(
+        documento: Entity<Documento>,
+        vista: Option<[f64; 3]>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mudancas = cx.observe(&documento, |_, _, cx| cx.notify());
         let trocas =
             cx.subscribe_in(&documento, window, |visao, _, troca: &DiagramaTrocado, window, cx| {
@@ -195,7 +203,12 @@ impl VisaoDoDiagrama {
         });
         Self {
             documento,
-            vista: None,
+            vista: vista.map(|[x, y, zoom]| Vista {
+                x,
+                y,
+                zoom: zoom.clamp(ZOOM_MINIMO, ZOOM_MAXIMO),
+            }),
+            vista_restaurada: vista.is_some(),
             area: Bounds::default(),
             arraste: None,
             foco: cx.focus_handle(),
@@ -205,6 +218,11 @@ impl VisaoDoDiagrama {
             a_revelar: None,
             _assinaturas: [mudancas, trocas, cursor],
         }
+    }
+
+    /// Canto superior esquerdo e zoom. Ausente se o Diagrama ainda não apareceu.
+    pub fn vista(&self) -> Option<[f64; 3]> {
+        self.vista.map(|vista| [vista.x, vista.y, vista.zoom])
     }
 
     /// Guarda a área do desenho e, na primeira vez, enquadra o Diagrama.

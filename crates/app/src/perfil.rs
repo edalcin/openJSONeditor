@@ -1,12 +1,13 @@
 //! Pastas do perfil do Windows e os dados do aplicativo que ficam nelas.
 
 use openjsoneditor_core::{
+    arquivo::Motivo,
     dialogo,
-    perfil::{Leitura, Preferencias, Recentes},
+    perfil::{Leitura, Ocorrencia, Preferencias, Rascunhos, Recentes, Registro, Sessao},
 };
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
 /// Recentes, sessão, Rascunhos e log.
@@ -17,6 +18,26 @@ pub fn pasta_local() -> PathBuf {
 /// Onde fica a cópia do conteúdo durante uma gravação direta.
 pub fn pasta_de_recuperacao() -> PathBuf {
     pasta_local().join("recuperacao")
+}
+
+pub fn rascunhos() -> Rascunhos {
+    Rascunhos::em(&pasta_local())
+}
+
+/// Põe a falha no log. Se nem isso é possível, não há mais o que fazer.
+pub fn registrar(ocorrencia: Ocorrencia) {
+    static REGISTRO: LazyLock<Registro> = LazyLock::new(|| Registro::novo(&pasta_local()));
+    let _ = REGISTRO.escrever(ocorrencia);
+}
+
+pub fn registrar_falha(operacao: &'static str, motivo: Motivo) {
+    registrar(Ocorrencia::Falha { operacao, motivo });
+}
+
+pub fn gravar_sessao(sessao: &Sessao) {
+    if let Err(falha) = sessao.gravar(&pasta_local(), &pasta_de_recuperacao()) {
+        registrar_falha("gravar a sessão", falha.motivo);
+    }
 }
 
 fn pasta_em(variavel: &str) -> PathBuf {
@@ -38,10 +59,16 @@ impl Perfil {
         let (preferencias, leitura) = Preferencias::ler(&pasta);
         if leitura == Leitura::Ausente {
             // Sem o arquivo valem os mesmos padrões: uma falha aqui não muda nada.
-            let _ = preferencias.gravar(&pasta, &pasta_de_recuperacao());
+            if let Err(falha) = preferencias.gravar(&pasta, &pasta_de_recuperacao()) {
+                registrar_falha("criar as preferências", falha.motivo);
+            }
         }
         let recentes = Arc::new(Mutex::new(Recentes::ler(&pasta_local())));
         (Self { preferencias, recentes }, leitura)
+    }
+
+    pub fn restaurar_abas(&self) -> bool {
+        self.preferencias.restaurar_abas
     }
 
     pub fn recentes(&self) -> MutexGuard<'_, Recentes> {
@@ -52,7 +79,10 @@ impl Perfil {
     pub fn gravar_recentes(&self) {
         // Travados durante a gravação, para que a mais nova seja sempre a última.
         // Perder a lista não atrapalha o uso: a falha não interrompe o usuário.
-        let _ = self.recentes().gravar(&pasta_local(), &pasta_de_recuperacao());
+        let gravacao = self.recentes().gravar(&pasta_local(), &pasta_de_recuperacao());
+        if let Err(falha) = gravacao {
+            registrar_falha("gravar os recentes", falha.motivo);
+        }
     }
 
     /// Pasta em que "Abrir" e "Salvar como" começam. Acessa o disco.

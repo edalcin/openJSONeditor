@@ -83,9 +83,7 @@ impl VisaoDoDiagrama {
                 }
                 // Um clique fora confirma. O que não pode ser gravado é descartado.
                 InputEvent::Blur if visao.edicao.is_some() => {
-                    visao.confirmar(cx, window);
-                    visao.edicao = None;
-                    cx.notify();
+                    visao.concluir_edicao(window, cx);
                 }
                 InputEvent::Change => {
                     if let Some(edicao) = &mut visao.edicao {
@@ -96,6 +94,13 @@ impl VisaoDoDiagrama {
                 _ => {}
             });
         self.edicao = Some(Edicao { item, original, caixa, falha: None, _eventos: eventos });
+        cx.notify();
+    }
+
+    /// Termina a edição aberta, como um clique fora dela.
+    pub fn concluir_edicao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.confirmar(cx, window);
+        self.edicao = None;
         cx.notify();
     }
 

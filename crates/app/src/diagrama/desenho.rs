@@ -4,12 +4,15 @@ use super::Vista;
 use crate::tema::CoresDoDiagrama;
 use gpui_kit::*;
 use openjsoneditor_core::{
+    busca::Resultados,
     layout::{
         ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, BOTAO, Conexao, Diagrama, Estilo, FONTE,
         MARGEM, Retangulo, Traco,
     },
-    projecao::TipoDeNo,
+    projecao::{Linha, TipoDeNo},
+    selecao::Alvo,
 };
+use std::sync::Arc;
 
 const FAMILIA: &str = "Consolas";
 /// Abaixo destes zooms somem o texto e, depois, as Conexões.
@@ -20,6 +23,14 @@ const RAIO_DO_NO: f64 = 6.;
 const OPACIDADE_DO_ESMAECIDO: f32 = 0.35;
 const RAIO_DA_AMOSTRA: f64 = 2.;
 const ESPESSURA_DA_CONEXAO: f64 = 1.5;
+/// Etiqueta com quantos resultados uma linha esconde.
+const FONTE_DA_ETIQUETA: f64 = 11.;
+const ALTURA_DA_ETIQUETA: f64 = 16.;
+const MARGEM_DA_ETIQUETA: f64 = 5.;
+/// Na borda esquerda de um Campo que a busca achou.
+const FAIXA_DO_ACHADO: f64 = 4.;
+/// Menor lado da marca de um resultado visto de longe.
+const MENOR_MARCA: Pixels = px(2.);
 
 /// O que se destaca no Diagrama.
 #[derive(Default)]
@@ -30,6 +41,8 @@ pub(super) struct Destaques {
     pub relacionados: Option<Vec<bool>>,
     /// Campo com o cursor do Texto.
     pub marca: Option<usize>,
+    /// O que a busca achou.
+    pub resultados: Arc<Resultados>,
 }
 
 pub(super) struct Desenho<'a> {
@@ -52,6 +65,16 @@ impl Desenho<'_> {
             for no in self.diagrama.nos_em(visivel) {
                 self.no(no, visivel, window, cx);
             }
+            if self.destaques.resultados.alvos().is_empty() {
+                return;
+            }
+            for no in self.diagrama.nos_em(visivel) {
+                if self.vista.zoom >= ZOOM_DO_TEXTO {
+                    self.etiquetas(no, visivel, window, cx);
+                } else {
+                    self.marcas(no, window);
+                }
+            }
         });
     }
 
@@ -72,6 +95,59 @@ impl Desenho<'_> {
             tracar(conexao, cor.opacity(OPACIDADE_DO_ESMAECIDO));
         }
         tracar(&conexao.ate(inicio + primeiro..inicio + primeiro + quantos), cor);
+    }
+
+    /// Mostra, à direita de cada linha, quantos resultados ela esconde.
+    fn etiquetas(&self, no: usize, visivel: Retangulo, window: &mut Window, cx: &mut App) {
+        let projecao = self.diagrama.projecao();
+        for campo in projecao.nos()[no].campos.clone() {
+            let linha = self.diagrama.linha_do_campo(no, campo);
+            if linha.y > visivel.baixo() {
+                break;
+            }
+            let quantos = self.destaques.resultados.quantos_em(projecao.escondidos(campo));
+            if quantos == 0 || linha.baixo() < visivel.y {
+                continue;
+            }
+            let fonte = Font { weight: FontWeight::BOLD, ..font(FAMILIA) };
+            let cor = self.cores.fundo_do_no;
+            let texto = self.formar(quantos.to_string(), FONTE_DA_ETIQUETA, cor, fonte, window);
+            let origem = self.ponto((
+                linha.direita() + MARGEM_DA_ETIQUETA,
+                linha.y + (ALTURA_DA_LINHA - ALTURA_DA_ETIQUETA) / 2.,
+            ));
+            let margem = self.medida(MARGEM_DA_ETIQUETA);
+            let altura = self.medida(ALTURA_DA_ETIQUETA);
+            let caixa = Bounds::new(origem, size(texto.width() + margem * 2., altura));
+            window.paint_quad(fill(caixa, self.cores.achado).corner_radii(altura / 2.));
+            let origem = origem + point(margem, px(0.));
+            let _ = texto.paint(origem, altura, TextAlign::Left, None, window, cx);
+        }
+    }
+
+    /// De longe, sem o texto, marca só onde estão os resultados.
+    fn marcas(&self, no: usize, window: &mut Window) {
+        let dados = &self.diagrama.projecao().nos()[no];
+        for campo in dados.campos.clone().filter(|&campo| self.campo_achado(campo)) {
+            let Retangulo { x, y, largura, altura } = self.diagrama.linha_do_campo(no, campo);
+            let mut marca = self.caixa(x, y, largura, altura);
+            marca.size = marca.size.max(&size(MENOR_MARCA, MENOR_MARCA));
+            let selecionado = self.destaques.selecao.contains(&(no, Some(campo)));
+            let cor = if selecionado { self.cores.destaque } else { self.cores.achado };
+            window.paint_quad(fill(marca, cor));
+        }
+    }
+
+    fn campo_achado(&self, campo: usize) -> bool {
+        match self.diagrama.projecao().campos()[campo].linha {
+            Linha::Valor { item, .. } => self.achou(Alvo::Campo(item)),
+            _ => false,
+        }
+    }
+
+    fn achou(&self, alvo: Alvo) -> bool {
+        let resultados = &self.destaques.resultados;
+        resultados.posicao(alvo.item()).is_some_and(|posicao| resultados.alvos()[posicao] == alvo)
     }
 
     fn medida(&self, valor: f64) -> Pixels {
@@ -156,8 +232,14 @@ impl Desenho<'_> {
             }
         });
         let selecionado = self.destaques.selecao.contains(&(no, None));
-        let (espessura, cor_da_borda) =
-            if selecionado { (px(2.), cores.destaque) } else { (px(1.), cor_da_borda) };
+        let achado = dados.item.is_some_and(|item| self.achou(Alvo::No(item)));
+        let (espessura, cor_da_borda) = if selecionado {
+            (px(2.), cores.destaque)
+        } else if achado && dados.tipo != TipoDeNo::Mais {
+            (px(2.), cores.achado)
+        } else {
+            (px(1.), cor_da_borda)
+        };
         // Por último, para o cabeçalho não cobrir a borda.
         window.paint_quad(quad(limites, raio, transparent_black(), espessura, cor_da_borda, borda));
         let nitido = self.destaques.relacionados.as_ref().is_none_or(|nitidos| nitidos[no]);
@@ -193,15 +275,24 @@ impl Desenho<'_> {
             Estilo::Resumo => cores.resumo,
             Estilo::Mais => cores.destaque,
         };
-        let linha = self.diagrama.linha_do_campo(no, campo);
+        let achado = self.campo_achado(campo);
         let fundo = if self.destaques.selecao.contains(&(no, Some(campo))) {
             Some(cores.destaque.opacity(0.22))
         } else {
-            (self.destaques.marca == Some(campo)).then(|| cores.destaque.opacity(0.09))
+            let marcado = self.destaques.marca == Some(campo);
+            if achado {
+                Some(cores.fundo_do_achado)
+            } else {
+                marcado.then(|| cores.destaque.opacity(0.09))
+            }
         };
         if let Some(fundo) = fundo {
-            let caixa = self.caixa(linha.x, linha.y, linha.largura, linha.altura);
-            window.paint_quad(fill(caixa, fundo));
+            let Retangulo { x, y, largura, altura } = self.diagrama.linha_do_campo(no, campo);
+            window.paint_quad(fill(self.caixa(x, y, largura, altura), fundo));
+            if achado {
+                // A faixa distingue o resultado sem depender só da cor do fundo.
+                window.paint_quad(fill(self.caixa(x, y, FAIXA_DO_ACHADO, altura), cores.achado));
+            }
         }
         if let Some(botao) = self.diagrama.botao(no, campo) {
             let recolhido = self.diagrama.projecao().campos()[campo].recolhido;
@@ -266,6 +357,20 @@ impl Desenho<'_> {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let linha = self.formar(texto, FONTE, cor, fonte, window);
+        let altura = self.medida(ALTURA_DA_LINHA);
+        // Uma linha que não pôde ser desenhada não impede as demais.
+        let _ = linha.paint(self.ponto(origem), altura, TextAlign::Left, None, window, cx);
+    }
+
+    fn formar(
+        &self,
+        texto: String,
+        tamanho: f64,
+        cor: Hsla,
+        fonte: Font,
+        window: &Window,
+    ) -> ShapedLine {
         let trecho = TextRun {
             len: texto.len(),
             font: fonte,
@@ -274,10 +379,6 @@ impl Desenho<'_> {
             underline: None,
             strikethrough: None,
         };
-        let tamanho = self.medida(FONTE);
-        let linha = window.text_system().shape_line(texto.into(), tamanho, &[trecho], None);
-        let altura = self.medida(ALTURA_DA_LINHA);
-        // Uma linha que não pôde ser desenhada não impede as demais.
-        let _ = linha.paint(self.ponto(origem), altura, TextAlign::Left, None, window, cx);
+        window.text_system().shape_line(texto.into(), self.medida(tamanho), &[trecho], None)
     }
 }

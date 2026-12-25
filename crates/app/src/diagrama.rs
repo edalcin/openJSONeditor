@@ -1,6 +1,7 @@
 //! Visão do Diagrama: vista, zoom e interação. O desenho está em `desenho`.
 
 mod acoes;
+mod busca;
 mod desenho;
 mod edicao;
 mod selecao;
@@ -11,6 +12,7 @@ use crate::{
     tema::CoresDoDiagrama,
 };
 use acoes::{Menu, OQue, Sentido};
+use busca::Busca;
 use desenho::{Desenho, ZOOM_DO_TEXTO};
 use edicao::Edicao;
 use gpui_kit::{
@@ -183,6 +185,9 @@ pub struct VisaoDoDiagrama {
     area: Bounds<Pixels>,
     arraste: Option<Arraste>,
     foco: FocusHandle,
+    /// Do painel inteiro, que além do Diagrama tem a busca.
+    foco_do_painel: FocusHandle,
+    busca: Option<Busca>,
     /// Chave ou valor em edição no próprio Diagrama.
     edicao: Option<Edicao>,
     menu: Option<Menu>,
@@ -211,6 +216,7 @@ impl VisaoDoDiagrama {
         let trocas =
             cx.subscribe_in(&documento, window, |visao, _, troca: &DiagramaTrocado, window, cx| {
                 visao.acompanhar_edicao(troca, cx);
+                visao.acompanhar_busca(cx);
                 visao.conferir_aviso(window, cx);
                 // O Nó que está sendo editado continua no mesmo lugar da tela.
                 if let Some(vista) = &mut visao.vista {
@@ -241,6 +247,8 @@ impl VisaoDoDiagrama {
             area: Bounds::default(),
             arraste: None,
             foco: cx.focus_handle(),
+            foco_do_painel: cx.focus_handle(),
+            busca: None,
             edicao: None,
             menu: None,
             a_mover: None,
@@ -250,6 +258,11 @@ impl VisaoDoDiagrama {
             a_revelar: None,
             _assinaturas: [mudancas, trocas, cursor],
         }
+    }
+
+    /// Contém o foco do Diagrama e o de tudo o que aparece sobre ele.
+    pub fn foco_do_painel(&self) -> &FocusHandle {
+        &self.foco_do_painel
     }
 
     /// Canto superior esquerdo e zoom. Ausente se o Diagrama ainda não apareceu.
@@ -498,11 +511,11 @@ fn motivo_do_limite(limite: Limite) -> SharedString {
 }
 
 impl Render for VisaoDoDiagrama {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(limite) = self.documento.read(cx).diagrama_desligado() {
             return self.desligado(limite).into_any_element();
         }
-        let diagrama = self.documento.read(cx).diagrama().cloned();
+        let projetado = self.documento.read(cx).diagrama().cloned();
         let comecar_arraste =
             cx.listener(|visao: &mut Self, evento: &MouseDownEvent, window, cx| {
                 window.focus(&visao.foco, cx);
@@ -514,7 +527,7 @@ impl Render for VisaoDoDiagrama {
             });
         let comecar_arraste = std::rc::Rc::new(comecar_arraste);
         let com_o_do_meio = comecar_arraste.clone();
-        div()
+        let diagrama = div()
             .id("diagrama")
             .role(Role::Canvas)
             .aria_label(t!("diagrama.nome"))
@@ -587,17 +600,24 @@ impl Render for VisaoDoDiagrama {
             }))
             .on_action(cx.listener(|visao, _: &Copiar, _, cx| visao.copiar(OQue::Json, cx)))
             .on_action(cx.listener(|visao, _: &Apagar, window, cx| visao.apagar(window, cx)))
-            .on_action(cx.listener(|visao, _: &Subir, _, cx| visao.subir(cx)))
-            .children(diagrama.map(|diagrama| self.tela(diagrama, cx)))
+            .on_action(cx.listener(|visao, _: &Subir, window, cx| visao.subir(window, cx)))
+            .children(projetado.map(|diagrama| self.tela(diagrama, cx)))
             .children(self.para_o_leitor(cx))
             .children(self.valor_inteiro(cx))
-            .child(self.dicas(cx))
+            .child(self.dicas(window, cx))
             .children(self.barra(cx))
             .children(self.para_comecar(cx))
             .children(self.linha_provisoria(cx))
             .children(self.campo_em_edicao(cx))
             .children(self.faixa(cx))
-            .children(self.menu_aberto())
+            .children(self.menu_aberto());
+        // Fora do Diagrama, para as teclas dele não valerem enquanto se digita.
+        div()
+            .track_focus(&self.foco_do_painel)
+            .relative()
+            .size_full()
+            .child(diagrama)
+            .children(self.painel_da_busca(cx))
             .into_any_element()
     }
 }

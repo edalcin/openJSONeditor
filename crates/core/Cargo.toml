@@ -12,6 +12,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A mesma que o gpui já traz.
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 serde_json = "1"
 unicode-width = "0.2.3"
 # O diálogo "Abrir" é COM, que a `windows-sys` não oferece. É a mesma versão que o gpui já usa.

@@ -342,9 +342,13 @@ impl VisaoDoDiagrama {
 
     /// Leva a Seleção para a vista, se ela não está inteira nela.
     pub(super) fn revelar_se_preciso(&mut self, cx: &mut Context<Self>) {
+        let coberto = self.coberto(cx);
         let inteira = self.lugar_da_selecao(cx).is_some_and(|lugar| {
             let (largura, altura) = (self.area.size.width.to_f64(), self.area.size.height.to_f64());
-            lugar.x >= 0. && lugar.y >= 0. && lugar.direita() <= largura && lugar.baixo() <= altura
+            lugar.x >= 0.
+                && lugar.y >= coberto
+                && lugar.direita() <= largura
+                && lugar.baixo() <= altura
         });
         if !inteira {
             self.revelar(Revelar::Selecao, cx);

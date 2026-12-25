@@ -17,7 +17,7 @@ pub(super) struct Aba {
     pub(super) documento: Entity<Documento>,
     pub(super) diagrama: Entity<VisaoDoDiagrama>,
     pub(super) barra_de_estado: Entity<BarraDeEstado>,
-    _mudancas: Subscription,
+    _assinaturas: [Subscription; 3],
 }
 
 impl Aba {
@@ -59,11 +59,16 @@ impl Aba {
         let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
             janela.atualizar_titulo(window, cx);
         });
+        let diagrama = cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), vista, window, cx));
+        let foco = documento.read(cx).texto().focus_handle(cx);
+        let no_texto = cx.on_focus_in(&foco, window, |janela, _, _| janela.no_diagrama = false);
+        let foco = diagrama.read(cx).foco_do_painel().clone();
+        let no_diagrama = cx.on_focus_in(&foco, window, |janela, _, _| janela.no_diagrama = true);
         Self {
-            diagrama: cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), vista, window, cx)),
+            diagrama,
             barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
             documento,
-            _mudancas: mudancas,
+            _assinaturas: [mudancas, no_texto, no_diagrama],
         }
     }
 }

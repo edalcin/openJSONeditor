@@ -2,7 +2,7 @@
 
 use crate::{
     analise::{Tipo, caracteres},
-    conteudo::{Mudanca, origem},
+    conteudo::{Conteudo, Mudanca, origem},
     cor::{Cor, ler_cor},
     projecao::{Campo, Linha, No, Projecao, TipoDeNo},
     quebra::{colunas, cortar, quebrar},
@@ -316,6 +316,19 @@ impl Diagrama {
     /// O que se lê no Campo. É calculado a cada chamada, para não guardar cópias do Texto.
     pub fn exibido(&self, no: usize, campo: usize) -> Exibido {
         self.exibir(no, campo, self.chaves[no])
+    }
+
+    /// Valor de um item desta ou de outra versão do Documento, em até `maximo` colunas. Vale para
+    /// os que não aparecem no Diagrama.
+    pub fn em_uma_linha(&self, conteudo: &Conteudo, item: usize, maximo: usize) -> String {
+        let escrito = conteudo.valor(item);
+        let quantos = || conteudo.estrutura().filhos(item).count();
+        match conteudo.item(item).tipo {
+            Tipo::Objeto => self.rotulos.chaves.de(quantos()),
+            Tipo::Array => self.rotulos.itens.de(quantos()),
+            Tipo::Texto if escrito != "\"\"" => cortar(caracteres(escrito), maximo),
+            _ => cortar(escrito.chars(), maximo),
+        }
     }
 
     pub fn conexoes(&self) -> &[Conexao] {

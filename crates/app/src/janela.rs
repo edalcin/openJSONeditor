@@ -55,6 +55,7 @@ actions!(
         AumentarLetra,
         DiminuirLetra,
         LetraPadrao,
+        Buscar,
         Sobre
     ]
 );
@@ -79,6 +80,8 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("ctrl-tab", ProximaAba, None),
         KeyBinding::new("ctrl-shift-tab", AbaAnterior, None),
         KeyBinding::new("ctrl-,", Configurar, None),
+        // Com o foco no Texto, vale a mesma tecla do GPUI Kit.
+        KeyBinding::new("ctrl-f", Buscar, None),
         KeyBinding::new("ctrl-+", AumentarLetra, Some(NO_TEXTO)),
         KeyBinding::new("ctrl-shift-+", AumentarLetra, Some(NO_TEXTO)),
         KeyBinding::new("ctrl-=", AumentarLetra, Some(NO_TEXTO)),
@@ -93,6 +96,8 @@ pub struct Janela {
     /// Nunca vazia: fechar a última deixa um Documento novo no lugar.
     abas: Vec<Aba>,
     ativa: usize,
+    /// O último painel com foco foi o do Diagrama, e não o do Texto.
+    no_diagrama: bool,
     rolagem_das_abas: ScrollHandle,
     perfil: Perfil,
     titulo: String,
@@ -146,6 +151,7 @@ impl Janela {
         let mut janela = Self {
             abas: vec![Aba::nova(1, window, cx)],
             ativa: 0,
+            no_diagrama: false,
             rolagem_das_abas: ScrollHandle::new(),
             perfil: Perfil::abrir(),
             titulo: String::new(),
@@ -223,6 +229,22 @@ impl Janela {
         if let Some(indice) = indice.filter(|&indice| indice != self.ativa) {
             self.ativar(indice, window, cx);
         }
+    }
+
+    /// Abre a busca do último painel usado. Sem Diagrama, é sempre a do Texto.
+    fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let diagrama = self.abas[self.ativa].diagrama.clone();
+        // O gpui só avisa a mudança de foco em janela ativa.
+        let no_diagrama =
+            self.no_diagrama || diagrama.read(cx).foco_do_painel().contains_focused(window, cx);
+        if no_diagrama && diagrama.update(cx, |visao, cx| visao.abrir_busca(window, cx)) {
+            return;
+        }
+        let texto = self.documento().read(cx).texto().clone();
+        texto.update(cx, |texto, cx| {
+            texto.focus(window, cx);
+            texto.open_search(false, cx);
+        });
     }
 
     /// Ativa a aba que está `passo` posições adiante, em ciclo.
@@ -486,6 +508,7 @@ impl Render for Janela {
             .on_action(cx.listener(|janela, _: &Configurar, window, cx| {
                 janela.configurar(window, cx);
             }))
+            .on_action(cx.listener(|janela, _: &Buscar, window, cx| janela.buscar(window, cx)))
             .on_action(cx.listener(|janela, _: &Sobre, window, cx| {
                 janela.mostrar_sobre(window, cx);
             }))

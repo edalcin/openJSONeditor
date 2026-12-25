@@ -21,15 +21,19 @@ tags: [especificacao, marco-1, busca]
 ### Comparação
 
 - Sem opções: qualquer trecho, em chaves e valores juntos, sem diferenciar maiúsculas nem acentos (`acao` acha `Ação`).
-- Termo começado por `$` é um caminho: aceita ponto, colchetes, índice, curinga (`$.itens[*].nome`) e qualquer profundidade (`$..nome`), inclusive o formato de "Copiar caminho". Sem filtros, fatias nem funções. Caminho incompleto ou inválido mostra "Caminho inválido".
+- Índices de array não são achados por trecho, só por caminho. Quebras de linha e tabulações no valor valem como espaço.
+- Termo começado por `$` é um caminho: aceita ponto, colchetes, índice, curinga (`$.itens[*].nome`) e qualquer profundidade (`$..nome`), inclusive o formato de "Copiar caminho". Sem filtros, fatias, uniões nem funções. Caminho incompleto ou inválido mostra "Caminho inválido".
+- No caminho, os nomes são comparados exatamente, com maiúsculas e acentos. Depois do ponto, valem também nomes que o JSONPath só aceita entre colchetes, como `$.dwc:genus` e `$.@id`. Índice negativo conta do fim (`$.itens[-1]`).
 - Compara o valor como o Diagrama o mostra (escapes decodificados, números como escritos), por inteiro mesmo se cortado na tela. Resumos como `{3 chaves}` não contam. Cada **Campo** conta uma vez.
 
 ### Resultados
 
-- Lista rolável com contagem ("3 de 27"), caminho e valor, na ordem do **Documento**. Clicar vai direto ao resultado.
+- Painel no alto do Diagrama, com a caixa, a contagem, "Resultado anterior", "Próximo resultado", "Fechar" e a lista. Um resultado nunca fica atrás dele.
+- Lista rolável com contagem ("3 de 27"), caminho e valor, na ordem do **Documento**. O caminho aparece com pontos (`$.itens[1].nome`), e o longo perde o começo. Clicar vai direto ao resultado.
+- No Diagrama, o resultado tem fundo amarelo e uma faixa na borda esquerda. De longe, quando o texto não é desenhado, sobra uma marca.
 - Digitar só destaca, com a procura em segundo plano. A vista se move no primeiro `Enter`, para o primeiro resultado depois da **Seleção**. No fim, dá a volta.
 - O Campo recolhido ou a linha do **Lote** mostra quantos resultados esconde. Ir até um resultado abre só o caminho até ele, que continua aberto depois.
-- Ir até um resultado o seleciona, e o Texto acompanha. Com a busca aberta, nada esmaece. `Esc` fecha a busca e mantém o Campo selecionado.
+- Ir até um resultado o seleciona, e o Texto acompanha. Com a busca aberta, nada esmaece. `Esc`, na caixa ou no Diagrama, fecha a busca e mantém o Campo selecionado.
 - Se o Documento muda com a busca aberta, os resultados se atualizam, e o atual é mantido se ainda existir.
 - O termo é guardado por aba até fechá-la e vem selecionado ao reabrir a caixa. Não vai para o perfil.
 

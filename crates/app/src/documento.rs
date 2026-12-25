@@ -467,6 +467,18 @@ impl Documento {
         abriu
     }
 
+    /// Seleciona o alvo e abre o que o esconde, se ele não aparece. Informa se abriu algo.
+    pub fn abrir_caminho(&mut self, alvo: Alvo, cx: &mut Context<Self>) -> bool {
+        let Some(diagrama) = &self.diagrama else { return false };
+        let conteudo = diagrama.projecao().conteudo();
+        let abriu = self.dobras.abrir_caminho(conteudo, alvo.item());
+        self.selecionar(vec![alvo], cx);
+        if abriu {
+            self.redobrar(cx);
+        }
+        abriu
+    }
+
     fn redobrar(&mut self, cx: &mut Context<Self>) {
         self.pendente.dobras = true;
         // Um trabalho em andamento usa as dobras de antes.

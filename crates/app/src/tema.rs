@@ -23,6 +23,8 @@ struct Cores {
     esmaecido: u32,
     conexao: u32,
     destaque: u32,
+    achado: u32,
+    fundo_do_achado: u32,
     cabecalhos: [u32; 8],
 }
 
@@ -40,6 +42,8 @@ const CLARO: Cores = Cores {
     esmaecido: 0x8b919c,
     conexao: 0xa3a9b3,
     destaque: 0x1d4ed8,
+    achado: 0xb45309,
+    fundo_do_achado: 0xfef08a,
     cabecalhos: [0xdbeafe, 0xdcfce7, 0xfef3c7, 0xfce7f3, 0xe0e7ff, 0xccfbf1, 0xffedd5, 0xf3e8ff],
 };
 
@@ -57,6 +61,8 @@ const ESCURO: Cores = Cores {
     esmaecido: 0x6b7280,
     conexao: 0x5f6672,
     destaque: 0x6cb6ff,
+    achado: 0xfbbf24,
+    fundo_do_achado: 0x5a4a1c,
     cabecalhos: [0x1e3a5f, 0x1f4d33, 0x574515, 0x5b2140, 0x312e81, 0x134e4a, 0x5c3310, 0x4a2a6b],
 };
 
@@ -76,6 +82,9 @@ pub struct CoresDoDiagrama {
     pub esmaecido: Hsla,
     pub conexao: Hsla,
     pub destaque: Hsla,
+    /// Resultado da busca.
+    pub achado: Hsla,
+    pub fundo_do_achado: Hsla,
     cabecalho_da_raiz: Hsla,
     cabecalhos: [Hsla; 8],
 }
@@ -100,6 +109,8 @@ impl CoresDoDiagrama {
             esmaecido: cor(cores.esmaecido),
             conexao: cor(cores.conexao),
             destaque: cor(cores.destaque),
+            achado: cor(cores.achado),
+            fundo_do_achado: cor(cores.fundo_do_achado),
             cabecalho_da_raiz,
             cabecalhos: match em_uso(cx).cores_por_chave {
                 true => cores.cabecalhos.map(cor),

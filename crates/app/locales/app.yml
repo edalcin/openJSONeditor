@@ -391,8 +391,11 @@ diagrama:
     pt-BR: "Nó %{nome}, Campos: %{campos}"
     en: "Node %{nome}, fields: %{campos}"
   dicas_sem_selecao:
-    pt-BR: "Clique seleciona · Setas movem · Ctrl+roda muda o zoom"
-    en: "Click to select · Arrows pan · Ctrl+wheel zooms"
+    pt-BR: "Clique seleciona · Setas movem · Ctrl+roda muda o zoom · Ctrl+F busca"
+    en: "Click to select · Arrows pan · Ctrl+wheel zooms · Ctrl+F finds"
+  dicas_da_busca:
+    pt-BR: "Enter próximo · Shift+Enter anterior · Esc fecha · $ busca por caminho, como $.itens[0].nome"
+    en: "Enter next · Shift+Enter previous · Esc closes · $ finds by path, such as $.items[0].name"
   dicas_do_no:
     pt-BR: "↓ primeiro Campo · ← Campo pai · Insert insere no fim · Del apaga · Esc limpa"
     en: "↓ first field · ← parent field · Insert adds at the end · Del deletes · Esc clears"
@@ -644,6 +647,38 @@ aviso:
   preferencia_desconhecida:
     pt-BR: "esta preferência não existe"
     en: "unknown preference"
+
+busca:
+  nome:
+    pt-BR: "Buscar no Diagrama"
+    en: "Find in diagram"
+  atual:
+    pt-BR: "%{atual} de %{total}"
+    en: "%{atual} of %{total}"
+  nenhum:
+    pt-BR: "Nenhum resultado"
+    en: "No results"
+  um:
+    pt-BR: "1 resultado"
+    en: "1 result"
+  varios:
+    pt-BR: "%{total} resultados"
+    en: "%{total} results"
+  caminho_invalido:
+    pt-BR: "Caminho inválido"
+    en: "Invalid path"
+  proximo:
+    pt-BR: "Próximo resultado (Enter)"
+    en: "Next result (Enter)"
+  anterior:
+    pt-BR: "Resultado anterior (Shift+Enter)"
+    en: "Previous result (Shift+Enter)"
+  fechar:
+    pt-BR: "Fechar a busca (Esc)"
+    en: "Close find (Esc)"
+  resultado:
+    pt-BR: "%{caminho}: %{valor}"
+    en: "%{caminho}: %{valor}"
 
 tipo:
   objeto:

@@ -140,7 +140,7 @@ pub fn contar_nos(conteudo: &Conteudo) -> usize {
     nos
 }
 
-fn so_de_objetos(estrutura: &Estrutura, array: usize) -> bool {
+pub(crate) fn so_de_objetos(estrutura: &Estrutura, array: usize) -> bool {
     estrutura.filhos(array).all(|item| estrutura.item(item).tipo == Tipo::Objeto)
 }
 
@@ -203,6 +203,24 @@ impl Dobras {
         }
         self.lotes.extend(novos);
         true
+    }
+
+    /// Expande os Campos e abre os Lotes no caminho até o item, e nada mais. Informa se mudou algo.
+    pub fn abrir_caminho(&mut self, conteudo: &Conteudo, item: usize) -> bool {
+        let mut mudou = false;
+        let mut atual = conteudo.estrutura().raiz();
+        while let Some(aberto) = atual.filter(|&aberto| aberto != item) {
+            let antes = conteudo.estrutura().filhos(aberto).take_while(|&filho| filho <= item);
+            let Some((indice, filho)) = antes.enumerate().last() else { break };
+            mudou |= self.recolhidos.remove(&aberto);
+            let abertos = self.lotes.get(&aberto).copied().unwrap_or(0);
+            if indice / LOTE > abertos {
+                self.lotes.insert(aberto, indice / LOTE);
+                mudou = true;
+            }
+            atual = Some(filho);
+        }
+        mudou
     }
 
     /// As mesmas dobras em outra versão do Documento.
@@ -326,6 +344,29 @@ impl Projecao {
             }
             _ => false,
         })
+    }
+
+    /// Itens que não aparecem por causa deste Campo: os que ele recolhe ou os dos próximos Lotes.
+    pub fn escondidos(&self, campo: usize) -> Range<usize> {
+        let estrutura = self.conteudo.estrutura();
+        let Campo { linha, recolhido, .. } = &self.campos[campo];
+        match *linha {
+            Linha::Valor { item, .. } if *recolhido => estrutura.dentro(item),
+            Linha::Mais { .. } => {
+                let no = self.no_do_campo(campo);
+                let ultimo = match self.nos[no].tipo {
+                    // O último Nó mostrado vem logo antes do Nó "mais".
+                    TipoDeNo::Mais => self.nos[no - 1].item,
+                    _ => match self.campos[campo - 1].linha {
+                        Linha::Valor { item, .. } => Some(item),
+                        _ => None,
+                    },
+                };
+                let (Some(tudo), Some(ultimo)) = (self.nos[no].item, ultimo) else { return 0..0 };
+                estrutura.dentro(ultimo).end..estrutura.dentro(tudo).end
+            }
+            _ => 0..0,
+        }
     }
 
     /// Campo ligado ao Nó. Ausente no Nó raiz.

@@ -46,7 +46,8 @@ impl Conteudo {
         self.chave_escrita(indice).into_iter().flat_map(caracteres)
     }
 
-    fn chave_escrita(&self, indice: usize) -> Option<&str> {
+    /// Chave com as aspas e os escapes.
+    pub(crate) fn chave_escrita(&self, indice: usize) -> Option<&str> {
         Some(&self.texto[self.item(indice).chave?.intervalo()])
     }
 
@@ -84,32 +85,17 @@ impl Conteudo {
     ///
     /// Ausente se uma das chaves tem metade de um par substituto, que ele não representa.
     pub fn jsonpath(&self, indice: usize) -> Option<String> {
-        let mut escrito = "$".to_owned();
-        for passo in self.caminho(indice) {
-            let chave = match &passo {
-                Passo::Chave { chave, .. } => std::str::from_utf8(chave).ok()?,
-                Passo::Indice(indice) => {
-                    escrito += &format!("[{indice}]");
-                    continue;
-                }
-            };
-            escrito.push_str("['");
-            for caractere in chave.chars() {
-                match caractere {
-                    '\'' => escrito.push_str("\\'"),
-                    '\\' => escrito.push_str("\\\\"),
-                    '\n' => escrito.push_str("\\n"),
-                    '\r' => escrito.push_str("\\r"),
-                    '\t' => escrito.push_str("\\t"),
-                    '\u{8}' => escrito.push_str("\\b"),
-                    '\u{c}' => escrito.push_str("\\f"),
-                    '\0'..' ' => escrito += &format!("\\u{:04x}", caractere as u32),
-                    _ => escrito.push(caractere),
-                }
-            }
-            escrito.push_str("']");
-        }
-        Some(escrito)
+        let caminho = self.caminho(indice);
+        let representavel = |passo: &Passo| match passo {
+            Passo::Chave { chave, .. } => std::str::from_utf8(chave).is_ok(),
+            Passo::Indice(_) => true,
+        };
+        caminho.iter().all(representavel).then(|| escrever_caminho(&caminho, false))
+    }
+
+    /// Caminho para ler, como `$.itens[1].nome`. Só usa aspas nas chaves que precisam delas.
+    pub fn caminho_legivel(&self, indice: usize) -> String {
+        escrever_caminho(&self.caminho(indice), true)
     }
 
     fn caminho(&self, alvo: usize) -> Vec<Passo<'_>> {
@@ -156,6 +142,45 @@ enum Passo<'a> {
         ocorrencia: usize,
     },
     Indice(usize),
+}
+
+/// Escreve o caminho com aspas em todas as chaves ou, `com_pontos`, só nas que precisam delas.
+fn escrever_caminho(caminho: &[Passo], com_pontos: bool) -> String {
+    let mut escrito = "$".to_owned();
+    for passo in caminho {
+        let chave = match passo {
+            Passo::Chave { chave, .. } => String::from_utf8_lossy(chave),
+            Passo::Indice(indice) => {
+                escrito += &format!("[{indice}]");
+                continue;
+            }
+        };
+        let de_nome = |letra: char| letra.is_alphanumeric() || letra == '_';
+        if com_pontos
+            && chave.starts_with(|c: char| de_nome(c) && !c.is_ascii_digit())
+            && chave.chars().all(de_nome)
+        {
+            escrito.push('.');
+            escrito.push_str(&chave);
+            continue;
+        }
+        escrito.push_str("['");
+        for caractere in chave.chars() {
+            match caractere {
+                '\'' => escrito.push_str("\\'"),
+                '\\' => escrito.push_str("\\\\"),
+                '\n' => escrito.push_str("\\n"),
+                '\r' => escrito.push_str("\\r"),
+                '\t' => escrito.push_str("\\t"),
+                '\u{8}' => escrito.push_str("\\b"),
+                '\u{c}' => escrito.push_str("\\f"),
+                '\0'..' ' => escrito += &format!("\\u{:04x}", caractere as u32),
+                _ => escrito.push(caractere),
+            }
+        }
+        escrito.push_str("']");
+    }
+    escrito
 }
 
 /// Troca de um trecho do Texto, em bytes UTF-8.

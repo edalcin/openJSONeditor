@@ -72,7 +72,7 @@ impl VisaoDoDiagrama {
     }
 
     /// Selecionar no Diagrama leva o cursor do Texto junto, e a marca dele perde o sentido.
-    fn esquecer_cursor(&mut self) {
+    pub(super) fn esquecer_cursor(&mut self) {
         self.marca = None;
         self.no_do_cursor = None;
     }
@@ -142,8 +142,11 @@ impl VisaoDoDiagrama {
         }
     }
 
-    /// Passa do Campo ao seu Nó, e do Nó a nada.
-    pub(super) fn subir(&mut self, cx: &mut Context<Self>) {
+    /// Fecha a busca ou, sem ela, passa do Campo ao seu Nó, e do Nó a nada.
+    pub(super) fn subir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fechar_busca(window, cx) {
+            return;
+        }
         let no = self.alvo(cx).and_then(|(diagrama, alvo)| {
             let (no, _) = alvo.posicao(diagrama.projecao())?;
             matches!(alvo, Alvo::Campo(_)).then(|| Alvo::em(diagrama.projecao(), no, None))?
@@ -241,7 +244,8 @@ impl VisaoDoDiagrama {
         let folga = FOLGA / vista.zoom;
         let visivel = vista.visivel(self.area);
         // O Nó inteiro, se ele cabe. Senão, a linha.
-        let cabe = caixa.altura + 2. * folga <= visivel.altura;
+        let coberto = self.coberto(cx) / vista.zoom;
+        let cabe = caixa.altura + 2. * folga + coberto <= visivel.altura;
         let area = match campo {
             _ if cabe => caixa,
             Some(campo) => diagrama.linha_do_campo(no, campo),
@@ -252,15 +256,19 @@ impl VisaoDoDiagrama {
 
     /// Move a vista só o necessário para mostrar a área do Diagrama.
     pub(super) fn mostrar(&mut self, area: Retangulo, cx: &mut Context<Self>) {
+        let coberto = self.coberto(cx);
         let Some(vista) = &mut self.vista else { return };
         let folga = FOLGA / vista.zoom;
+        let coberto = coberto / vista.zoom;
         let visivel = vista.visivel(self.area);
         let ajustar = |inicio: f64, tamanho: f64, da_vista: f64, na_vista: f64| {
             let (primeiro, ultimo) = (inicio - folga, inicio + tamanho + folga);
             da_vista.max(ultimo - na_vista).min(primeiro)
         };
         vista.x = ajustar(area.x, area.largura, vista.x, visivel.largura);
-        vista.y = ajustar(area.y, area.altura, vista.y, visivel.altura);
+        // O painel da busca cobre o alto da vista.
+        let (topo, altura) = (vista.y + coberto, visivel.altura - coberto);
+        vista.y = ajustar(area.y, area.altura, topo, altura) - coberto;
         cx.notify();
     }
 
@@ -274,10 +282,12 @@ impl VisaoDoDiagrama {
             .filter_map(|alvo| alvo.posicao(projecao))
             .collect();
         let relacionados = match *selecao {
-            [(no, campo)] => Some(projecao.relacionados(no, campo)),
+            // Com a busca aberta, nada esmaece.
+            [(no, campo)] if !self.buscando() => Some(projecao.relacionados(no, campo)),
             _ => None,
         };
-        Destaques { selecao, relacionados, marca: self.marca }
+        let resultados = self.resultados(cx).unwrap_or_default();
+        Destaques { selecao, relacionados, marca: self.marca, resultados }
     }
 
     /// O que está selecionado, para o leitor de tela. Não aparece na tela.
@@ -343,6 +353,7 @@ impl VisaoDoDiagrama {
             let visivel = vista.visivel(self.area);
             linha.y > visivel.y + visivel.altura / 2.
         };
+        let topo = self.coberto(cx) + 8.;
         let tema = cx.theme();
         Some(
             div()
@@ -350,7 +361,7 @@ impl VisaoDoDiagrama {
                 .absolute()
                 .left_2()
                 .right_2()
-                .map(|painel| if em_cima { painel.top_2() } else { painel.bottom_8() })
+                .map(|painel| if em_cima { painel.top(px(topo as f32)) } else { painel.bottom_8() })
                 .max_h(px(160.))
                 .overflow_y_scroll()
                 .occlude()
@@ -367,12 +378,13 @@ impl VisaoDoDiagrama {
     }
 
     /// Teclas úteis para o que está selecionado.
-    pub(super) fn dicas(&self, cx: &App) -> impl IntoElement + use<> {
+    pub(super) fn dicas(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let selecao = self.documento.read(cx).selecao();
         let alvo = self.alvo(cx);
         let editavel = !selecao.is_empty() && !matches!(alvo, Some((_, Alvo::Mais(_))));
         let bloqueio = self.bloqueio(cx).filter(|_| editavel);
         let dica = match alvo {
+            _ if self.digitando_a_busca(window, cx) => t!("diagrama.dicas_da_busca"),
             _ if bloqueio.is_some() => bloqueio.unwrap_or_default().to_string().into(),
             None if selecao.is_empty() => t!("diagrama.dicas_sem_selecao"),
             None => t!("diagrama.dicas_de_varios", quantos = selecao.len()),

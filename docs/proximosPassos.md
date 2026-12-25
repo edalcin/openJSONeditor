@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-25, ao fim da sessão que criou inserir, mover, copiar e apagar no Diagrama, para a `0.1.2`.
+Atualizado em 2026-12-25, ao fim da sessão que criou a busca no Diagrama, para a `0.1.3`.
 
 ## Onde estamos
 
@@ -24,6 +24,7 @@ Marco 1 em implementação. Já existe:
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
 - as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
+- a busca: a do Texto é a do GPUI Kit. A do Diagrama procura por trecho ou caminho em segundo plano (`busca` na `core`), com o painel, a lista e os destaques (`diagrama/busca.rs` e `diagrama/desenho.rs` na `app`). `VisaoDoDiagrama::coberto` diz quanto do alto da vista o painel esconde;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
 - o Sobre (`janela/sobre.rs` na `app`), com as licenças de terceiros que a CI gera com o `cargo-about` (`about.toml` e `licencas.hbs`);
 - o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`.
@@ -35,7 +36,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Buscar no Texto e no Diagrama](https://github.com/edalcin/openJSONeditor/issues/38).
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Exportar o Diagrama em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40).
 
 Para listar as que estão livres, em ordem:
 
@@ -90,6 +91,8 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O GPUI Kit só embute 101 ícones. Um `IconName` fora de `default-icons.txt` compila, mas não aparece.
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
 - O gpui só avisa a perda de foco em janela ativa. Para conferir o clique fora de uma edição, enviar antes `WM_NCACTIVATE` e `WM_ACTIVATE` à janela, o que não tira o foco do usuário.
+- O que recebe digitação sobre o Diagrama fica fora do `div` com o contexto de teclas dele, como o painel da busca. Dentro, `Espaço` e outras teclas acionariam o Diagrama.
+- Depois de fechado, o menu principal leva o foco ao Texto: `Ctrl+F` em seguida abre a busca do Texto.
 - Uma ação nova do Diagrama entra em `abrir_menu` (`diagrama/acoes.rs`) e, se for das mais usadas, em `barra`. As duas já tratam o bloqueio por Erro.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.

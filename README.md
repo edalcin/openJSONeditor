@@ -69,6 +69,15 @@ Clique em uma caixa ou linha do diagrama: o trecho é destacado no texto, e os r
   </tr>
 </table>
 
+### Busca por texto ou por caminho
+
+<kbd>Ctrl</kbd>+<kbd>F</kbd> no diagrama procura em chaves e valores, sem diferenciar maiúsculas nem acentos. Um termo começado por `$` é um caminho, como `$.especies[*].nome` ou `$..lat`. Ramos recolhidos mostram quantos resultados escondem.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/busca-escuro.png">
+  <img src="docs/imagens/busca-claro.png" alt="Busca aberta no diagrama, com a lista de resultados e as linhas encontradas em destaque">
+</picture>
+
 ### Erros sem sustos
 
 Com o texto incompleto, o diagrama congela na última versão válida e aponta a linha do problema. Você continua navegando por ele e pode salvar mesmo assim.
@@ -128,7 +137,9 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Salvar; salvar como | <kbd>Ctrl</kbd>+<kbd>S</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
 | | Configurações | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
 | | Desfazer; refazer | <kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
-| Texto | Buscar | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| | Buscar no painel em uso | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| | Na busca do diagrama: próximo; anterior; fechar | <kbd>Enter</kbd>; <kbd>Shift</kbd>+<kbd>Enter</kbd>; <kbd>Esc</kbd> |
+| Texto | Substituir | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | | Tamanho da letra | <kbd>Ctrl</kbd>+roda, <kbd>Ctrl</kbd>+<kbd>+</kbd> e <kbd>Ctrl</kbd>+<kbd>-</kbd> |
 | | Tamanho padrão, 13 px | <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Diagrama | Linha anterior ou seguinte | <kbd>↑</kbd> <kbd>↓</kbd> |
@@ -217,7 +228,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [x] [Abas e arquivos recentes](https://github.com/edalcin/openJSONeditor/issues/33)
 - [x] [Rascunhos e restauração da sessão](https://github.com/edalcin/openJSONeditor/issues/34)
 - [x] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
-- [ ] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
+- [x] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
 - [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
 - [ ] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)

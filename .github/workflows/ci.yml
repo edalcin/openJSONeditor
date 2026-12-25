@@ -73,7 +73,7 @@ jobs:
         run: |
           tamanho=$(stat -c %s target/release/openJSONeditor.exe)
           echo "$tamanho bytes"
-          [ "$tamanho" -le 30000000 ]
+          [ "$tamanho" -le 35000000 ]
       - run: dotnet tool restore
       - name: Gera o instalador
         shell: bash

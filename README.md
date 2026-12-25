@@ -138,13 +138,17 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Salvar; salvar como | <kbd>Ctrl</kbd>+<kbd>S</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
 | | Exportar imagem | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> |
 | | Configurações | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
+| | Próxima área da janela; anterior | <kbd>F6</kbd>; <kbd>Shift</kbd>+<kbd>F6</kbd> |
+| | Menu principal; menu de contexto | <kbd>F10</kbd>; <kbd>Shift</kbd>+<kbd>F10</kbd> ou tecla Menu |
+| | Lista de atalhos | <kbd>F1</kbd> |
 | | Desfazer; refazer | <kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
 | | Buscar no painel em uso | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
-| | Na busca do diagrama: próximo; anterior; fechar | <kbd>Enter</kbd>; <kbd>Shift</kbd>+<kbd>Enter</kbd>; <kbd>Esc</kbd> |
+| | Na busca: próximo; anterior; fechar | <kbd>Enter</kbd>; <kbd>Shift</kbd>+<kbd>Enter</kbd>; <kbd>Esc</kbd> |
 | Texto | Substituir | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | | Tamanho da letra | <kbd>Ctrl</kbd>+roda, <kbd>Ctrl</kbd>+<kbd>+</kbd> e <kbd>Ctrl</kbd>+<kbd>-</kbd> |
 | | Tamanho padrão, 13 px | <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Diagrama | Linha anterior ou seguinte | <kbd>↑</kbd> <kbd>↓</kbd> |
+| | Selecionar o item do cursor do texto, sem seleção | <kbd>Enter</kbd> |
 | | Entrar no ramo; voltar | <kbd>→</kbd>; <kbd>←</kbd> |
 | | Recolher ou expandir | <kbd>Espaço</kbd> |
 | | Editar a chave | <kbd>F2</kbd> ou duplo clique |
@@ -234,6 +238,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
 - [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
 - [x] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
+- [x] [Acessibilidade e lista de atalhos](https://github.com/edalcin/openJSONeditor/issues/41)
 - [x] [Atualização pelo aplicativo](https://github.com/edalcin/openJSONeditor/issues/42)
 
 **Marco 2: Paridade (`1.0.0`)**

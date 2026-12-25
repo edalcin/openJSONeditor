@@ -3,6 +3,27 @@ texto:
   nome:
     pt-BR: Texto
     en: Text
+  buscar:
+    pt-BR: "Buscar no Texto"
+    en: "Find in text"
+  substituir_por:
+    pt-BR: "Substituir por"
+    en: "Replace with"
+  substituir:
+    pt-BR: "Substituir"
+    en: "Replace"
+  substituir_tudo:
+    pt-BR: "Substituir tudo"
+    en: "Replace all"
+  mostrar_substituir:
+    pt-BR: "Mostrar a substituição (Ctrl+H)"
+    en: "Show replace (Ctrl+H)"
+  maiusculas:
+    pt-BR: "Diferenciar maiúsculas"
+    en: "Match case"
+  palavra_inteira:
+    pt-BR: "Palavra inteira"
+    en: "Whole word"
 documento:
   sem_titulo:
     pt-BR: "Sem título %{numero}"
@@ -47,6 +68,145 @@ menu:
   configuracoes:
     pt-BR: "Configurações…"
     en: "Settings…"
+atalhos:
+  titulo:
+    pt-BR: "Atalhos de teclado"
+    en: "Keyboard shortcuts"
+  ou:
+    pt-BR: " ou "
+    en: " or "
+  tecla_espaco:
+    pt-BR: "Espaço"
+    en: "Space"
+  tecla_menu:
+    pt-BR: "Tecla Menu"
+    en: "Menu key"
+  na_janela:
+    pt-BR: "Em toda a janela"
+    en: "Anywhere in the window"
+  nos_paineis:
+    pt-BR: "No Texto e no Diagrama"
+    en: "In the text and the diagram"
+  no_texto:
+    pt-BR: "Só no Texto"
+    en: "Text only"
+  no_diagrama:
+    pt-BR: "Só no Diagrama"
+    en: "Diagram only"
+  nova:
+    pt-BR: "Nova aba"
+    en: "New tab"
+  abrir:
+    pt-BR: "Abrir"
+    en: "Open"
+  salvar:
+    pt-BR: "Salvar"
+    en: "Save"
+  salvar_como:
+    pt-BR: "Salvar como"
+    en: "Save as"
+  fechar_aba:
+    pt-BR: "Fechar aba"
+    en: "Close tab"
+  proxima_aba:
+    pt-BR: "Próxima aba"
+    en: "Next tab"
+  aba_anterior:
+    pt-BR: "Aba anterior"
+    en: "Previous tab"
+  exportar:
+    pt-BR: "Exportar imagem"
+    en: "Export image"
+  configuracoes:
+    pt-BR: "Configurações"
+    en: "Settings"
+  proxima_area:
+    pt-BR: "Próxima área"
+    en: "Next area"
+  area_anterior:
+    pt-BR: "Área anterior"
+    en: "Previous area"
+  menu:
+    pt-BR: "Menu principal"
+    en: "Main menu"
+  menu_de_contexto:
+    pt-BR: "Menu de contexto"
+    en: "Context menu"
+  lista:
+    pt-BR: "Atalhos de teclado"
+    en: "Keyboard shortcuts"
+  desfazer:
+    pt-BR: "Desfazer"
+    en: "Undo"
+  refazer:
+    pt-BR: "Refazer"
+    en: "Redo"
+  buscar:
+    pt-BR: "Buscar"
+    en: "Find"
+  proximo_resultado:
+    pt-BR: "Na busca: próximo resultado"
+    en: "While finding: next result"
+  resultado_anterior:
+    pt-BR: "Na busca: resultado anterior"
+    en: "While finding: previous result"
+  fechar_busca:
+    pt-BR: "Na busca: fechar"
+    en: "While finding: close"
+  aumentar:
+    pt-BR: "Aumentar a letra ou o zoom"
+    en: "Larger text or zoom in"
+  diminuir:
+    pt-BR: "Diminuir a letra ou o zoom"
+    en: "Smaller text or zoom out"
+  tamanho_padrao:
+    pt-BR: "Voltar ao tamanho padrão"
+    en: "Back to the default size"
+  substituir:
+    pt-BR: "Substituir"
+    en: "Replace"
+  indentar:
+    pt-BR: "Indentar"
+    en: "Indent"
+  tirar_recuo:
+    pt-BR: "Diminuir o recuo"
+    en: "Outdent"
+  navegar:
+    pt-BR: "Navegar"
+    en: "Navigate"
+  selecionar:
+    pt-BR: "Sem Seleção, selecionar o item do cursor do Texto"
+    en: "With nothing selected, select the item at the text cursor"
+  editar_chave:
+    pt-BR: "Editar a chave"
+    en: "Edit key"
+  editar_valor:
+    pt-BR: "Editar o valor"
+    en: "Edit value"
+  inserir:
+    pt-BR: "Inserir valor depois do Campo"
+    en: "Insert value after the field"
+  mover:
+    pt-BR: "Mover o Campo"
+    en: "Move field"
+  recolher:
+    pt-BR: "Recolher ou expandir"
+    en: "Collapse or expand"
+  lote:
+    pt-BR: "Mostrar mais, na linha dele"
+    en: "Show more, on its row"
+  copiar:
+    pt-BR: "Copiar"
+    en: "Copy"
+  apagar:
+    pt-BR: "Apagar"
+    en: "Delete"
+  subir:
+    pt-BR: "Subir a Seleção e limpar"
+    en: "Move selection up, then clear"
+  enquadrar:
+    pt-BR: "Enquadrar tudo"
+    en: "Fit all"
 abas:
   fechar:
     pt-BR: "Fechar “%{nome}”"
@@ -455,8 +615,8 @@ diagrama:
     pt-BR: "Nó %{nome}, Campos: %{campos}"
     en: "Node %{nome}, fields: %{campos}"
   dicas_sem_selecao:
-    pt-BR: "Clique seleciona · Setas movem · Ctrl+roda muda o zoom · Ctrl+F busca"
-    en: "Click to select · Arrows pan · Ctrl+wheel zooms · Ctrl+F finds"
+    pt-BR: "Clique ou Enter seleciona · Setas movem · Ctrl+roda muda o zoom · Ctrl+F busca"
+    en: "Click or Enter selects · Arrows pan · Ctrl+wheel zooms · Ctrl+F finds"
   dicas_da_busca:
     pt-BR: "Enter próximo · Shift+Enter anterior · Esc fecha · $ busca por caminho, como $.itens[0].nome"
     en: "Enter next · Shift+Enter previous · Esc closes · $ finds by path, such as $.items[0].name"

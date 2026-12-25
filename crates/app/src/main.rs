@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod barra_de_estado;
+mod contorno;
 mod diagrama;
 mod documento;
 mod janela;

@@ -1,6 +1,6 @@
 //! Uma aba: o Documento e as partes da janela que o mostram.
 
-use super::Janela;
+use super::{Janela, busca_do_texto::BuscaDoTexto};
 use crate::{
     barra_de_estado::BarraDeEstado,
     diagrama::VisaoDoDiagrama,
@@ -17,6 +17,7 @@ pub(super) struct Aba {
     pub(super) documento: Entity<Documento>,
     pub(super) diagrama: Entity<VisaoDoDiagrama>,
     pub(super) barra_de_estado: Entity<BarraDeEstado>,
+    pub(super) busca_do_texto: Entity<BuscaDoTexto>,
     _assinaturas: [Subscription; 3],
 }
 
@@ -50,23 +51,31 @@ impl Aba {
                 .line_number(true)
                 .folding(false)
                 .soft_wrap(false)
+                // A busca é a de `busca_do_texto`.
+                .searchable(false)
                 .default_value(conteudo)
         });
         if sem_cores {
             texto.update(cx, |texto, cx| texto.set_highlighter_factory(Rc::new(|_| None), cx));
         }
+        let busca_do_texto = cx.new(|cx| BuscaDoTexto::nova(texto.clone(), window, cx));
         let documento = cx.new(|cx| Documento::novo(texto, origem, cx));
         let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
             janela.atualizar_titulo(window, cx);
         });
         let diagrama = cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), vista, window, cx));
         let foco = documento.read(cx).texto().focus_handle(cx);
-        let no_texto = cx.on_focus_in(&foco, window, |janela, _, _| janela.no_diagrama = false);
+        let no_texto = cx.on_focus_in(&foco, window, |janela, _, cx| {
+            janela.no_diagrama = false;
+            // Em uma aba nova, só agora o contorno da área pode aparecer.
+            cx.notify();
+        });
         let foco = diagrama.read(cx).foco_do_painel().clone();
         let no_diagrama = cx.on_focus_in(&foco, window, |janela, _, _| janela.no_diagrama = true);
         Self {
             diagrama,
             barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
+            busca_do_texto,
             documento,
             _assinaturas: [mudancas, no_texto, no_diagrama],
         }

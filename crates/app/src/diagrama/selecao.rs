@@ -122,8 +122,28 @@ impl VisaoDoDiagrama {
         });
     }
 
-    /// Edita o valor selecionado, ou abre o Lote da linha selecionada.
+    /// Seleciona o que tem o cursor do Texto: o Campo ou, fora de um, o Nó.
+    fn selecionar_no_cursor(&mut self, cx: &mut Context<Self>) {
+        let documento = self.documento.read(cx);
+        let Some(diagrama) = documento.diagrama().cloned() else { return };
+        let projecao = diagrama.projecao();
+        let posicao = documento.cursor(cx).unwrap_or_default();
+        let no = projecao.no_da_posicao(posicao);
+        let campo = projecao.campo_da_posicao(no, posicao);
+        let do_campo = campo.and_then(|campo| match projecao.campos()[campo].linha {
+            Linha::Valor { item, .. } => Some(Alvo::Campo(item)),
+            _ => None,
+        });
+        if let Some(alvo) = do_campo.or(projecao.nos()[no].item.map(Alvo::No)) {
+            self.selecionar(alvo, cx);
+        }
+    }
+
+    /// Edita o valor selecionado, ou abre o Lote da linha selecionada. Sem Seleção, começa uma.
     pub(super) fn entrar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.documento.read(cx).selecao().is_empty() {
+            return self.selecionar_no_cursor(cx);
+        }
         match self.alvo(cx) {
             Some((_, Alvo::Mais(_))) => self.alternar(cx),
             Some((diagrama, Alvo::Campo(item))) => {

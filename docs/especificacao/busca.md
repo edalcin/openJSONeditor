@@ -11,7 +11,8 @@ tags: [especificacao, marco-1, busca]
 
 ## No Texto
 
-- É a embutida no editor do GPUI Kit: diferenciar maiúsculas, palavra inteira e substituir. Sem expressão regular.
+- Barra no alto do Texto, com a caixa, "Diferenciar maiúsculas", "Palavra inteira", "Mostrar a substituição", a contagem, "Resultado anterior", "Próximo resultado" e "Fechar". A procura é a do editor do GPUI Kit, sem expressão regular.
+- Abre com o trecho selecionado no Texto ou, sem ele, com o último termo da aba.
 - Limitação aceita: ao ignorar maiúsculas, só trata letras ASCII (`ação` não acha `AÇÃO`).
 - `Ctrl+H` substitui um ou todos, cada comando em um só passo do desfazer. Só o Texto substitui.
 - Funciona normalmente com **Erro**.

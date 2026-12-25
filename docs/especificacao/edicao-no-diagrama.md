@@ -70,7 +70,7 @@ Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar
 ## Navegação por teclado
 
 - `↑` e `↓` passam ao Campo anterior ou seguinte; `→` entra no Nó ligado ao Campo; `←` volta ao Campo pai. A vista acompanha. Ao fim de um Nó de array, `↑` e `↓` passam ao Nó vizinho do mesmo array. Em um Campo recolhido, `→` o expande.
-- Sem Seleção, as setas movem o canvas.
+- Sem Seleção, as setas movem o canvas, e `Enter` seleciona o Campo em que está o cursor do Texto ou, fora de um Campo, o Nó.
 - O canto do canvas mostra dicas de teclado conforme a Seleção.
 
 ## Com Erro no Texto

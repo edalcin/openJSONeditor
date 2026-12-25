@@ -7,6 +7,7 @@ mod edicao;
 mod selecao;
 
 use crate::{
+    contorno::com_contorno,
     documento::{DiagramaTrocado, Documento},
     preferencias::em_uso,
     tema::CoresDoDiagrama,
@@ -21,6 +22,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
         input::{Redo, Undo},
+        live_region::LiveRegion,
         menu::ShowContextMenu,
     },
     prelude::FluentBuilder as _,
@@ -58,6 +60,8 @@ actions!(
 );
 
 const CONTEXTO: &str = "Diagrama";
+/// Contexto dos botões que aparecem sobre o Diagrama.
+const BOTOES: &str = "BotoesDoDiagrama";
 
 const ZOOM_MINIMO: f64 = 0.02;
 const ZOOM_MAXIMO: f64 = 4.;
@@ -98,11 +102,12 @@ pub fn instalar_teclas(cx: &mut App) {
         // O menu mostra a última tecla de cada ação.
         KeyBinding::new("backspace", Apagar, contexto),
         KeyBinding::new("delete", Apagar, contexto),
-        // `Shift+F10` já vem do GPUI Kit.
-        KeyBinding::new("menu", ShowContextMenu, contexto),
         KeyBinding::new("escape", Subir, contexto),
         KeyBinding::new("ctrl-z", Undo, contexto),
         KeyBinding::new("ctrl-y", Redo, contexto),
+        // Em um botão com foco, estas teclas são dele.
+        KeyBinding::new("enter", NoAction, Some(BOTOES)),
+        KeyBinding::new("space", NoAction, Some(BOTOES)),
     ]);
 }
 
@@ -246,7 +251,7 @@ impl VisaoDoDiagrama {
             vista_restaurada: vista.is_some(),
             area: Bounds::default(),
             arraste: None,
-            foco: cx.focus_handle(),
+            foco: cx.focus_handle().tab_stop(true),
             foco_do_painel: cx.focus_handle(),
             busca: None,
             edicao: None,
@@ -263,6 +268,11 @@ impl VisaoDoDiagrama {
     /// Contém o foco do Diagrama e o de tudo o que aparece sobre ele.
     pub fn foco_do_painel(&self) -> &FocusHandle {
         &self.foco_do_painel
+    }
+
+    /// O do próprio Diagrama. Fora da tela quando ele está desligado.
+    pub fn foco(&self) -> &FocusHandle {
+        &self.foco
     }
 
     /// Canto superior esquerdo e zoom. Ausente se o Diagrama ainda não apareceu.
@@ -443,6 +453,7 @@ impl VisaoDoDiagrama {
     fn faixa(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let tema = cx.theme();
         let faixa = div()
+            .key_context(BOTOES)
             .absolute()
             .top_0()
             .left_0()
@@ -456,7 +467,7 @@ impl VisaoDoDiagrama {
         let Some(erro) = documento.erro() else {
             let limite = documento.limite_ultrapassado()?;
             let aviso = t!("diagrama.pode_ficar_lento", motivo = motivo_do_limite(limite));
-            return Some(faixa.p_1().text_sm().child(aviso.to_string()));
+            return Some(faixa.p_1().text_sm().child(LiveRegion::new("lento", aviso)));
         };
         let linha = documento.linha(erro.trecho, cx);
         let documento = self.documento.clone();
@@ -490,7 +501,7 @@ impl VisaoDoDiagrama {
             .gap_3()
             .p_4()
             .text_center()
-            .child(motivo.to_string())
+            .child(LiveRegion::new("desligado", motivo))
             .when(limite != Limite::Profundidade, |aviso| {
                 aviso.child(Button::new("gerar").label(t!("diagrama.gerar_mesmo_assim")).on_click(
                     move |_, _, cx| {
@@ -513,7 +524,15 @@ fn motivo_do_limite(limite: Limite) -> SharedString {
 impl Render for VisaoDoDiagrama {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(limite) = self.documento.read(cx).diagrama_desligado() {
-            return self.desligado(limite).into_any_element();
+            let desligado = div().size_full().child(self.desligado(limite));
+            return com_contorno(
+                "painel-do-diagrama".into(),
+                desligado,
+                &self.foco_do_painel,
+                window,
+                cx,
+            )
+            .into_any_element();
         }
         let projetado = self.documento.read(cx).diagrama().cloned();
         let comecar_arraste =
@@ -612,12 +631,8 @@ impl Render for VisaoDoDiagrama {
             .children(self.faixa(cx))
             .children(self.menu_aberto());
         // Fora do Diagrama, para as teclas dele não valerem enquanto se digita.
-        div()
-            .track_focus(&self.foco_do_painel)
-            .relative()
-            .size_full()
-            .child(diagrama)
-            .children(self.painel_da_busca(cx))
+        let painel = div().size_full().child(diagrama).children(self.painel_da_busca(cx));
+        com_contorno("painel-do-diagrama".into(), painel, &self.foco_do_painel, window, cx)
             .into_any_element()
     }
 }

@@ -2,10 +2,13 @@
 
 mod aba;
 mod arquivos;
+mod atalhos;
 mod atualizacao;
+mod busca_do_texto;
 mod configuracoes;
 mod disco;
 mod exportacao;
+mod foco;
 mod pergunta;
 mod sessao;
 mod sobre;
@@ -20,14 +23,16 @@ use async_channel::Receiver;
 use atualizacao::Atualizacao;
 use disco::Vigias;
 use exportacao::EmCurso;
+use foco::{Area, Focos};
 use gpui_kit::{
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
-        input::Editor,
+        input::{Editor, Redo, Replace, default_context_menu},
         live_region::LiveRegion,
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::{DropdownMenu as _, PopupMenuItem, ShowContextMenu},
+        native_menu::NativeMenu,
         notification::Notification,
         resizable::{h_resizable, resizable_panel},
         tab::{Tab, TabBar},
@@ -59,6 +64,10 @@ actions!(
         DiminuirLetra,
         LetraPadrao,
         Buscar,
+        ProximaArea,
+        AreaAnterior,
+        AbrirMenu,
+        MostrarAtalhos,
         Sobre
     ]
 );
@@ -84,6 +93,14 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("ctrl-tab", ProximaAba, None),
         KeyBinding::new("ctrl-shift-tab", AbaAnterior, None),
         KeyBinding::new("ctrl-,", Configurar, None),
+        KeyBinding::new("f6", ProximaArea, None),
+        KeyBinding::new("shift-f6", AreaAnterior, None),
+        KeyBinding::new("f10", AbrirMenu, None),
+        KeyBinding::new("f1", MostrarAtalhos, None),
+        // `Shift+F10` já vem do GPUI Kit.
+        KeyBinding::new("menu", ShowContextMenu, None),
+        // `Ctrl+Y` também.
+        KeyBinding::new("ctrl-shift-z", Redo, None),
         // Com o foco no Texto, vale a mesma tecla do GPUI Kit.
         KeyBinding::new("ctrl-f", Buscar, None),
         KeyBinding::new("ctrl-+", AumentarLetra, Some(NO_TEXTO)),
@@ -94,6 +111,8 @@ pub fn instalar_teclas(cx: &mut App) {
         // O GPUI Kit fecha o diálogo com `Enter`, sem acionar o botão em foco.
         KeyBinding::new("enter", NoAction, Some("Dialog")),
     ]);
+    // Depois das que valem em toda a janela, para valerem no lugar delas.
+    cx.bind_keys(foco::teclas_do_menu());
 }
 
 pub struct Janela {
@@ -102,6 +121,7 @@ pub struct Janela {
     ativa: usize,
     /// O último painel com foco foi o do Diagrama, e não o do Texto.
     no_diagrama: bool,
+    focos: Focos,
     rolagem_das_abas: ScrollHandle,
     perfil: Perfil,
     titulo: String,
@@ -117,7 +137,7 @@ pub struct Janela {
     exportando: Option<EmCurso>,
     /// Instalador que deve rodar quando a janela fechar.
     a_instalar: Option<PathBuf>,
-    _assinaturas: [Subscription; 3],
+    _assinaturas: [Subscription; 4],
 }
 
 impl Janela {
@@ -152,11 +172,13 @@ impl Janela {
             let _ = gravar_preferencias();
             async {}
         });
+        let sem_foco = cx.on_focus_lost(window, Self::recuperar_foco);
         let guardada = Guardada::nova(pedidos.is_some(), em_uso(cx).restaurar_abas);
         let mut janela = Self {
             abas: vec![Aba::nova(1, window, cx)],
             ativa: 0,
             no_diagrama: false,
+            focos: Focos::novos(cx),
             rolagem_das_abas: ScrollHandle::new(),
             perfil: Perfil::abrir(),
             titulo: String::new(),
@@ -168,7 +190,7 @@ impl Janela {
             atualizacao: Atualizacao::default(),
             exportando: None,
             a_instalar: None,
-            _assinaturas: [aparencia, ativacao, saida],
+            _assinaturas: [aparencia, ativacao, saida, sem_foco],
         };
         janela.ativar(0, window, cx);
         janela.restaurar(arquivos, window, cx);
@@ -241,16 +263,17 @@ impl Janela {
     fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let diagrama = self.abas[self.ativa].diagrama.clone();
         // O gpui só avisa a mudança de foco em janela ativa.
-        let no_diagrama =
-            self.no_diagrama || diagrama.read(cx).foco_do_painel().contains_focused(window, cx);
+        let no_diagrama = diagrama.read(cx).foco_do_painel().contains_focused(window, cx)
+            || self.no_diagrama && !self.foco_da_area(Area::Texto, cx).contains_focused(window, cx);
         if no_diagrama && diagrama.update(cx, |visao, cx| visao.abrir_busca(window, cx)) {
             return;
         }
-        let texto = self.documento().read(cx).texto().clone();
-        texto.update(cx, |texto, cx| {
-            texto.focus(window, cx);
-            texto.open_search(false, cx);
-        });
+        self.buscar_no_texto(false, window, cx);
+    }
+
+    fn buscar_no_texto(&self, substituindo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let busca = self.abas[self.ativa].busca_do_texto.clone();
+        busca.update(cx, |busca, cx| busca.abrir(substituindo, window, cx));
     }
 
     /// Ativa a aba que está `passo` posições adiante, em ciclo.
@@ -321,8 +344,6 @@ impl Janela {
     }
 
     fn menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        // As ações do menu valem para o Documento, mesmo com o foco no próprio menu.
-        let foco = self.documento().read(cx).texto().focus_handle(cx);
         let janela = cx.weak_entity();
         let recentes = self.perfil.recentes().arquivos().to_vec();
         Button::new("menu")
@@ -330,10 +351,19 @@ impl Janela {
             .small()
             .icon(Icon::new(IconName::Menu))
             .label(t!("menu.nome"))
+            .track_focus(&self.focos.botao_do_menu)
+            // Quem abre é o `dropdown_menu`. Isto só declara a ação ao leitor de tela.
+            .on_click(|_, _, _| {})
             .dropdown_menu(move |menu, window, cx| {
+                // As ações do menu valem para o Documento, mesmo com o foco no próprio menu.
+                let Some(foco) = janela.upgrade().map(|j| j.read(cx).foco_do_ultimo_painel(cx))
+                else {
+                    return menu;
+                };
                 let (janela, recentes, foco_dos_recentes) =
                     (janela.clone(), recentes.clone(), foco.clone());
-                menu.action_context(foco.clone())
+                menu.accessibility_label(t!("menu.nome"))
+                    .action_context(foco.clone())
                     .menu(t!("menu.nova"), Box::new(Nova))
                     .menu(t!("menu.abrir"), Box::new(Abrir))
                     .submenu(t!("menu.recentes"), window, cx, move |menu, _, _| {
@@ -367,11 +397,13 @@ impl Janela {
                     .menu(t!("menu.fechar_aba"), Box::new(FecharAba))
                     .separator()
                     .menu(t!("menu.configuracoes"), Box::new(Configurar))
+                    .separator()
+                    .menu(t!("atalhos.titulo"), Box::new(MostrarAtalhos))
                     .menu(t!("menu.sobre"), Box::new(Sobre))
             })
     }
 
-    fn area_do_texto(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn area_do_texto(&self, cx: &Context<Self>) -> Div {
         let janela = cx.weak_entity();
         // Antes do editor, que rolaria o Texto com a mesma roda.
         let roda = canvas(
@@ -400,13 +432,39 @@ impl Janela {
             .on_action(cx.listener(|janela, _: &LetraPadrao, window, cx| {
                 janela.mudar_letra(None, window, cx);
             }))
+            .on_action(cx.listener(|janela, _: &ShowContextMenu, window, cx| {
+                janela.menu_do_texto(window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &Replace, window, cx| {
+                janela.buscar_no_texto(true, window, cx);
+            }))
+            .flex()
+            .flex_col()
+            .child(self.abas[self.ativa].busca_do_texto.clone())
             .child(
-                Editor::new(self.documento().read(cx).texto())
-                    .size_full()
-                    .bordered(false)
-                    .aria_label(t!("texto.nome")),
+                div().flex_1().min_h_0().child(
+                    Editor::new(self.documento().read(cx).texto())
+                        .size_full()
+                        .bordered(false)
+                        .aria_label(t!("texto.nome")),
+                ),
             )
             .child(roda.absolute().inset_0())
+    }
+
+    /// Abre junto ao cursor o menu que o editor só mostra com o botão direito.
+    fn menu_do_texto(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let texto = self.documento().read(cx).texto().clone();
+        if !texto.focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let texto = texto.read(cx);
+        let cursor = texto.cursor();
+        let lugar = texto
+            .range_to_bounds(&(cursor..cursor))
+            .map_or(texto.input_bounds().origin, |cursor| cursor.bottom_left());
+        let menu = default_context_menu(NativeMenu::new(), texto.context_menu_capabilities());
+        menu.show(lugar, window, cx);
     }
 
     fn barra_de_abas(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -479,8 +537,20 @@ pub fn nome_de(caminho: &Path) -> String {
 }
 
 impl Render for Janela {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let aba = &self.abas[self.ativa];
+        let menu = div()
+            .flex()
+            .p_1()
+            .items_center()
+            .gap_2()
+            .child(self.menu(cx))
+            .children(self.andamento().map(|mensagem| LiveRegion::new("andamento", mensagem)));
+        let faixa = self.faixa_do_disco(cx).map(|faixa| div().child(faixa));
+        let estado = div()
+            .flex()
+            .child(div().flex_1().min_w_0().child(aba.barra_de_estado.clone()))
+            .children(self.andamento_da_exportacao(cx));
         div()
             .size_full()
             .flex()
@@ -520,31 +590,39 @@ impl Render for Janela {
                 janela.configurar(window, cx);
             }))
             .on_action(cx.listener(|janela, _: &Buscar, window, cx| janela.buscar(window, cx)))
+            .on_action(cx.listener(|janela, _: &ProximaArea, window, cx| {
+                janela.percorrer_areas(true, window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &AreaAnterior, window, cx| {
+                janela.percorrer_areas(false, window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &AbrirMenu, window, cx| {
+                janela.abrir_menu(window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &MostrarAtalhos, window, cx| {
+                janela.mostrar_atalhos(window, cx);
+            }))
             .on_action(cx.listener(|janela, _: &Sobre, window, cx| {
                 janela.mostrar_sobre(window, cx);
             }))
             .on_drop(cx.listener(|janela, soltos: &ExternalPaths, window, cx| {
                 janela.abrir(soltos.paths().to_vec(), window, cx);
             }))
-            .child(
-                div().flex().p_1().items_center().gap_2().child(self.menu(cx)).children(
-                    self.andamento().map(|mensagem| LiveRegion::new("andamento", mensagem)),
-                ),
-            )
-            .child(self.barra_de_abas(cx))
-            .children(self.faixa_do_disco(cx))
+            .child(self.com_foco(Area::Menu, menu, window, cx))
+            .child(self.com_foco(Area::Abas, div().child(self.barra_de_abas(cx)), window, cx))
+            .children(faixa.map(|faixa| self.com_foco(Area::Faixa, faixa, window, cx)))
             .child(
                 div().flex_1().min_h_0().child(
                     h_resizable("paineis")
-                        .child(resizable_panel().child(self.area_do_texto(cx)))
+                        .child(resizable_panel().child(self.com_foco(
+                            Area::Texto,
+                            self.area_do_texto(cx),
+                            window,
+                            cx,
+                        )))
                         .child(resizable_panel().child(aba.diagrama.clone())),
                 ),
             )
-            .child(
-                div()
-                    .flex()
-                    .child(div().flex_1().min_w_0().child(aba.barra_de_estado.clone()))
-                    .children(self.andamento_da_exportacao(cx)),
-            )
+            .child(self.com_foco(Area::Estado, estado, window, cx))
     }
 }

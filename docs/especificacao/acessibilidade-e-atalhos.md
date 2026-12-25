@@ -16,8 +16,10 @@ tags: [especificacao, marco-1, acessibilidade, atalhos]
 
 ## Foco
 
-- `F6` e `Shift+F6` percorrem em ciclo menu e barra, abas, Texto, Diagrama e outros painéis abertos.
-- `Tab` indenta no Texto e, fora dele, passa pelos controles da área.
+- `F6` e `Shift+F6` percorrem em ciclo o menu, as abas, a faixa de arquivo alterado, o Texto, o Diagrama e a barra de estado, e outros painéis abertos. Uma área sem controles naquele momento é pulada.
+- `Tab` indenta no Texto e, fora dele, passa pelos controles da área, sem sair dela.
+- Com um menu aberto, `F6`, `Shift+F6` e `F10` o fecham. O foco volta ao último painel usado.
+- Se o controle com foco some da tela, o foco vai ao último painel usado.
 - A área e o controle com foco têm contorno. Diálogos prendem o foco e o devolvem ao fechar.
 
 ## Contraste e tamanho
@@ -50,7 +52,7 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 |---|---|
 | Desfazer; refazer | `Ctrl+Z`; `Ctrl+Y` ou `Ctrl+Shift+Z` |
 | Buscar | `Ctrl+F` |
-| Corrigir o **Erro** mostrado | `Ctrl+.` |
+| Corrigir o **Erro** mostrado, com a [correção de Erros](https://github.com/edalcin/openJSONeditor/issues/58) | `Ctrl+.` |
 | Na busca: próximo; anterior; fechar | `Enter`; `Shift+Enter`; `Esc` |
 | Aumentar; diminuir; voltar ao padrão | `Ctrl++`; `Ctrl+-`; `Ctrl+0` |
 
@@ -68,6 +70,7 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 | Ação | Atalho |
 |---|---|
 | Navegar | setas |
+| Sem **Seleção**, selecionar o item do cursor do Texto | `Enter` |
 | Editar chave; editar valor | `F2`; `Enter` |
 | Inserir valor depois do **Campo** | `Insert` |
 | Mover | `Alt+↑` e `Alt+↓` |

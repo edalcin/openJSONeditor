@@ -2,8 +2,8 @@
 //! apagar.
 
 use super::{
-    Alternar, Apagar, CONTEXTO, Copiar, DescerCampo, EditarChave, EnquadrarTudo, Entrar, Inserir,
-    Revelar, SubirCampo, VisaoDoDiagrama, ZoomPadrao,
+    Alternar, Apagar, BOTOES, CONTEXTO, Copiar, DescerCampo, EditarChave, EnquadrarTudo, Entrar,
+    Inserir, Revelar, SubirCampo, VisaoDoDiagrama, ZoomPadrao,
     edicao::{Novidade, Onde, motivo},
 };
 use gpui_kit::{
@@ -565,6 +565,7 @@ impl VisaoDoDiagrama {
                 .id("barra-da-selecao")
                 .role(Role::Toolbar)
                 .aria_label(t!("diagrama.acoes"))
+                .key_context(BOTOES)
                 .absolute()
                 .top(px(topo as f32))
                 .left(px(esquerda as f32))

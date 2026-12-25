@@ -300,7 +300,7 @@ impl Preferencias {
                 None => {
                     let fim = Lugar::NoFim(raiz);
                     let novo = valor.to_string();
-                    Some(edicao::inserir(&conteudo, fim, Some(campo.chave), &novo).ok()?)
+                    Some(edicao::inserir(&conteudo, fim, Some(campo.chave), &novo).ok()?.troca)
                 }
             };
             texto = conteudo.texto().to_owned();

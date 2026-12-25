@@ -11,6 +11,7 @@ pub mod conteudo;
 pub mod cor;
 pub mod dialogo;
 pub mod edicao;
+pub mod historico;
 pub mod idioma;
 pub mod instancia;
 pub mod layout;

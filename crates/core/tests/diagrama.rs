@@ -460,6 +460,29 @@ fn ponto_encontra_o_no_e_o_campo() {
     assert_eq!(diagrama.em(caixa.direita() + 5., caixa.y), None);
 }
 
+#[test]
+fn a_vaga_abre_uma_linha_no_no() {
+    let antes = diagrama(r#"{"a": 1, "b": {"c": 2}, "d": [{}, {"e": 3}]}"#);
+    let campos = antes.projecao().nos()[0].campos.clone();
+    let com_vaga = antes.com_vaga(0, campos.start + 1);
+    let (_, vaga) = com_vaga.vaga().unwrap();
+    let topo = |diagrama: &Diagrama, campo| diagrama.topo_do_campo(0, campo);
+    assert_eq!(vaga.y, topo(&antes, campos.start + 1));
+    assert_eq!(topo(&com_vaga, campos.start), topo(&antes, campos.start));
+    assert_eq!(topo(&com_vaga, campos.start + 1), vaga.baixo());
+    assert_eq!(com_vaga.caixa(0).altura, antes.caixa(0).altura + vaga.altura);
+    assert_eq!(com_vaga.largura(), antes.largura());
+
+    // No fim de qualquer Nó, inclusive o de um objeto vazio, a linha cabe nele sem tocar outro.
+    for no in 0..antes.projecao().nos().len() {
+        let com_vaga = antes.com_vaga(no, antes.projecao().nos()[no].campos.end);
+        let ((_, vaga), caixa) = (com_vaga.vaga().unwrap(), com_vaga.caixa(no));
+        assert!(caixa.y < vaga.y && vaga.baixo() < caixa.baixo(), "Nó {no}");
+        assert_eq!(com_vaga.nos_em(vaga).collect::<Vec<_>>(), [no]);
+        assert_eq!(com_vaga.conexoes().len(), antes.conexoes().len());
+    }
+}
+
 fn json() -> impl Strategy<Value = String> {
     let folha = prop_oneof![
         Just("null".to_owned()),

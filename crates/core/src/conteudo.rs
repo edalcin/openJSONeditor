@@ -3,6 +3,7 @@
 use crate::analise::{Aviso, Estrutura, Falha, Item, Tipo, analisar, caracteres, sem_escapes};
 use std::{
     borrow::Cow,
+    ops::Range,
     sync::{Arc, atomic::AtomicBool},
 };
 
@@ -77,6 +78,38 @@ impl Conteudo {
     /// Compara a chave do item com um texto sem escapes.
     pub(crate) fn chave_igual(&self, indice: usize, chave: &str) -> bool {
         self.chave_para_comparar(indice).is_some_and(|atual| *atual == *chave.as_bytes())
+    }
+
+    /// Caminho normalizado do RFC 9535, como `$['itens'][1]['nome']`.
+    ///
+    /// Ausente se uma das chaves tem metade de um par substituto, que ele não representa.
+    pub fn jsonpath(&self, indice: usize) -> Option<String> {
+        let mut escrito = "$".to_owned();
+        for passo in self.caminho(indice) {
+            let chave = match &passo {
+                Passo::Chave { chave, .. } => std::str::from_utf8(chave).ok()?,
+                Passo::Indice(indice) => {
+                    escrito += &format!("[{indice}]");
+                    continue;
+                }
+            };
+            escrito.push_str("['");
+            for caractere in chave.chars() {
+                match caractere {
+                    '\'' => escrito.push_str("\\'"),
+                    '\\' => escrito.push_str("\\\\"),
+                    '\n' => escrito.push_str("\\n"),
+                    '\r' => escrito.push_str("\\r"),
+                    '\t' => escrito.push_str("\\t"),
+                    '\u{8}' => escrito.push_str("\\b"),
+                    '\u{c}' => escrito.push_str("\\f"),
+                    '\0'..' ' => escrito += &format!("\\u{:04x}", caractere as u32),
+                    _ => escrito.push(caractere),
+                }
+            }
+            escrito.push_str("']");
+        }
+        Some(escrito)
     }
 
     fn caminho(&self, alvo: usize) -> Vec<Passo<'_>> {
@@ -187,7 +220,11 @@ impl Mudanca {
         bloco.map(|bloco| posicao - bloco.antes + bloco.depois).ok_or(Perda::Removida)
     }
 
-    fn invertida(&self) -> Self {
+    pub(crate) fn trecho_novo(&self) -> Range<usize> {
+        self.inicio..self.fim_novo
+    }
+
+    pub(crate) fn invertida(&self) -> Self {
         let inverter = |bloco: &Bloco| Bloco { antes: bloco.depois, depois: bloco.antes, ..*bloco };
         Self {
             inicio: self.inicio,

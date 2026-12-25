@@ -64,7 +64,7 @@ Clique em uma caixa ou linha do diagrama: o trecho é destacado no texto, e os r
 </picture></td>
   </tr>
   <tr>
-    <td valign="top">Duplo clique em uma chave ou valor, ou <kbd>F2</kbd> e <kbd>Enter</kbd> com a linha selecionada. O que for inválido é recusado com o motivo. A barra ao lado e o botão direito também trocam o tipo.</td>
+    <td valign="top">Duplo clique em uma chave ou valor, ou <kbd>F2</kbd> e <kbd>Enter</kbd> com a linha selecionada. O que for inválido é recusado com o motivo. A barra ao lado e o botão direito também trocam o tipo, inserem, movem, copiam e apagam.</td>
     <td valign="top">O botão <b>−/+</b>, ou <kbd>Espaço</kbd>, esconde e mostra o que parte de uma linha. A caixa clicada não sai do lugar.</td>
   </tr>
 </table>
@@ -136,6 +136,10 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Recolher ou expandir | <kbd>Espaço</kbd> |
 | | Editar a chave | <kbd>F2</kbd> ou duplo clique |
 | | Editar o valor | <kbd>Enter</kbd> ou duplo clique |
+| | Inserir um valor | <kbd>Insert</kbd> |
+| | Mover a linha para cima ou para baixo | <kbd>Alt</kbd>+<kbd>↑</kbd>; <kbd>Alt</kbd>+<kbd>↓</kbd> |
+| | Copiar como JSON | <kbd>Ctrl</kbd>+<kbd>C</kbd> |
+| | Apagar | <kbd>Delete</kbd> ou <kbd>Backspace</kbd> |
 | | Abrir o menu de ações | Botão direito ou <kbd>Shift</kbd>+<kbd>F10</kbd> |
 | | Mostrar mais itens, na linha "mais" | <kbd>Espaço</kbd> ou <kbd>Enter</kbd> |
 | | Subir a seleção e limpar | <kbd>Esc</kbd> |
@@ -212,7 +216,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [x] Editar valores no diagrama
 - [x] [Abas e arquivos recentes](https://github.com/edalcin/openJSONeditor/issues/33)
 - [x] [Rascunhos e restauração da sessão](https://github.com/edalcin/openJSONeditor/issues/34)
-- [ ] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
+- [x] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
 - [ ] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
 - [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)

@@ -93,6 +93,11 @@ impl Estrutura {
         (0..indice).rev().find(|&anterior| self.itens[anterior].fim as usize > indice)
     }
 
+    /// Tudo o que o item contém, em qualquer nível.
+    pub fn dentro(&self, indice: usize) -> Range<usize> {
+        indice + 1..self.itens[indice].fim as usize
+    }
+
     /// Item cujo valor começa nesta posição do Texto.
     pub fn item_em(&self, inicio: usize) -> Option<usize> {
         self.itens.binary_search_by_key(&inicio, |item| item.valor.inicio as usize).ok()

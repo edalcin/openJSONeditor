@@ -20,7 +20,8 @@ use openjsoneditor_core::{
     analise::{Erro, Falha, Trecho},
     arquivo::{Codificacao, Versao},
     conteudo::{Conteudo, Mudanca, avancar, recuar},
-    edicao::{Recusa, Troca},
+    edicao::{Insercao, Recusa, Troca},
+    historico::Historico,
     layout::{Contagem, Diagrama, Rotulos},
     perfil::Preferencias,
     projecao::{Cores, Dobras, Limite, Projecao, TAMANHO_FLUIDO, TipoDeNo},
@@ -80,6 +81,9 @@ pub struct Documento {
     mudancas: Vec<Mudanca>,
     /// Edição do Diagrama que o editor de Texto ainda vai informar como mudança.
     edicao: Option<Mudanca>,
+    historico: Historico,
+    /// Onde começa, no Texto, o valor que o Diagrama acabou de inserir. Ele será selecionado.
+    inserido: Option<usize>,
     pendente: Pendente,
     /// Trabalho em segundo plano e o seu sinal de cancelamento. Há no máximo um.
     em_andamento: Option<(Trabalho, Arc<AtomicBool>)>,
@@ -87,6 +91,8 @@ pub struct Documento {
     analise: Option<Result<Arc<Conteudo>, Erro>>,
     /// Da última versão sem Erro.
     diagrama: Option<Arc<Diagrama>>,
+    /// O mesmo Diagrama sem o lugar aberto para um Campo novo, enquanto ele é digitado.
+    sem_vaga: Option<Arc<Diagrama>>,
     /// Limite que a última versão sem Erro ultrapassa.
     limite: Option<Limite>,
     /// O Diagrama já foi gerado, e continua ligado mesmo que uma edição ultrapasse um limite.
@@ -197,11 +203,16 @@ impl Documento {
     pub fn novo(texto: Entity<EditorState>, origem: Origem, cx: &mut Context<Self>) -> Self {
         let mudancas = cx.subscribe(&texto, |documento, _, evento: &InputEditsEvent, cx| {
             let edicao = documento.edicao.take();
-            documento.mudancas.extend(evento.edits().iter().map(|(troca, _)| {
+            documento.mudancas.extend(evento.edits().iter().map(|(troca, texto)| {
                 let mudanca =
                     Mudanca::nova(troca.start_byte, troca.old_end_byte, troca.new_end_byte);
-                // A do Diagrama também diz para onde foi cada item.
-                edicao.clone().filter(|edicao| edicao.mesmo_trecho(&mudanca)).unwrap_or(mudanca)
+                // A do Diagrama também diz para onde foi cada item, mesmo ao ser desfeita.
+                let do_diagrama =
+                    edicao.clone().filter(|edicao| edicao.mesmo_trecho(&mudanca)).or_else(|| {
+                        let escrito = |trecho| texto.slice(trecho).to_string();
+                        documento.historico.reconhecer(&mudanca, escrito)
+                    });
+                do_diagrama.unwrap_or(mudanca)
             }));
             documento.texto_mudou(cx);
         });
@@ -220,10 +231,13 @@ impl Documento {
             ultima_mudanca: Instant::now(),
             mudancas: Vec::new(),
             edicao: None,
+            historico: Historico::default(),
+            inserido: None,
             pendente: Pendente { texto: true, dobras: false },
             em_andamento: None,
             analise: None,
             diagrama: None,
+            sem_vaga: None,
             limite: None,
             ligado: false,
             forcado: false,
@@ -361,12 +375,48 @@ impl Documento {
             _ => return Err(FalhaAoEditar::Desatualizado),
         };
         let troca = calcular(&atual).map_err(FalhaAoEditar::Recusada)?;
+        self.historico.registrar(&troca, atual.texto());
         self.edicao = Some(troca.mudanca());
         self.texto.update(cx, |texto, cx| {
             texto.set_selected_range(troca.trecho, cx);
             texto.replace(troca.novo, window, cx);
         });
         Ok(())
+    }
+
+    /// Insere um item e, quando o Diagrama o mostrar, o seleciona.
+    pub fn inserir(
+        &mut self,
+        calcular: impl FnOnce(&Conteudo) -> Result<Insercao, Recusa>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), FalhaAoEditar> {
+        let mut inserido = None;
+        let calcular = |conteudo: &_| {
+            let insercao = calcular(conteudo)?;
+            inserido = Some(insercao.valor);
+            Ok(insercao.troca)
+        };
+        self.editar(calcular, window, cx)?;
+        self.inserido = inserido;
+        Ok(())
+    }
+
+    /// Abre no Diagrama o lugar de uma linha nova, antes do Campo `antes_de` ou no fim do Nó.
+    pub fn abrir_vaga(&mut self, no: usize, antes_de: usize, cx: &mut Context<Self>) {
+        self.fechar_vaga(cx);
+        if let Some(diagrama) = &self.diagrama {
+            let com_vaga = Arc::new(diagrama.com_vaga(no, antes_de));
+            self.sem_vaga = self.diagrama.replace(com_vaga);
+            cx.notify();
+        }
+    }
+
+    pub fn fechar_vaga(&mut self, cx: &mut Context<Self>) {
+        if let Some(diagrama) = self.sem_vaga.take() {
+            self.diagrama = Some(diagrama);
+            cx.notify();
+        }
     }
 
     /// Mostra mais um Lote do objeto ou array de `diagrama`.
@@ -426,6 +476,11 @@ impl Documento {
 
     pub fn selecao(&self) -> &[Alvo] {
         &self.selecao
+    }
+
+    /// Diz o que fica selecionado depois de uma edição que ainda não chegou ao Diagrama.
+    pub fn selecionar_depois(&mut self, alvo: Option<Alvo>) {
+        self.selecao = alvo.into_iter().collect();
     }
 
     /// Troca a Seleção e a destaca no Texto. Se ela é uma só, o Texto rola até ela.
@@ -592,6 +647,7 @@ impl Documento {
         let Resultado { conteudo, limite, diagrama, dobras, cores, deslocamento } = resultado;
         self.limite = limite;
         self.ligado = diagrama.is_some();
+        self.sem_vaga = None;
         let anterior = std::mem::replace(&mut self.diagrama, diagrama.map(Arc::new));
         self.dobras = dobras;
         self.cores = cores;
@@ -601,6 +657,15 @@ impl Documento {
             let antigo = anterior.as_ref().map(|anterior| anterior.projecao().conteudo());
             let acompanhar = |alvo: &Alvo| alvo.acompanhar(antigo?, &conteudo, &mudancas);
             self.selecao = self.selecao.iter().filter_map(acompanhar).collect();
+            // A inserção é a primeira das mudanças: ela só é feita com o Diagrama em dia.
+            let inserido = self.inserido.take().and_then(|inicio| {
+                let inicio = avancar(inicio, mudancas.get(1..)?)?;
+                Some((inicio, conteudo.estrutura().item_em(inicio)?))
+            });
+            if let Some((inicio, item)) = inserido {
+                self.selecao = vec![Alvo::Campo(item)];
+                self.pendente.dobras |= self.dobras.abrir_ate(&conteudo, inicio, LOTES_PELO_CURSOR);
+            }
             if let Some(diagrama) = &self.diagrama {
                 let no_lugar = |alvo: &mut Alvo| *alvo = alvo.no_lugar(diagrama.projecao());
                 self.selecao.iter_mut().for_each(no_lugar);
@@ -617,6 +682,7 @@ impl Documento {
         self.espera_do_erro = Some(cx.spawn(async move |documento, cx| {
             cx.background_executor().timer(espera).await;
             let _ = documento.update(cx, |documento, cx| {
+                documento.fechar_vaga(cx);
                 documento.mostrar_analise(Err(erro));
                 if documento.diagrama.is_none() && documento.limite.is_none() {
                     documento.diagrama = documento.diagrama_vazio();

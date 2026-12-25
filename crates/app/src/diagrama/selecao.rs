@@ -206,7 +206,16 @@ impl VisaoDoDiagrama {
         self.seguir_cursor(segue || a_revelar == Some(Revelar::Cursor), cx);
         self.vista_restaurada = false;
         match a_revelar {
-            Some(Revelar::Selecao) => self.revelar_se_preciso(cx),
+            Some(Revelar::Selecao) => {
+                let selecionado = self.alvo(cx);
+                // O que foi inserido pode ainda esperar pelo seu Lote.
+                if selecionado
+                    .is_some_and(|(diagrama, alvo)| alvo.posicao(diagrama.projecao()).is_none())
+                {
+                    self.a_revelar = a_revelar;
+                }
+                self.revelar_se_preciso(cx);
+            }
             Some(Revelar::Cursor) => self.revelar(Revelar::Cursor, cx),
             None => {}
         }
@@ -227,7 +236,7 @@ impl VisaoDoDiagrama {
                 (no, projecao.campo_da_posicao(no, posicao))
             }),
         };
-        let (Some((no, campo)), Some(vista)) = (posicao, &mut self.vista) else { return };
+        let (Some((no, campo)), Some(vista)) = (posicao, self.vista) else { return };
         let caixa = diagrama.caixa(no);
         let folga = FOLGA / vista.zoom;
         let visivel = vista.visivel(self.area);
@@ -238,6 +247,14 @@ impl VisaoDoDiagrama {
             Some(campo) => diagrama.linha_do_campo(no, campo),
             None => Retangulo { altura: ALTURA_DO_CABECALHO, ..caixa },
         };
+        self.mostrar(area, cx);
+    }
+
+    /// Move a vista só o necessário para mostrar a área do Diagrama.
+    pub(super) fn mostrar(&mut self, area: Retangulo, cx: &mut Context<Self>) {
+        let Some(vista) = &mut self.vista else { return };
+        let folga = FOLGA / vista.zoom;
+        let visivel = vista.visivel(self.area);
         let ajustar = |inicio: f64, tamanho: f64, da_vista: f64, na_vista: f64| {
             let (primeiro, ultimo) = (inicio - folga, inicio + tamanho + folga);
             da_vista.max(ultimo - na_vista).min(primeiro)
@@ -353,7 +370,8 @@ impl VisaoDoDiagrama {
     pub(super) fn dicas(&self, cx: &App) -> impl IntoElement + use<> {
         let selecao = self.documento.read(cx).selecao();
         let alvo = self.alvo(cx);
-        let bloqueio = self.bloqueio(cx).filter(|_| matches!(alvo, Some((_, Alvo::Campo(_)))));
+        let editavel = !selecao.is_empty() && !matches!(alvo, Some((_, Alvo::Mais(_))));
+        let bloqueio = self.bloqueio(cx).filter(|_| editavel);
         let dica = match alvo {
             _ if bloqueio.is_some() => bloqueio.unwrap_or_default().to_string().into(),
             None if selecao.is_empty() => t!("diagrama.dicas_sem_selecao"),

@@ -41,23 +41,29 @@ Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho f
 
 ## Inserir
 
-- Dentro do Nó, antes ou depois do Campo: valor, objeto ou array.
+- Dentro do Nó, antes ou depois do Campo: valor, objeto ou array. Com um Nó, ou com um Campo de objeto ou array, há também "Inserir no fim" dele.
+- `Insert` e o botão "+" da barra inserem um valor depois do Campo ou, com um Nó selecionado, no fim dele.
 - Surge uma linha provisória, só no Diagrama, com a chave em edição (num array, o valor).
-- Ela só entra no Texto ao confirmar, como um passo do desfazer. `Esc` ou um clique no Texto a descartam sem deixar rastro.
+- Ela só entra no Texto ao confirmar, como um passo do desfazer. `Esc` ou um clique no Texto a descartam sem deixar rastro. Um clique em outro ponto do Diagrama confirma o que foi digitado e descarta a linha intocada.
+- O tipo do valor vem do que foi digitado: número, `true`, `false` e `null` entram como tais, e o resto vira texto. Aspas forçam o texto: `"42"`.
+- O item inserido fica selecionado. Se ele está além do Lote mostrado, os Lotes até ele se abrem.
+- Em um Documento sem valor, o Diagrama oferece "Começar com objeto" e "Começar com array". Os comentários ficam.
 
 ## Mover
 
-Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar nem mover entre Nós.
+Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar nem mover entre Nós. Os [comentários do Campo](./documento.md#comentários) vão junto. O movimento para na borda do Lote mostrado. Desfazer e refazer mantêm a Seleção e o que estava recolhido no mesmo Campo.
 
 ## Copiar
 
-- Copia o Campo ou o Nó como JSON, o valor, a chave ou o caminho.
-- O caminho é o JSONPath normalizado do RFC 9535, sempre com colchetes: `$['itens'][1]['nome']`.
+- Copia o Campo ou o Nó como JSON, o valor, a chave ou o caminho. `Ctrl+C` copia o JSON.
+- O JSON sai como está escrito no Texto. "Valor" existe só para valores simples e copia um texto sem aspas nem escapes.
+- O caminho é o JSONPath normalizado do RFC 9535, sempre com colchetes: `$['itens'][1]['nome']`. Ele não é oferecido se uma chave tem metade de um par substituto.
 - Não há recortar, colar nem duplicar no Diagrama; colar se faz no Texto.
 
 ## Apagar
 
-- Sem confirmação. Um aviso não bloqueante diz o que saiu ("Nó `det` e 12 Campos removidos") e oferece "Desfazer".
+- Sem confirmação. Um aviso não bloqueante diz o que saiu ("Nó "det" e 12 Campos removidos") e oferece "Desfazer".
+- A Seleção passa ao vizinho ou, sem vizinho, ao Nó.
 - O Nó raiz não pode ser apagado.
 - Os [comentários do Campo](./documento.md#comentários) saem junto.
 

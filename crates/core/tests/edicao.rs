@@ -5,11 +5,12 @@ mod comum;
 use comum::{Valor, escrever, reconstruir, separador, valor};
 use openjsoneditor_core::{
     analise::Tipo,
-    conteudo::{Conteudo, acompanhar, origem},
+    conteudo::{Conteudo, Mudanca, acompanhar, origem},
     edicao::{
-        Lugar, Perda, Recusa, Troca, apagar, diferenca, inserir, mover_para_baixo, mover_para_cima,
-        renomear, trocar_tipo, trocar_valor,
+        Lugar, Perda, Recusa, Troca, apagar, apagar_varios, comecar, diferenca, inserir,
+        mover_para_baixo, mover_para_cima, renomear, trocar_tipo, trocar_valor, valor_digitado,
     },
+    historico::Historico,
 };
 use proptest::{prelude::*, sample::Index};
 use std::sync::atomic::AtomicBool;
@@ -46,7 +47,7 @@ fn com_novo(texto: &str, lugar: fn(usize) -> Lugar, vizinho: &str) -> String {
         _ => conteudo.estrutura().pai(item).unwrap(),
     };
     let chave = (conteudo.item(aberto).tipo == Tipo::Objeto).then_some("n");
-    aplicar(texto, &inserir(&conteudo, lugar(item), chave, "9").unwrap())
+    aplicar(texto, &inserir(&conteudo, lugar(item), chave, "9").unwrap().troca)
 }
 
 fn descer(texto: &str, valor: &str) -> String {
@@ -199,6 +200,104 @@ fn apagar_leva_a_virgula_e_os_comentarios_do_item() {
 }
 
 #[test]
+fn apagar_varios_e_uma_so_troca() {
+    for (texto, valores, esperado) in [
+        ("[1, 2, 3, 4]", &["2", "3"] as &[_], "[1, 4]"),
+        ("[1, 2, 3]", &["3", "2"], "[1]"),
+        ("[1, 2]", &["1", "2"], "[]"),
+        // O que está dentro de outro sai com ele.
+        ("[[1, 2], 3]", &["1", "[1, 2]"], "[3]"),
+        (
+            "{\n  \"a\": {\n    \"b\": 1, // um\n    \"c\": 2\n  },\n  \"d\": [3, 4]\n}",
+            &["1", "4"],
+            "{\n  \"a\": {\n    \"c\": 2\n  },\n  \"d\": [3]\n}",
+        ),
+    ] {
+        let conteudo = ler(texto);
+        let itens: Vec<_> = valores.iter().map(|valor| achar(texto, valor).1).collect();
+        assert_eq!(aplicar(texto, &apagar_varios(&conteudo, &itens).unwrap()), esperado, "{texto}");
+    }
+    let conteudo = ler("[1, 2]");
+    assert_eq!(apagar_varios(&conteudo, &[0, 1]), None);
+    assert_eq!(apagar_varios(&conteudo, &[]), None);
+}
+
+#[test]
+fn o_valor_novo_tem_o_tipo_do_que_foi_digitado() {
+    for (digitado, esperado) in [
+        (" 1.10 ", "1.10"),
+        ("true", "true"),
+        ("null", "null"),
+        ("", "\"\""),
+        ("01", "\"01\""),
+        ("True", "\"True\""),
+        (" a b", "\" a b\""),
+        // As aspas fazem de um número um texto. Sem par, elas são parte dele.
+        ("\"42\"", "\"42\""),
+        ("\"a", "\"\\\"a\""),
+        ("\"a\" // b", "\"\\\"a\\\" // b\""),
+        ("{}", "\"{}\""),
+    ] {
+        assert_eq!(valor_digitado(digitado), esperado, "{digitado:?}");
+    }
+}
+
+#[test]
+fn comecar_escreve_depois_dos_comentarios() {
+    for (texto, esperado) in [
+        ("", "{}"),
+        ("\n", "{}\n"),
+        ("// a\n", "// a\n{}"),
+        ("// a", "// a\n{}"),
+        ("/* a */ \r\n\r\n", "/* a */ \r\n{}\r\n"),
+    ] {
+        assert_eq!(aplicar(texto, &comecar(&ler(texto), "{}").unwrap()), esperado, "{texto:?}");
+    }
+    assert_eq!(comecar(&ler("1"), "{}"), None);
+}
+
+#[test]
+fn o_caminho_e_o_jsonpath_normalizado() {
+    let texto = r#"{"itens": [0, {"it's": 1}], "a\\b\n\u000B\"é": 2, "\ud800": 3}"#;
+    let caminho = |valor| {
+        let (conteudo, item) = achar(texto, valor);
+        conteudo.jsonpath(item)
+    };
+    assert_eq!(caminho(texto).as_deref(), Some("$"));
+    assert_eq!(caminho("1").as_deref(), Some(r"$['itens'][1]['it\'s']"));
+    assert_eq!(caminho("2").as_deref(), Some(r#"$['a\\b\n\u000b"é']"#));
+    assert_eq!(caminho("3"), None);
+}
+
+#[test]
+fn desfazer_um_mover_devolve_cada_item_ao_seu_lugar() {
+    let texto = "[[1], [2]]";
+    let (antes, item) = achar(texto, "[1]");
+    let troca = mover_para_baixo(&antes, item).unwrap();
+    let novo = aplicar(texto, &troca);
+    let depois = ler(&novo);
+    let mut historico = Historico::default();
+    historico.registrar(&troca, texto);
+
+    // O editor só informa os limites do trecho.
+    let (inicio, fim) = (troca.trecho.start, troca.trecho.end);
+    let do_editor = Mudanca::nova(inicio, inicio + troca.novo.len(), fim);
+    let ler_em = |texto: &str| {
+        let texto = texto.to_owned();
+        move |trecho: std::ops::Range<usize>| texto[trecho].to_owned()
+    };
+    let desfeita = historico.reconhecer(&do_editor, ler_em(texto)).unwrap();
+    let movido = acompanhar(item, &antes, &depois, &[troca.mudanca()]).unwrap();
+    assert_eq!(depois.valor(movido), "[1]");
+    assert_eq!(acompanhar(movido, &depois, &antes, &[desfeita]), Some(item));
+
+    // O refazer tem os mesmos limites, e só o que foi escrito os distingue.
+    let refeita = historico.reconhecer(&do_editor, ler_em(&novo)).unwrap();
+    assert_eq!(acompanhar(item, &antes, &depois, &[refeita]), Some(movido));
+    assert_eq!(historico.reconhecer(&do_editor, |_| "[3], [4]".into()), None);
+}
+
+#[test]
 fn mover_leva_os_comentarios_e_deixa_as_virgulas() {
     for (texto, valor, esperado) in [
         ("[1, 2]", "1", "[2, 1]"),
@@ -307,12 +406,18 @@ proptest! {
         let chave = aberto
             .filter(|&aberto| antes.item(aberto).tipo == Tipo::Objeto)
             .map(|_| "nova chave");
+        let mut onde = None;
+        let mut colocar = |lugar| {
+            let insercao = inserir(&antes, lugar, chave, "9").ok()?;
+            onde = Some(insercao.valor);
+            Some(insercao.troca)
+        };
         let troca = match acao {
             Acao::TrocarValor => trocar_valor(&antes, item, "7").ok(),
             Acao::Renomear => renomear(&antes, item, "nova chave").ok(),
-            Acao::InserirAntes => inserir(&antes, Lugar::Antes(item), chave, "9").ok(),
-            Acao::InserirDepois => inserir(&antes, Lugar::Depois(item), chave, "9").ok(),
-            Acao::InserirNoFim => inserir(&antes, Lugar::NoFim(item), chave, "9").ok(),
+            Acao::InserirAntes => colocar(Lugar::Antes(item)),
+            Acao::InserirDepois => colocar(Lugar::Depois(item)),
+            Acao::InserirNoFim => colocar(Lugar::NoFim(item)),
             Acao::Descer => mover_para_baixo(&antes, item),
             Acao::Subir => mover_para_cima(&antes, item),
             Acao::Apagar => apagar(&antes, item),
@@ -333,6 +438,12 @@ proptest! {
         }
         let raiz = depois.estrutura().raiz().unwrap();
         prop_assert_eq!(&reconstruir(&novo, depois.estrutura(), raiz), &modelo, "{:?}", novo);
+
+        if let Some(onde) = onde {
+            let novo = depois.estrutura().item_em(onde).unwrap();
+            prop_assert_eq!(depois.valor(novo), "9");
+            prop_assert_eq!(origem(novo, &antes, &depois, &[troca.mudanca()]), None);
+        }
 
         let (dos_antigos, dos_novos) = (comentarios(&antes), comentarios(&depois));
         if let Acao::Apagar = acao {
@@ -370,6 +481,45 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(1024) })]
+
+    /// Apagar vários de uma vez é o mesmo que apagar um por um, e os outros são reconhecidos.
+    #[test]
+    fn apagar_varios_equivale_a_apagar_um_por_um(
+        modelo in valor(),
+        separadores in prop::collection::vec(separador(), 1..40),
+        virgulas_finais in prop::collection::vec(any::<bool>(), 1..10),
+        alvos in prop::collection::vec(any::<Index>(), 1..5),
+    ) {
+        let (texto, _) = escrever(&modelo, &separadores, &virgulas_finais);
+        let antes = ler(&texto);
+        let quantos = antes.estrutura().quantos_itens();
+        prop_assume!(quantos > 1);
+        let mut itens: Vec<_> = alvos.iter().map(|alvo| 1 + alvo.index(quantos - 1)).collect();
+        let troca = apagar_varios(&antes, &itens).unwrap();
+        let novo = aplicar(&texto, &troca);
+
+        itens.sort_unstable();
+        itens.dedup();
+        let saiu = |item: usize| itens.iter().any(|&fora| {
+            fora == item || antes.estrutura().dentro(fora).contains(&item)
+        });
+        let mut esperado = texto.clone();
+        for &item in itens.iter().rev() {
+            esperado = aplicar(&esperado, &apagar(&ler(&esperado), item).unwrap());
+        }
+        prop_assert_eq!(&novo, &esperado);
+
+        let depois = ler(&novo);
+        let mudanca = [troca.mudanca()];
+        for item in 0..quantos {
+            let achado = acompanhar(item, &antes, &depois, &mudanca);
+            prop_assert_eq!(achado.is_none(), saiu(item), "item {} de {:?}", item, texto);
+            if let Some(achado) = achado {
+                prop_assert_eq!(origem(achado, &antes, &depois, &mudanca), Some(item));
+                prop_assert_eq!(depois.item(achado).tipo, antes.item(item).tipo);
+            }
+        }
+    }
 
     /// Entre objeto e array ficam os valores, a ordem, os comentários e a identidade dos itens.
     #[test]

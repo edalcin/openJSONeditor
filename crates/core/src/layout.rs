@@ -162,7 +162,7 @@ struct Posicao {
 }
 
 /// Diagrama pronto para desenhar.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Diagrama {
     projecao: Projecao,
     rotulos: Rotulos,
@@ -173,6 +173,8 @@ pub struct Diagrama {
     /// Na ordem dos Campos.
     posicoes: Vec<Posicao>,
     conexoes: Vec<Conexao>,
+    /// Nó com lugar para mais uma linha, e onde ela fica a partir do topo dele.
+    vaga: Option<(usize, f64)>,
     largura: f64,
     altura: f64,
 }
@@ -186,6 +188,7 @@ impl Diagrama {
             chaves: Vec::with_capacity(quantos),
             posicoes: Vec::with_capacity(projecao.campos().len()),
             conexoes: Vec::new(),
+            vaga: None,
             largura: 0.,
             altura: 0.,
             projecao,
@@ -200,6 +203,37 @@ impl Diagrama {
         diagrama.posicionar();
         diagrama.conectar();
         Some(diagrama)
+    }
+
+    /// O mesmo Diagrama, com lugar para mais uma linha no Nó, antes do Campo `antes_de` ou no fim.
+    pub fn com_vaga(&self, no: usize, antes_de: usize) -> Self {
+        let campos = self.no(no).campos.clone();
+        let y = match campos.clone().next_back() {
+            None => ALTURA_DO_CABECALHO,
+            Some(_) if antes_de < campos.end => self.posicoes[antes_de].y,
+            Some(ultimo) => {
+                let Posicao { y, linhas } = self.posicoes[ultimo];
+                y + linhas as f64 * ALTURA_DA_LINHA
+            }
+        };
+        let mut novo =
+            Self { vaga: Some((no, y)), largura: 0., conexoes: Vec::new(), ..self.clone() };
+        for posicao in &mut novo.posicoes[antes_de..campos.end] {
+            posicao.y += ALTURA_DA_LINHA;
+        }
+        // Um Nó sem linhas também não tem a margem de baixo.
+        let margem = if campos.is_empty() { MARGEM_DE_BAIXO } else { 0. };
+        novo.caixas[no].altura += ALTURA_DA_LINHA + margem;
+        novo.posicionar();
+        novo.conectar();
+        novo
+    }
+
+    /// Nó e lugar abertos por [`Self::com_vaga`], de borda a borda dele.
+    pub fn vaga(&self) -> Option<(usize, Retangulo)> {
+        let (no, y) = self.vaga?;
+        let caixa = self.caixas[no];
+        Some((no, Retangulo { y: caixa.y + y, altura: ALTURA_DA_LINHA, ..caixa }))
     }
 
     pub fn projecao(&self) -> &Projecao {

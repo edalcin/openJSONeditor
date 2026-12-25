@@ -145,7 +145,7 @@ fn so_de_objetos(estrutura: &Estrutura, array: usize) -> bool {
 }
 
 /// Nós em ordem de profundidade. O pai vem sempre antes dos filhos.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Projecao {
     conteudo: Arc<Conteudo>,
     nos: Vec<No>,

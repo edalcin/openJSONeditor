@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-25, ao fim da sessão que criou a edição de chaves e valores no Diagrama, para a `0.1.1`.
+Atualizado em 2026-12-25, ao fim da sessão que criou inserir, mover, copiar e apagar no Diagrama, para a `0.1.2`.
 
 ## Onde estamos
 
@@ -23,7 +23,7 @@ Marco 1 em implementação. Já existe:
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
-- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar e trocar o tipo, com a barra junto à Seleção, o menu do botão direito e o aviso de perda com "Desfazer". Inserir, mover, copiar e apagar ainda não têm interface;
+- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
 - o Sobre (`janela/sobre.rs` na `app`), com as licenças de terceiros que a CI gera com o `cargo-about` (`about.toml` e `licencas.hbs`);
 - o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`.
@@ -35,7 +35,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Inserir, mover, copiar e apagar no Diagrama](https://github.com/edalcin/openJSONeditor/issues/37).
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Buscar no Texto e no Diagrama](https://github.com/edalcin/openJSONeditor/issues/38).
 
 Para listar as que estão livres, em ordem:
 

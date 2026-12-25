@@ -1,8 +1,10 @@
-//! Ações sobre a Seleção: a barra junto dela, o menu do botão direito e a troca de tipo.
+//! Ações sobre a Seleção: a barra junto dela, o menu do botão direito, trocar tipo, mover, copiar e
+//! apagar.
 
 use super::{
-    Alternar, CONTEXTO, EditarChave, EnquadrarTudo, Entrar, Revelar, VisaoDoDiagrama, ZoomPadrao,
-    edicao::motivo,
+    Alternar, Apagar, CONTEXTO, Copiar, DescerCampo, EditarChave, EnquadrarTudo, Entrar, Inserir,
+    Revelar, SubirCampo, VisaoDoDiagrama, ZoomPadrao,
+    edicao::{Novidade, Onde, motivo},
 };
 use gpui_kit::{
     assets::IconName,
@@ -17,8 +19,10 @@ use gpui_kit::{
 };
 use openjsoneditor_core::{
     analise::Tipo,
-    edicao::{self, Perda},
-    layout::{ALTURA_DO_CABECALHO, Retangulo},
+    conteudo::Conteudo,
+    edicao::{self, Insercao, Perda, Recusa},
+    layout::{ALTURA_DO_CABECALHO, Diagrama, Retangulo},
+    projecao::Linha,
     selecao::Alvo,
 };
 use rust_i18n::t;
@@ -26,17 +30,34 @@ use rust_i18n::t;
 const TIPOS: [Tipo; 6] =
     [Tipo::Texto, Tipo::Numero, Tipo::Booleano, Tipo::Nulo, Tipo::Objeto, Tipo::Array];
 
-/// Maior largura da barra só com o tipo e "Mais ações", e a de cada botão além deles, em pixels da
+/// Maior largura da barra sem os botões de chave e de valor, e a de cada um deles, em pixels da
 /// tela. Só decidem onde ela cabe.
-const LARGURA_DA_BARRA: f64 = 145.;
+const LARGURA_DA_BARRA: f64 = 205.;
 const LARGURA_DE_BOTAO: f64 = 52.;
 const ALTURA_DA_BARRA: f64 = 34.;
 const FOLGA_DA_BARRA: f64 = 6.;
 /// Quanto de um valor perdido aparece no aviso, em caracteres.
 const PERDIDO_MOSTRADO: usize = 40;
 
-/// Identifica o aviso de uma troca de tipo. Só o último fica na tela.
+/// Identifica o aviso do que uma edição tirou do Documento. Só o último fica na tela.
 struct AvisoDePerda;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sentido {
+    Cima,
+    Baixo,
+}
+
+/// O que se copia da Seleção.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OQue {
+    /// O valor como está escrito no Texto.
+    Json,
+    /// O valor sem aspas nem escapes.
+    Valor,
+    Chave,
+    Caminho,
+}
 
 /// O menu aberto e o ponto da janela em que ele aparece.
 pub(super) struct Menu {
@@ -55,17 +76,28 @@ struct Possiveis {
     /// Se o Campo está recolhido. Ausente se nada parte dele.
     recolhido: Option<bool>,
     lote: bool,
+    /// Inserir antes e depois do Campo.
+    ao_lado: bool,
+    dentro: bool,
+    sobe: bool,
+    desce: bool,
+    apaga: bool,
 }
 
 impl VisaoDoDiagrama {
     fn possiveis(&self, cx: &App) -> Possiveis {
-        let Some((diagrama, alvo)) = self.alvo(cx) else { return Possiveis::default() };
+        let apaga = self.a_apagar(cx).is_some();
+        let Some((diagrama, alvo)) = self.alvo(cx) else {
+            return Possiveis { apaga, ..Possiveis::default() };
+        };
         let (item, projecao) = (alvo.item(), diagrama.projecao());
         let conteudo = projecao.conteudo();
         let tipo = Some(conteudo.item(item).tipo);
+        let cabe = |onde| Self::lugar_do_novo(&diagrama, alvo, onde).is_some();
+        let dentro = cabe(Onde::Dentro);
         match alvo {
             Alvo::Mais(_) => Possiveis { lote: true, ..Possiveis::default() },
-            Alvo::No(_) => Possiveis { tipo, ..Possiveis::default() },
+            Alvo::No(_) => Possiveis { tipo, dentro, apaga, ..Possiveis::default() },
             Alvo::Campo(_) => Possiveis {
                 chave: conteudo.chave_editavel(item).is_some(),
                 valor: conteudo.valor_editavel(item).is_some(),
@@ -75,8 +107,164 @@ impl VisaoDoDiagrama {
                     Some(projecao.campos()[campo].recolhido)
                 }),
                 lote: false,
+                ao_lado: cabe(Onde::Depois),
+                dentro,
+                sobe: vizinho(&diagrama, item, Sentido::Cima).is_some(),
+                desce: vizinho(&diagrama, item, Sentido::Baixo).is_some(),
+                apaga,
             },
         }
+    }
+
+    /// Os itens que apagar tiraria. Ausente se não há nenhum, ou se um deles é o valor do topo.
+    fn a_apagar(&self, cx: &App) -> Option<Vec<usize>> {
+        let documento = self.documento.read(cx);
+        let conteudo = documento.diagrama()?.projecao().conteudo();
+        // A linha "mais" não é o objeto ou array que ela continua.
+        let itens = documento.selecao().iter().filter(|alvo| !matches!(alvo, Alvo::Mais(_)));
+        let itens: Vec<usize> = itens.map(|alvo| alvo.item()).collect();
+        let itens = edicao::mais_externos(conteudo, &itens);
+        (!itens.is_empty() && conteudo.estrutura().raiz() != itens.first().copied())
+            .then_some(itens)
+    }
+
+    /// Apaga a Seleção, diz o que saiu e oferece desfazer.
+    pub(super) fn apagar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let documento = self.documento.read(cx);
+        if documento.erro().is_some() {
+            return;
+        }
+        let Some(diagrama) = documento.diagrama().cloned() else { return };
+        let Some(itens) = self.a_apagar(cx) else { return };
+        // Para continuar pelo teclado, a Seleção passa ao Campo vizinho ou, sem outro, ao pai.
+        let seguinte = self.alvo(cx).and_then(|(diagrama, alvo)| {
+            let ao_lado = |item| {
+                vizinho(&diagrama, item, Sentido::Baixo)
+                    .or_else(|| vizinho(&diagrama, item, Sentido::Cima))
+            };
+            let pai = || {
+                let pai = diagrama.projecao().conteudo().estrutura().pai(alvo.item())?;
+                Some(Alvo::No(pai))
+            };
+            match alvo {
+                Alvo::Campo(item) => ao_lado(item).map(Alvo::Campo).or_else(pai),
+                _ => pai(),
+            }
+        });
+        let saiu = o_que_saiu(&diagrama, &itens);
+        let resultado = self.documento.update(cx, |documento, cx| {
+            let calcular = |conteudo: &Conteudo| {
+                edicao::apagar_varios(conteudo, &itens).ok_or(Recusa::NaoSeAplica)
+            };
+            documento.editar(calcular, window, cx)?;
+            documento.selecionar_depois(seguinte);
+            Ok(())
+        });
+        match resultado {
+            Ok(()) => {
+                self.a_revelar = Some(Revelar::Selecao);
+                self.avisar_perda(saiu, window, cx);
+            }
+            Err(falha) => window.push_notification(Notification::warning(motivo(falha)), cx),
+        }
+    }
+
+    /// Troca o Campo selecionado de lugar com o vizinho do mesmo Nó.
+    pub(super) fn mover_campo(
+        &mut self,
+        sentido: Sentido,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let documento = self.documento.read(cx);
+        if documento.erro().is_some() {
+            return;
+        }
+        if !documento.mudancas().is_empty() {
+            self.a_mover = Some(sentido);
+            return;
+        }
+        let Some((diagrama, Alvo::Campo(item))) = self.alvo(cx) else { return };
+        if vizinho(&diagrama, item, sentido).is_none() {
+            return;
+        }
+        let resultado = self.documento.update(cx, |documento, cx| {
+            let calcular = |conteudo: &Conteudo| {
+                let troca = match sentido {
+                    Sentido::Cima => edicao::mover_para_cima(conteudo, item),
+                    Sentido::Baixo => edicao::mover_para_baixo(conteudo, item),
+                };
+                troca.ok_or(Recusa::NaoSeAplica)
+            };
+            documento.editar(calcular, window, cx)
+        });
+        match resultado {
+            Ok(()) => self.a_revelar = Some(Revelar::Selecao),
+            Err(falha) => window.push_notification(Notification::warning(motivo(falha)), cx),
+        }
+    }
+
+    /// Põe na área de transferência uma parte do que está selecionado.
+    pub(super) fn copiar(&self, o_que: OQue, cx: &mut Context<Self>) {
+        let Some((diagrama, Alvo::No(item) | Alvo::Campo(item))) = self.alvo(cx) else { return };
+        if let Some(texto) = o_que_copiar(diagrama.projecao().conteudo(), item, o_que) {
+            cx.write_to_clipboard(ClipboardItem::new_string(texto));
+        }
+    }
+
+    /// Insere um valor depois do Campo ou, se não há como, no fim do que está selecionado.
+    pub(super) fn inserir_pela_tecla(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ao_lado = self.possiveis(cx).ao_lado;
+        let onde = if ao_lado { Onde::Depois } else { Onde::Dentro };
+        self.inserir(onde, Novidade::Valor, window, cx);
+    }
+
+    /// O Texto não tem valor algum, e pode receber o primeiro.
+    fn vazio(&self, cx: &App) -> bool {
+        let documento = self.documento.read(cx);
+        matches!(documento.analise(), Some(Ok(conteudo)) if conteudo.estrutura().raiz().is_none())
+    }
+
+    fn comecar(&mut self, valor: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let resultado = self.documento.update(cx, |documento, cx| {
+            let calcular = |conteudo: &Conteudo| {
+                let troca = edicao::comecar(conteudo, valor).ok_or(Recusa::NaoSeAplica)?;
+                let inicio = troca.trecho.start + troca.novo.len() - valor.len();
+                Ok(Insercao { troca, valor: inicio })
+            };
+            documento.inserir(calcular, window, cx)
+        });
+        window.focus(&self.foco, cx);
+        if let Err(falha) = resultado {
+            window.push_notification(Notification::warning(motivo(falha)), cx);
+        }
+    }
+
+    /// Ações de um Documento vazio, abaixo do Nó raiz.
+    pub(super) fn para_comecar(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        if !self.vazio(cx) {
+            return None;
+        }
+        let vista = self.vista?;
+        let raiz = self.documento.read(cx).diagrama()?.caixa(0);
+        let botao = |id, nome: SharedString, valor| {
+            Button::new(id)
+                .small()
+                .label(nome)
+                .on_click(cx.listener(move |visao, _, window, cx| visao.comecar(valor, window, cx)))
+        };
+        Some(
+            div()
+                .absolute()
+                .left(px(((raiz.x - vista.x) * vista.zoom) as f32))
+                .top(px(((raiz.baixo() - vista.y) * vista.zoom + 2. * FOLGA_DA_BARRA) as f32))
+                .occlude()
+                .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+                .flex()
+                .gap_2()
+                .child(botao("com-objeto", t!("edicao.comecar_objeto").into(), "{}"))
+                .child(botao("com-array", t!("edicao.comecar_array").into(), "[]")),
+        )
     }
 
     /// Por que nada pode ser editado agora.
@@ -213,35 +401,41 @@ impl VisaoDoDiagrama {
         let possiveis = self.possiveis(cx);
         let bloqueio = self.bloqueio(cx);
         let livre = bloqueio.is_none();
+        let vazio = livre && self.vazio(cx);
+        let copiaveis = self.copiaveis(cx);
         let visao = cx.weak_entity();
         let foco = self.foco.clone();
         let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
-            let Possiveis { chave, valor, tipo, recolhido, lote } = possiveis;
             let mut menu = menu.action_context(foco).accessibility_label(t!("diagrama.menu"));
             if let Some(bloqueio) = bloqueio {
                 menu = menu.label(bloqueio).separator();
             }
-            if let Some(tipo) = tipo {
-                let da_chave = livre && chave;
-                let do_valor = livre && valor;
-                menu = menu
-                    .menu_with_disabled(t!("edicao.editar_chave"), Box::new(EditarChave), !da_chave)
-                    .menu_with_disabled(t!("edicao.editar_valor"), Box::new(Entrar), !do_valor);
-                menu = if livre {
-                    menu.submenu(t!("edicao.trocar_tipo"), window, cx, move |menu, _, _| {
-                        com_tipos(menu, &visao, tipo)
-                    })
-                } else {
-                    menu.item(PopupMenuItem::new(t!("edicao.trocar_tipo")).disabled(true))
-                };
+            if vazio {
+                for (nome, valor) in
+                    [(t!("edicao.comecar_objeto"), "{}"), (t!("edicao.comecar_array"), "[]")]
+                {
+                    let ao_clicar = na_visao(&visao, move |visao, window, cx| {
+                        visao.comecar(valor, window, cx);
+                    });
+                    menu = menu.item(PopupMenuItem::new(nome).on_click(ao_clicar));
+                }
                 menu = menu.separator();
             }
-            if let Some(recolhido) = recolhido {
+            if let Some(tipo) = possiveis.tipo {
+                menu = com_edicao(menu, &possiveis, tipo, livre, &visao, window, cx);
+                menu = com_copia(menu, copiaveis, &visao, window, cx);
+            }
+            if possiveis.apaga {
+                menu = menu
+                    .menu_with_disabled(t!("edicao.apagar"), Box::new(Apagar), !livre)
+                    .separator();
+            }
+            if let Some(recolhido) = possiveis.recolhido {
                 let nome =
                     if recolhido { t!("diagrama.expandir") } else { t!("diagrama.recolher") };
                 menu = menu.menu(nome, Box::new(Alternar));
             }
-            if lote {
+            if possiveis.lote {
                 menu = menu.menu(t!("diagrama.mostrar_mais"), Box::new(Alternar));
             }
             menu.menu(t!("diagrama.enquadrar"), Box::new(EnquadrarTudo))
@@ -254,6 +448,18 @@ impl VisaoDoDiagrama {
         menu.focus_handle(cx).focus(window, cx);
         self.menu = Some(Menu { visao: menu, posicao, _fechado: fechado });
         cx.notify();
+    }
+
+    /// O que se pode copiar do que está selecionado, na ordem do menu.
+    fn copiaveis(&self, cx: &App) -> Vec<OQue> {
+        let Some((diagrama, Alvo::No(item) | Alvo::Campo(item))) = self.alvo(cx) else {
+            return Vec::new();
+        };
+        let conteudo = diagrama.projecao().conteudo();
+        // Em um objeto ou array, o valor é o próprio JSON.
+        let mut copiaveis = vec![OQue::Json, OQue::Valor, OQue::Chave, OQue::Caminho];
+        copiaveis.retain(|&o_que| o_que_copiar(conteudo, item, o_que).is_some());
+        copiaveis
     }
 
     pub(super) fn menu_aberto(&self) -> Option<impl IntoElement + use<>> {
@@ -270,7 +476,7 @@ impl VisaoDoDiagrama {
         if self.edicao.is_some() {
             return None;
         }
-        let Possiveis { chave, valor, tipo, .. } = self.possiveis(cx);
+        let Possiveis { chave, valor, tipo, ao_lado, dentro, apaga, .. } = self.possiveis(cx);
         let tipo = tipo?;
         let lugar = self.lugar_da_selecao(cx)?;
         let bloqueio = self.bloqueio(cx);
@@ -307,6 +513,24 @@ impl VisaoDoDiagrama {
         } else {
             trocar_tipo.into_any_element()
         };
+        let de_icone = |id: &'static str, icone, nome: SharedString, acao: &dyn Action| {
+            let botao = Button::new(id).ghost().small().icon(Icon::new(icone)).disabled(!livre);
+            let botao = botao.accessibility_label(nome.clone());
+            match &bloqueio {
+                Some(bloqueio) => botao.tooltip(bloqueio.clone()),
+                None => botao.tooltip_with_action(nome, acao, Some(CONTEXTO)),
+            }
+        };
+        let inserir = (ao_lado || dentro).then(|| {
+            let nome =
+                if ao_lado { t!("edicao.inserir_valor") } else { t!("edicao.inserir_no_fim") };
+            de_icone("inserir", IconName::Plus, nome.into(), &Inserir)
+                .on_click(cx.listener(|visao, _, window, cx| visao.inserir_pela_tecla(window, cx)))
+        });
+        let apagar = apaga.then(|| {
+            de_icone("apagar", IconName::Delete, t!("edicao.apagar").into(), &Apagar)
+                .on_click(cx.listener(|visao, _, window, cx| visao.apagar(window, cx)))
+        });
         let mais = Button::new("mais-acoes")
             .ghost()
             .small()
@@ -356,9 +580,171 @@ impl VisaoDoDiagrama {
                 .children(editar_chave)
                 .children(editar_valor)
                 .child(trocar_tipo)
+                .children(inserir)
+                .children(apagar)
                 .child(mais),
         )
     }
+}
+
+/// Faz a ação depois que o menu devolver o foco, que ela pode levar para uma caixa de edição.
+fn na_visao(
+    visao: &WeakEntity<VisaoDoDiagrama>,
+    acao: impl Fn(&mut VisaoDoDiagrama, &mut Window, &mut Context<VisaoDoDiagrama>) + Clone + 'static,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let visao = visao.clone();
+    move |_, window, cx| {
+        let acao = acao.clone();
+        let _ = visao.update(cx, |_, cx| cx.defer_in(window, acao));
+    }
+}
+
+/// As ações que mudam o Texto, menos apagar. Bloqueadas, aparecem desabilitadas.
+fn com_edicao(
+    menu: PopupMenu,
+    possiveis: &Possiveis,
+    tipo: Tipo,
+    livre: bool,
+    visao: &WeakEntity<VisaoDoDiagrama>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let &Possiveis { chave, valor, ao_lado, dentro, sobe, desce, .. } = possiveis;
+    let mut menu = menu
+        .menu_with_disabled(t!("edicao.editar_chave"), Box::new(EditarChave), !(livre && chave))
+        .menu_with_disabled(t!("edicao.editar_valor"), Box::new(Entrar), !(livre && valor));
+    if livre {
+        let visao = visao.clone();
+        menu = menu.submenu(t!("edicao.trocar_tipo"), window, cx, move |menu, _, _| {
+            com_tipos(menu, &visao, tipo)
+        });
+    } else {
+        menu = menu.item(PopupMenuItem::new(t!("edicao.trocar_tipo")).disabled(true));
+    }
+    menu = menu.separator();
+    let lugares = [
+        (ao_lado, Onde::Antes, t!("edicao.inserir_antes")),
+        (ao_lado, Onde::Depois, t!("edicao.inserir_depois")),
+        (dentro, Onde::Dentro, t!("edicao.inserir_dentro")),
+    ];
+    for (cabe, onde, nome) in lugares {
+        if !cabe {
+            continue;
+        }
+        if !livre {
+            menu = menu.item(PopupMenuItem::new(nome).disabled(true));
+            continue;
+        }
+        let visao = visao.clone();
+        let da_tecla = if ao_lado { Onde::Depois } else { Onde::Dentro };
+        menu = menu.submenu(nome, window, cx, move |menu, _, _| {
+            let novidades = [
+                (Novidade::Valor, t!("edicao.valor")),
+                (Novidade::Objeto, nome_do_tipo(Tipo::Objeto).to_string().into()),
+                (Novidade::Array, nome_do_tipo(Tipo::Array).to_string().into()),
+            ];
+            novidades.into_iter().fold(menu, |menu, (novidade, nome)| {
+                if novidade == Novidade::Valor && onde == da_tecla {
+                    return menu.menu(nome, Box::new(Inserir));
+                }
+                let ao_clicar = na_visao(&visao, move |visao, window, cx| {
+                    visao.inserir(onde, novidade, window, cx);
+                });
+                menu.item(PopupMenuItem::new(nome).on_click(ao_clicar))
+            })
+        });
+    }
+    if sobe || desce {
+        menu = menu
+            .menu_with_disabled(t!("edicao.subir"), Box::new(SubirCampo), !(livre && sobe))
+            .menu_with_disabled(t!("edicao.descer"), Box::new(DescerCampo), !(livre && desce));
+    }
+    menu.separator()
+}
+
+/// Copiar não muda o Texto, e continua com Erro.
+fn com_copia(
+    menu: PopupMenu,
+    copiaveis: Vec<OQue>,
+    visao: &WeakEntity<VisaoDoDiagrama>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let visao = visao.clone();
+    menu.submenu(t!("edicao.copiar"), window, cx, move |menu, _, _| {
+        copiaveis.iter().fold(menu, |menu, &o_que| {
+            let nome = match o_que {
+                OQue::Json => return menu.menu(t!("edicao.json"), Box::new(Copiar)),
+                OQue::Valor => t!("edicao.valor"),
+                OQue::Chave => t!("edicao.chave"),
+                OQue::Caminho => t!("edicao.caminho"),
+            };
+            let ao_clicar = na_visao(&visao, move |visao, _, cx| visao.copiar(o_que, cx));
+            menu.item(PopupMenuItem::new(nome).on_click(ao_clicar))
+        })
+    })
+}
+
+fn o_que_copiar(conteudo: &Conteudo, item: usize, o_que: OQue) -> Option<String> {
+    match o_que {
+        OQue::Json => Some(conteudo.valor(item).to_owned()),
+        OQue::Valor => conteudo.valor_editavel(item),
+        OQue::Chave => conteudo.chave_editavel(item),
+        OQue::Caminho => conteudo.jsonpath(item),
+    }
+}
+
+/// Item da linha ao lado, no mesmo Nó. Ausente no fim do que os Lotes abertos mostram.
+fn vizinho(diagrama: &Diagrama, item: usize, sentido: Sentido) -> Option<usize> {
+    let projecao = diagrama.projecao();
+    let (no, campo) = projecao.campo_do_item(item)?;
+    let outro = match sentido {
+        Sentido::Cima => campo.checked_sub(1)?,
+        Sentido::Baixo => campo + 1,
+    };
+    if !projecao.nos()[no].campos.contains(&outro) {
+        return None;
+    }
+    match projecao.campos()[outro].linha {
+        Linha::Valor { item, .. } => Some(item),
+        _ => None,
+    }
+}
+
+/// O que apagar estes itens tira do Diagrama.
+fn o_que_saiu(diagrama: &Diagrama, itens: &[usize]) -> SharedString {
+    let projecao = diagrama.projecao();
+    let estrutura = projecao.conteudo().estrutura();
+    let dentro: usize = itens.iter().map(|&item| estrutura.dentro(item).len()).sum();
+    let &[item] = itens else {
+        return t!("edicao.saiu_varios", quantos = itens.len() + dentro).into();
+    };
+    let nome = match projecao.no_do_item(item).and_then(|no| projecao.nome(no)) {
+        Some((nome, indice)) => nome + &indice,
+        None if projecao.conteudo().item(item).chave.is_some() => {
+            projecao.conteudo().chave(item).take(PERDIDO_MOSTRADO + 1).collect()
+        }
+        None => {
+            let pai = estrutura.pai(item);
+            let indice = pai.and_then(|pai| estrutura.filhos(pai).position(|filho| filho == item));
+            format!("[{}]", indice.unwrap_or_default())
+        }
+    };
+    let nome = encurtar(&nome);
+    match dentro {
+        0 => t!("edicao.saiu_campo", nome = nome),
+        1 => t!("edicao.saiu_no_com_um", nome = nome),
+        quantos => t!("edicao.saiu_no", nome = nome, quantos = quantos),
+    }
+    .into()
+}
+
+fn encurtar(texto: &str) -> String {
+    let mut curto: String = texto.chars().take(PERDIDO_MOSTRADO).collect();
+    if curto.len() < texto.len() {
+        curto.push('…');
+    }
+    curto
 }
 
 /// Um item por tipo, com o atual marcado.
@@ -384,11 +770,7 @@ fn nome_do_tipo(tipo: Tipo) -> SharedString {
 fn descrever(perda: Perda, escrito: &str) -> SharedString {
     match perda {
         Perda::Valor => {
-            let mut valor: String = escrito.chars().take(PERDIDO_MOSTRADO).collect();
-            if valor.len() < escrito.len() {
-                valor.push('…');
-            }
-            t!("edicao.perdeu_valor", valor = valor)
+            t!("edicao.perdeu_valor", valor = encurtar(escrito))
         }
         Perda::Chaves(1) => t!("edicao.perdeu_chave"),
         Perda::Chaves(quantas) => t!("edicao.perdeu_chaves", quantas = quantas),

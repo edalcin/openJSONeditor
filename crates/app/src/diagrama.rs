@@ -10,7 +10,7 @@ use crate::{
     preferencias::em_uso,
     tema::CoresDoDiagrama,
 };
-use acoes::Menu;
+use acoes::{Menu, OQue, Sentido};
 use desenho::{Desenho, ZOOM_DO_TEXTO};
 use edicao::Edicao;
 use gpui_kit::{
@@ -46,6 +46,11 @@ actions!(
         Alternar,
         Entrar,
         EditarChave,
+        Inserir,
+        SubirCampo,
+        DescerCampo,
+        Copiar,
+        Apagar,
         Subir
     ]
 );
@@ -84,6 +89,13 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("space", Alternar, contexto),
         KeyBinding::new("enter", Entrar, contexto),
         KeyBinding::new("f2", EditarChave, contexto),
+        KeyBinding::new("insert", Inserir, contexto),
+        KeyBinding::new("alt-up", SubirCampo, contexto),
+        KeyBinding::new("alt-down", DescerCampo, contexto),
+        KeyBinding::new("ctrl-c", Copiar, contexto),
+        // O menu mostra a última tecla de cada ação.
+        KeyBinding::new("backspace", Apagar, contexto),
+        KeyBinding::new("delete", Apagar, contexto),
         // `Shift+F10` já vem do GPUI Kit.
         KeyBinding::new("menu", ShowContextMenu, contexto),
         KeyBinding::new("escape", Subir, contexto),
@@ -174,7 +186,9 @@ pub struct VisaoDoDiagrama {
     /// Chave ou valor em edição no próprio Diagrama.
     edicao: Option<Edicao>,
     menu: Option<Menu>,
-    /// Versão do Texto deixada pela troca de tipo cujo aviso oferece "Desfazer".
+    /// Sentido de um mover pedido antes de o Diagrama acompanhar o anterior.
+    a_mover: Option<Sentido>,
+    /// Versão do Texto deixada pela edição cujo aviso oferece "Desfazer".
     aviso_de_perda: Option<u64>,
     /// Item do Nó com o cursor do Texto. A vista só o segue quando ele muda.
     no_do_cursor: Option<usize>,
@@ -204,6 +218,9 @@ impl VisaoDoDiagrama {
                     vista.y += troca.deslocamento.1;
                 }
                 visao.acompanhar_cursor(troca, window, cx);
+                if let Some(sentido) = visao.a_mover.take() {
+                    visao.mover_campo(sentido, window, cx);
+                }
                 cx.notify();
             });
         let texto = documento.read(cx).texto().clone();
@@ -226,6 +243,7 @@ impl VisaoDoDiagrama {
             foco: cx.focus_handle(),
             edicao: None,
             menu: None,
+            a_mover: None,
             aviso_de_perda: None,
             no_do_cursor: None,
             marca: None,
@@ -558,12 +576,25 @@ impl Render for VisaoDoDiagrama {
             .on_action(cx.listener(|visao, _: &EditarChave, window, cx| {
                 visao.editar_chave(window, cx);
             }))
+            .on_action(cx.listener(|visao, _: &Inserir, window, cx| {
+                visao.inserir_pela_tecla(window, cx);
+            }))
+            .on_action(cx.listener(|visao, _: &SubirCampo, window, cx| {
+                visao.mover_campo(Sentido::Cima, window, cx);
+            }))
+            .on_action(cx.listener(|visao, _: &DescerCampo, window, cx| {
+                visao.mover_campo(Sentido::Baixo, window, cx);
+            }))
+            .on_action(cx.listener(|visao, _: &Copiar, _, cx| visao.copiar(OQue::Json, cx)))
+            .on_action(cx.listener(|visao, _: &Apagar, window, cx| visao.apagar(window, cx)))
             .on_action(cx.listener(|visao, _: &Subir, _, cx| visao.subir(cx)))
             .children(diagrama.map(|diagrama| self.tela(diagrama, cx)))
             .children(self.para_o_leitor(cx))
             .children(self.valor_inteiro(cx))
             .child(self.dicas(cx))
             .children(self.barra(cx))
+            .children(self.para_comecar(cx))
+            .children(self.linha_provisoria(cx))
             .children(self.campo_em_edicao(cx))
             .children(self.faixa(cx))
             .children(self.menu_aberto())

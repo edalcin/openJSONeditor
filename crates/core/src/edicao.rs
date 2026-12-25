@@ -4,7 +4,10 @@ use crate::{
     analise::{Tipo, Trecho, numero_valido},
     conteudo::{Bloco, Conteudo, Mudanca},
 };
-use std::{ops::Range, sync::Arc};
+use std::{
+    ops::Range,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 /// Quantos objetos e arrays são consultados para achar o recuo predominante.
 const AMOSTRA_DO_RECUO: usize = 200;
@@ -207,13 +210,65 @@ pub fn renomear(conteudo: &Conteudo, item: usize, chave: &str) -> Result<Troca, 
     Ok(Troca::nova(antiga.intervalo(), entre_aspas(chave)))
 }
 
+/// Um item novo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Insercao {
+    pub troca: Troca,
+    /// Onde o valor começa no Texto novo.
+    pub valor: usize,
+}
+
+/// Escreve em JSON o valor digitado para um item novo, que ainda não tem tipo.
+///
+/// Um número, `true`, `false`, `null` ou um texto entre aspas valem como foram digitados. O resto é
+/// texto.
+pub fn valor_digitado(digitado: &str) -> String {
+    let limpo = digitado.trim();
+    let entre_aspas_validas = limpo.starts_with('"') && {
+        let conteudo = Conteudo::analisar(limpo.to_owned(), &AtomicBool::new(false));
+        conteudo.is_ok_and(|conteudo| conteudo.valor(0) == limpo)
+    };
+    if entre_aspas_validas || numero_valido(limpo) || matches!(limpo, "true" | "false" | "null") {
+        return limpo.to_owned();
+    }
+    entre_aspas(digitado)
+}
+
+/// Escreve o primeiro valor de um Documento vazio, depois dos comentários que ele tiver.
+///
+/// Ausente se o Documento já tem um valor.
+pub fn comecar(conteudo: &Conteudo, valor: &str) -> Option<Troca> {
+    let estrutura = conteudo.estrutura();
+    if estrutura.raiz().is_some() {
+        return None;
+    }
+    let texto = conteudo.texto();
+    let Some(ultimo) = estrutura.comentarios().last() else {
+        return Some(Troca::nova(0..0, valor.to_owned()));
+    };
+    let fim = ultimo.intervalo().end;
+    let resto = &texto[fim..];
+    let espacos = resto.len() - resto.trim_start_matches([' ', '\t']).len();
+    let quebra = ["\r\n", "\n", "\r"].into_iter().find(|q| resto[espacos..].starts_with(q));
+    Some(match quebra {
+        Some(quebra) => {
+            let posicao = fim + espacos + quebra.len();
+            Troca::nova(posicao..posicao, valor.to_owned())
+        }
+        None => {
+            let quebra = if texto.contains("\r\n") { "\r\n" } else { "\n" };
+            Troca::nova(texto.len()..texto.len(), format!("{quebra}{valor}"))
+        }
+    })
+}
+
 /// Insere um valor já escrito em JSON. A chave é exigida em objetos e proibida em arrays.
 pub fn inserir(
     conteudo: &Conteudo,
     lugar: Lugar,
     chave: Option<&str>,
     valor: &str,
-) -> Result<Troca, Recusa> {
+) -> Result<Insercao, Recusa> {
     let (membros, lugar) = match lugar {
         Lugar::Antes(item) | Lugar::Depois(item) => {
             let (membros, indice) = Membros::do_item(conteudo, item).ok_or(Recusa::NaoSeAplica)?;
@@ -235,11 +290,12 @@ pub fn inserir(
         (Tipo::Array, None) => valor.to_owned(),
         _ => return Err(Recusa::NaoSeAplica),
     };
-    Ok(match lugar {
+    let (troca, fim) = match lugar {
         None => membros.inserir_no_vazio(&novo),
         Some((indice, true)) => membros.inserir_antes(indice, &novo),
         Some((indice, false)) => membros.inserir_depois(indice, &novo),
-    })
+    };
+    Ok(Insercao { valor: troca.trecho.start + fim - valor.len(), troca })
 }
 
 /// Troca o item de lugar com o seguinte do mesmo objeto ou array. Ausente se ele é o último.
@@ -258,6 +314,90 @@ pub fn mover_para_cima(conteudo: &Conteudo, item: usize) -> Option<Troca> {
 pub fn apagar(conteudo: &Conteudo, item: usize) -> Option<Troca> {
     let (membros, indice) = Membros::do_item(conteudo, item)?;
     Some(membros.apagar(indice))
+}
+
+/// Os itens que não estão dentro de outro da lista, em ordem.
+pub fn mais_externos(conteudo: &Conteudo, itens: &[usize]) -> Vec<usize> {
+    let mut itens = itens.to_vec();
+    itens.sort_unstable();
+    // Cada item vem logo antes dos que contém.
+    let mut fim = 0;
+    itens.retain(|&item| {
+        let fora = item >= fim;
+        if fora {
+            fim = conteudo.estrutura().dentro(item).end;
+        }
+        fora
+    });
+    itens
+}
+
+/// Apaga vários itens com os seus comentários, em uma só troca. O que está dentro de outro sai com ele.
+///
+/// Ausente se um deles é o valor do topo, ou se não há item algum.
+pub fn apagar_varios(conteudo: &Conteudo, itens: &[usize]) -> Option<Troca> {
+    let estrutura = conteudo.estrutura();
+    let itens = mais_externos(conteudo, itens);
+    let (&primeiro, &ultimo) = (itens.first()?, itens.last()?);
+    if primeiro == ultimo {
+        return apagar(conteudo, primeiro);
+    }
+    let mut comum = estrutura.pai(primeiro)?;
+    while !estrutura.dentro(comum).contains(&ultimo) {
+        comum = estrutura.pai(comum)?;
+    }
+
+    // Só o objeto ou array que contém todos, com o recuo da linha em que ele começa.
+    let texto = conteudo.texto();
+    let Range { start: abertura, end: fechamento } = conteudo.item(comum).valor.intervalo();
+    let linha = texto[..abertura].rfind(QUEBRA).map_or(0, |quebra| quebra + 1);
+    let quebra = texto[..linha].len() - texto[..linha].trim_end_matches(QUEBRA).len();
+    let recuo = texto[linha..].len() - texto[linha..].trim_start_matches([' ', '\t']).len();
+    let comeco = texto[linha - quebra..linha + recuo].to_owned();
+    let mut novo = comeco.clone() + &texto[abertura..fechamento];
+    let tamanho = novo.len();
+
+    // Do último ao primeiro, para que os índices dos que faltam continuem valendo.
+    let mut mantidos = vec![Bloco { antes: 0, depois: 0, tamanho }];
+    for &item in itens.iter().rev() {
+        let atual = Conteudo::analisar(novo.clone(), &AtomicBool::new(false)).ok()?;
+        let troca = apagar(&atual, item - comum)?;
+        novo.replace_range(troca.trecho.clone(), &troca.novo);
+        mantidos = mantidos.iter().flat_map(|bloco| bloco.sem(&troca)).flatten().collect();
+    }
+
+    // As duas pontas ficaram como estavam.
+    let (inicio, fim) = (mantidos.first()?.tamanho, mantidos.last()?.tamanho);
+    let no_texto = |posicao: usize| posicao - comeco.len() + abertura;
+    let blocos = mantidos[1..mantidos.len() - 1].iter().map(|bloco| Bloco {
+        antes: no_texto(bloco.antes),
+        depois: no_texto(bloco.depois),
+        ..*bloco
+    });
+    Some(Troca {
+        trecho: no_texto(inicio)..no_texto(tamanho - fim),
+        blocos: blocos.collect(),
+        novo: novo[inicio..novo.len() - fim].to_owned(),
+    })
+}
+
+impl Bloco {
+    /// O que sobra do bloco, antes e depois do trecho, quando a troca é feita no Texto novo.
+    fn sem(&self, troca: &Troca) -> [Option<Self>; 2] {
+        let Range { start, end } = troca.trecho;
+        let fim = self.depois + self.tamanho;
+        let antes = start.min(fim).saturating_sub(self.depois);
+        let depois = fim.saturating_sub(end.max(self.depois));
+        let pulo = self.tamanho - depois;
+        [
+            (antes > 0).then_some(Self { tamanho: antes, ..*self }),
+            (depois > 0).then(|| Self {
+                antes: self.antes + pulo,
+                depois: self.depois + pulo - (end - start) + troca.novo.len(),
+                tamanho: depois,
+            }),
+        ]
+    }
 }
 
 fn tem_chave(conteudo: &Conteudo, objeto: usize, chave: &str, exceto: Option<usize>) -> bool {
@@ -475,29 +615,32 @@ impl<'a> Membros<'a> {
         com_quebra(espacos).unwrap_or_else(|| espacos.to_owned())
     }
 
-    fn inserir_antes(&self, indice: usize, novo: &str) -> Troca {
+    /// Como as outras formas de inserir, diz também onde o item acaba dentro do trecho novo.
+    fn inserir_antes(&self, indice: usize, novo: &str) -> (Troca, usize) {
         let inicio = self.inicio(indice);
         // O item novo fica no lugar deste, e o que importa é a distância até ele.
         let vizinho = indice.saturating_sub(1);
-        Troca::nova(inicio..inicio, format!("{novo},{}", self.separador(vizinho)))
+        (Troca::nova(inicio..inicio, format!("{novo},{}", self.separador(vizinho))), novo.len())
     }
 
-    fn inserir_depois(&self, indice: usize, novo: &str) -> Troca {
+    fn inserir_depois(&self, indice: usize, novo: &str) -> (Troca, usize) {
         let parte = self.parte(indice);
         let mut separador = self.separador(indice);
         if self.fim_de_comentario_de_linha(parte.fim) && !comeca_com_quebra(&separador) {
             separador = self.nova_linha(parte.fim);
         }
         if parte.virgula.is_some() {
-            return Troca::nova(parte.fim..parte.fim, format!("{separador}{novo},"));
+            let fim = separador.len() + novo.len();
+            return (Troca::nova(parte.fim..parte.fim, format!("{separador}{novo},")), fim);
         }
         let comentarios = &self.texto[parte.fim_do_valor..parte.fim];
         let novo = format!(",{comentarios}{separador}{novo}");
-        Troca::nova(parte.fim_do_valor..parte.fim, novo)
+        let fim = novo.len();
+        (Troca::nova(parte.fim_do_valor..parte.fim, novo), fim)
     }
 
     /// Insere o primeiro item. Os comentários que já havia ficam antes dele.
-    fn inserir_no_vazio(&self, item: &str) -> Troca {
+    fn inserir_no_vazio(&self, item: &str) -> (Troca, usize) {
         let interior = &self.texto[self.interior.clone()];
         let mantido = interior.trim_end_matches(ESPACOS);
         let abertura = self.interior.start;
@@ -508,14 +651,16 @@ impl<'a> Membros<'a> {
         let mut novo = mantido.to_owned();
         if varias_linhas {
             let linha = self.nova_linha(abertura);
-            novo += &format!("{linha}{}{item}{linha}", self.recuo_predominante());
-        } else {
-            if !mantido.is_empty() {
-                novo.push(' ');
-            }
-            novo.push_str(item);
+            novo += &format!("{linha}{}{item}", self.recuo_predominante());
+            let fim = novo.len();
+            return (Troca::nova(self.interior.clone(), novo + &linha), fim);
         }
-        Troca::nova(self.interior.clone(), novo)
+        if !mantido.is_empty() {
+            novo.push(' ');
+        }
+        novo.push_str(item);
+        let fim = novo.len();
+        (Troca::nova(self.interior.clone(), novo), fim)
     }
 
     /// O que cada nível acrescenta ao recuo na maior parte do Documento.

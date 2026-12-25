@@ -394,20 +394,20 @@ diagrama:
     pt-BR: "Clique seleciona · Setas movem · Ctrl+roda muda o zoom"
     en: "Click to select · Arrows pan · Ctrl+wheel zooms"
   dicas_do_no:
-    pt-BR: "↓ primeiro Campo · ← Campo pai · Esc limpa"
-    en: "↓ first field · ← parent field · Esc clears"
+    pt-BR: "↓ primeiro Campo · ← Campo pai · Insert insere no fim · Del apaga · Esc limpa"
+    en: "↓ first field · ← parent field · Insert adds at the end · Del deletes · Esc clears"
   dicas_do_valor:
-    pt-BR: "↑ ↓ Campos · ← Campo pai · F2 edita a chave · Enter edita o valor · Esc sobe"
-    en: "↑ ↓ fields · ← parent field · F2 edits key · Enter edits value · Esc goes up"
+    pt-BR: "↑ ↓ Campos · F2 chave · Enter valor · Insert insere · Alt+↑ ↓ move · Del apaga · Esc sobe"
+    en: "↑ ↓ fields · F2 key · Enter value · Insert adds · Alt+↑ ↓ moves · Del deletes · Esc goes up"
   dicas_do_grupo:
-    pt-BR: "↑ ↓ Campos · → entra · ← Campo pai · Espaço recolhe ou expande · F2 edita a chave · Esc sobe"
-    en: "↑ ↓ fields · → enters · ← parent field · Space collapses or expands · F2 edits key · Esc goes up"
+    pt-BR: "↑ ↓ Campos · → entra · Espaço recolhe · F2 chave · Insert insere · Alt+↑ ↓ move · Del apaga · Esc sobe"
+    en: "↑ ↓ fields · → enters · Space collapses · F2 key · Insert adds · Alt+↑ ↓ moves · Del deletes · Esc goes up"
   dicas_do_lote:
     pt-BR: "Espaço ou Enter mostra mais · ↑ ↓ Campos · Esc limpa"
     en: "Space or Enter shows more · ↑ ↓ fields · Esc clears"
   dicas_de_varios:
-    pt-BR: "%{quantos} selecionados · Shift+clique soma ou tira · Esc limpa"
-    en: "%{quantos} selected · Shift+click adds or removes · Esc clears"
+    pt-BR: "%{quantos} selecionados · Shift+clique soma ou tira · Del apaga · Esc limpa"
+    en: "%{quantos} selected · Shift+click adds or removes · Del deletes · Esc clears"
   pode_ficar_lento:
     pt-BR: "O Diagrama pode ficar lento: o Documento tem %{motivo}."
     en: "The diagram may be slow: the document has %{motivo}."
@@ -446,6 +446,63 @@ diagrama:
       pt-BR: "mais {n} itens ▸"
       en: "{n} more items ▸"
 edicao:
+  inserir_antes:
+    pt-BR: "Inserir antes"
+    en: "Insert before"
+  inserir_depois:
+    pt-BR: "Inserir depois"
+    en: "Insert after"
+  inserir_dentro:
+    pt-BR: "Inserir no fim"
+    en: "Insert at the end"
+  inserir_valor:
+    pt-BR: "Inserir valor depois"
+    en: "Insert value after"
+  inserir_no_fim:
+    pt-BR: "Inserir valor no fim"
+    en: "Insert value at the end"
+  chave_nova:
+    pt-BR: "Chave do novo Campo"
+    en: "New field key"
+  valor_novo:
+    pt-BR: "Valor do novo Campo"
+    en: "New field value"
+  subir:
+    pt-BR: "Mover para cima"
+    en: "Move up"
+  descer:
+    pt-BR: "Mover para baixo"
+    en: "Move down"
+  copiar:
+    pt-BR: "Copiar"
+    en: "Copy"
+  json:
+    pt-BR: "JSON"
+    en: "JSON"
+  caminho:
+    pt-BR: "Caminho (JSONPath)"
+    en: "Path (JSONPath)"
+  apagar:
+    pt-BR: "Apagar"
+    en: "Delete"
+  saiu_campo:
+    pt-BR: 'Campo "%{nome}" removido.'
+    en: 'Field "%{nome}" removed.'
+  saiu_no_com_um:
+    pt-BR: 'Nó "%{nome}" e 1 Campo removidos.'
+    en: 'Node "%{nome}" and 1 field removed.'
+  saiu_no:
+    pt-BR: 'Nó "%{nome}" e %{quantos} Campos removidos.'
+    en: 'Node "%{nome}" and %{quantos} fields removed.'
+  saiu_varios:
+    pt-BR: "%{quantos} Campos removidos."
+    en: "%{quantos} fields removed."
+  comecar_objeto:
+    pt-BR: "Começar com objeto"
+    en: "Start with object"
+  comecar_array:
+    pt-BR: "Começar com array"
+    en: "Start with array"
   chave:
     pt-BR: "Chave"
     en: "Key"

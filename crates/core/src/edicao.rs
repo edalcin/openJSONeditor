@@ -353,8 +353,12 @@ pub fn apagar_varios(conteudo: &Conteudo, itens: &[usize]) -> Option<Troca> {
     let linha = texto[..abertura].rfind(QUEBRA).map_or(0, |quebra| quebra + 1);
     let quebra = texto[..linha].len() - texto[..linha].trim_end_matches(QUEBRA).len();
     let recuo = texto[linha..].len() - texto[linha..].trim_start_matches([' ', '\t']).len();
-    let comeco = texto[linha - quebra..linha + recuo].to_owned();
-    let mut novo = comeco.clone() + &texto[abertura..fechamento];
+    // Com os fins de linha mais próximos de fora, que uma linha nova pode ter de copiar.
+    let antes = texto[..linha - quebra].rfind('\n').map_or("", |fim| quebra_em(texto, fim));
+    let depois =
+        texto[fechamento..].find('\n').map_or("", |fim| quebra_em(texto, fechamento + fim));
+    let comeco = antes.to_owned() + &texto[linha - quebra..linha + recuo];
+    let mut novo = comeco.clone() + &texto[abertura..fechamento] + depois;
     let tamanho = novo.len();
 
     // Do último ao primeiro, para que os índices dos que faltam continuem valendo.
@@ -575,10 +579,7 @@ impl<'a> Membros<'a> {
     /// Como termina a linha mais próxima.
     fn fim_de_linha(&self, posicao: usize) -> &'static str {
         let quebra = self.texto[..posicao].rfind('\n').or_else(|| self.texto.find('\n'));
-        match quebra {
-            Some(quebra) if self.texto[..quebra].ends_with('\r') => "\r\n",
-            _ => "\n",
-        }
+        quebra.map_or("\n", |quebra| quebra_em(self.texto, quebra))
     }
 
     /// O que vai entre a chave e o valor.
@@ -835,6 +836,11 @@ impl<'a> Membros<'a> {
 /// Espaços do JSON. `char::is_whitespace` aceita outros.
 const ESPACOS: [char; 4] = [' ', '\t', '\n', '\r'];
 const QUEBRA: [char; 2] = ['\n', '\r'];
+
+/// O fim de linha cujo `\n` está nesta posição.
+fn quebra_em(texto: &str, posicao: usize) -> &'static str {
+    if texto[..posicao].ends_with('\r') { "\r\n" } else { "\n" }
+}
 
 fn quebras(texto: &str) -> usize {
     let bytes = texto.as_bytes();

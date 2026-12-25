@@ -503,8 +503,12 @@ proptest! {
         let saiu = |item: usize| itens.iter().any(|&fora| {
             fora == item || antes.estrutura().dentro(fora).contains(&item)
         });
+        // Só os externos: apagar antes o que está dentro de um deles muda as linhas em volta, de onde
+        // vem o estilo do fim de linha.
+        let dentro_de_outro =
+            |item: usize| itens.iter().any(|&fora| antes.estrutura().dentro(fora).contains(&item) && fora != item);
         let mut esperado = texto.clone();
-        for &item in itens.iter().rev() {
+        for &item in itens.iter().rev().filter(|&&item| !dentro_de_outro(item)) {
             esperado = aplicar(&esperado, &apagar(&ler(&esperado), item).unwrap());
         }
         prop_assert_eq!(&novo, &esperado);
@@ -561,6 +565,19 @@ proptest! {
             prop_assert_eq!(acompanhar(outro, &antes, &depois, &mudanca), Some(outro));
             prop_assert_eq!(origem(outro, &antes, &depois, &mudanca), Some(outro));
         }
+    }
+}
+
+#[test]
+fn apagar_varios_copia_o_fim_de_linha_de_fora_do_array() {
+    // Sem os itens, o comentário precisa de uma linha nova, e o único `\n` está fora do array.
+    for (texto, esperado) in [
+        ("{\"a\": 0,\r\n\"b\":\r[1, //c\r2, 3]}", "{\"a\": 0,\r\n\"b\":\r[1 //c\r\n]}"),
+        ("{\"b\": [1, //c\r2, 3],\r\n\"a\": 0}", "{\"b\": [1 //c\r\n],\r\n\"a\": 0}"),
+    ] {
+        let conteudo = ler(texto);
+        let itens = ["2", "3"].map(|valor| achar(texto, valor).1);
+        assert_eq!(aplicar(texto, &apagar_varios(&conteudo, &itens).unwrap()), esperado);
     }
 }
 

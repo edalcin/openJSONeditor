@@ -5,6 +5,7 @@ mod arquivos;
 mod atualizacao;
 mod configuracoes;
 mod disco;
+mod exportacao;
 mod pergunta;
 mod sessao;
 mod sobre;
@@ -18,6 +19,7 @@ use aba::{Aba, nome_na_aba};
 use async_channel::Receiver;
 use atualizacao::Atualizacao;
 use disco::Vigias;
+use exportacao::EmCurso;
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -47,6 +49,7 @@ actions!(
         Salvar,
         SalvarComo,
         SalvarTudo,
+        ExportarImagem,
         FecharAba,
         ProximaAba,
         AbaAnterior,
@@ -76,6 +79,7 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("ctrl-o", Abrir, None),
         KeyBinding::new("ctrl-s", Salvar, None),
         KeyBinding::new("ctrl-shift-s", SalvarComo, None),
+        KeyBinding::new("ctrl-shift-e", ExportarImagem, None),
         KeyBinding::new("ctrl-w", FecharAba, None),
         KeyBinding::new("ctrl-tab", ProximaAba, None),
         KeyBinding::new("ctrl-shift-tab", AbaAnterior, None),
@@ -110,6 +114,7 @@ pub struct Janela {
     /// Linhas da roda do mouse, com `Ctrl`, que ainda não mudaram o tamanho da letra.
     roda: f32,
     atualizacao: Atualizacao,
+    exportando: Option<EmCurso>,
     /// Instalador que deve rodar quando a janela fechar.
     a_instalar: Option<PathBuf>,
     _assinaturas: [Subscription; 3],
@@ -161,6 +166,7 @@ impl Janela {
             vigias: Vigias::novas(window, cx),
             roda: 0.,
             atualizacao: Atualizacao::default(),
+            exportando: None,
             a_instalar: None,
             _assinaturas: [aparencia, ativacao, saida],
         };
@@ -356,6 +362,8 @@ impl Janela {
                     .menu(t!("menu.salvar_como"), Box::new(SalvarComo))
                     .menu(t!("menu.salvar_tudo"), Box::new(SalvarTudo))
                     .separator()
+                    .menu(t!("menu.exportar"), Box::new(ExportarImagem))
+                    .separator()
                     .menu(t!("menu.fechar_aba"), Box::new(FecharAba))
                     .separator()
                     .menu(t!("menu.configuracoes"), Box::new(Configurar))
@@ -492,6 +500,9 @@ impl Render for Janela {
             .on_action(cx.listener(|janela, _: &SalvarTudo, window, cx| {
                 janela.salvar_tudo(window, cx);
             }))
+            .on_action(cx.listener(|janela, _: &ExportarImagem, window, cx| {
+                janela.abrir_exportacao(window, cx);
+            }))
             .on_action(cx.listener(|janela, _: &FecharAba, window, cx| {
                 janela.fechar_aba(janela.documento().clone(), window, cx);
             }))
@@ -529,6 +540,11 @@ impl Render for Janela {
                         .child(resizable_panel().child(aba.diagrama.clone())),
                 ),
             )
-            .child(aba.barra_de_estado.clone())
+            .child(
+                div()
+                    .flex()
+                    .child(div().flex_1().min_w_0().child(aba.barra_de_estado.clone()))
+                    .children(self.andamento_da_exportacao(cx)),
+            )
     }
 }

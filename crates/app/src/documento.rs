@@ -322,6 +322,11 @@ impl Documento {
         self.diagrama.as_ref()
     }
 
+    /// O Diagrama para exportar, sem o lugar de um Campo que ainda é digitado.
+    pub fn para_exportar(&self) -> Option<&Arc<Diagrama>> {
+        self.sem_vaga.as_ref().or(self.diagrama.as_ref())
+    }
+
     /// Erro do Texto atual, que deixa o Diagrama desatualizado.
     pub fn erro(&self) -> Option<Erro> {
         self.analise.as_ref()?.as_ref().err().copied()

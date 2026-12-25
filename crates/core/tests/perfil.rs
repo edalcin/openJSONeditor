@@ -3,9 +3,11 @@
 use openjsoneditor_core::{
     analise::TipoDeAviso,
     arquivo::Motivo,
+    exportacao::Formato,
     idioma::Idioma,
     perfil::{
-        Leitura, Ocorrencia, Preferencias, RECENTES, Rascunho, Rascunhos, Recentes, Registro, Tema,
+        EscolhasDaExportacao, Leitura, Ocorrencia, Preferencias, RECENTES, Rascunho, Rascunhos,
+        Recentes, Registro, Tema,
     },
 };
 use std::{fs, path::Path, sync::atomic::AtomicBool};
@@ -132,6 +134,8 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     let mut recentes = Recentes::default();
     recentes.registrar(Path::new(r"C:\Dados\a.json"));
     recentes.gravar(local, local).unwrap();
+    let mut escolhas = outras_escolhas();
+    escolhas.gravar(local, local).unwrap();
     let rascunhos = Rascunhos::em(local);
     for nome in ["um", "dois"] {
         rascunhos.gravar(nome, &Rascunho::default(), ["{}"].into_iter()).unwrap();
@@ -142,6 +146,7 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     // A segunda vez não encontra nada, e não falha.
     for _ in 0..2 {
         recentes.apagar(local).unwrap();
+        escolhas.apagar(local).unwrap();
         rascunhos.apagar_todos().unwrap();
         registro.apagar().unwrap();
         assert_eq!(recentes, Recentes::default());
@@ -150,6 +155,29 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
         assert!(arquivos.is_empty(), "{arquivos:?}");
         assert_eq!(fs::read_dir(local.join("rascunhos")).unwrap().count(), 0);
     }
+}
+
+fn outras_escolhas() -> EscolhasDaExportacao {
+    EscolhasDaExportacao {
+        formato: Formato::Svg,
+        escala: 3,
+        transparente: true,
+        pasta: Some(r"C:\Dados\ação".into()),
+    }
+}
+
+#[test]
+fn escolhas_da_exportacao_voltam_como_foram_gravadas() {
+    let pasta = tempfile::tempdir().unwrap();
+    let ler = || EscolhasDaExportacao::ler(pasta.path());
+    assert_eq!(ler(), EscolhasDaExportacao::default());
+    outras_escolhas().gravar(pasta.path(), pasta.path()).unwrap();
+    assert_eq!(ler(), outras_escolhas());
+
+    // Uma escala que não existe não pode chegar ao desenho.
+    let invalidas = r#"{"formato": "gif", "escala": 4, "fundoTransparente": true}"#;
+    fs::write(pasta.path().join("exportacao.json"), invalidas).unwrap();
+    assert_eq!(ler(), EscolhasDaExportacao { transparente: true, ..Default::default() });
 }
 
 #[test]

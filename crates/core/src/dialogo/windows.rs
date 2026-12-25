@@ -13,12 +13,14 @@ use windows::{
             CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
         },
         UI::Shell::{
-            FOLDERID_Documents, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
-            FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem,
-            KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
+            Common::COMDLG_FILTERSPEC, FOLDERID_Documents, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST,
+            FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+            FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog,
+            IShellItem, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderPath,
+            SIGDN_FILESYSPATH,
         },
     },
-    core::{HSTRING, PWSTR, Result},
+    core::{HSTRING, PCWSTR, PWSTR, Result},
 };
 
 /// COM ligado nesta thread enquanto existir.
@@ -57,14 +59,7 @@ pub(super) fn escolher(dono: isize, pasta: Option<&Path>, alvo: Alvo) -> Result<
     };
     // SAFETY: a interface é válida.
     unsafe { dialogo.SetOptions(opcoes | FOS_FORCEFILESYSTEM)? };
-    // Uma pasta que sumiu só deixa o diálogo onde o Windows quiser.
-    if let Some(pasta) = pasta {
-        // SAFETY: o texto vive durante a chamada, e a interface é válida.
-        let _ = unsafe {
-            SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(pasta), None)
-                .and_then(|pasta| dialogo.SetFolder(&pasta))
-        };
-    }
+    comecar_em(&dialogo, pasta);
     // SAFETY: um `HWND` que deixou de existir faz a chamada falhar, sem outro efeito.
     let itens = unsafe {
         dialogo.Show(Some(HWND(dono as *mut _)))?;
@@ -79,6 +74,47 @@ pub(super) fn escolher(dono: isize, pasta: Option<&Path>, alvo: Alvo) -> Result<
         }
     };
     (0..quantos).map(caminho).collect()
+}
+
+pub(super) fn escolher_destino(
+    dono: isize,
+    pasta: Option<&Path>,
+    nome: &str,
+    extensao: &str,
+) -> Result<Option<PathBuf>> {
+    // Declarado antes, para ser o último a sair.
+    let _com = Com::novo()?;
+    let tipo = HSTRING::from(extensao.to_uppercase());
+    let filtro = HSTRING::from(format!("*.{extensao}"));
+    let tipos =
+        [COMDLG_FILTERSPEC { pszName: PCWSTR(tipo.as_ptr()), pszSpec: PCWSTR(filtro.as_ptr()) }];
+    // SAFETY: o COM está ligado nesta thread, e os textos vivem durante as chamadas, que os copiam.
+    let dialogo: IFileSaveDialog = unsafe {
+        let dialogo: IFileSaveDialog =
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialogo.SetOptions(FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_FORCEFILESYSTEM)?;
+        dialogo.SetFileTypes(&tipos)?;
+        dialogo.SetDefaultExtension(&HSTRING::from(extensao))?;
+        dialogo.SetFileName(&HSTRING::from(nome))?;
+        dialogo
+    };
+    comecar_em(&dialogo, pasta);
+    // SAFETY: um `HWND` que deixou de existir faz a chamada falhar, sem outro efeito. O texto
+    // devolvido passa a ser nosso.
+    unsafe {
+        dialogo.Show(Some(HWND(dono as *mut _)))?;
+        dialogo.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH).map(|texto| Some(tomar(texto)))
+    }
+}
+
+/// Uma pasta que sumiu só deixa o diálogo onde o Windows quiser.
+fn comecar_em(dialogo: &IFileDialog, pasta: Option<&Path>) {
+    let Some(pasta) = pasta else { return };
+    // SAFETY: o texto vive durante a chamada, e a interface é válida.
+    let _ = unsafe {
+        SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(pasta), None)
+            .and_then(|pasta| dialogo.SetFolder(&pasta))
+    };
 }
 
 pub(super) fn documentos() -> Result<PathBuf> {

@@ -2,10 +2,11 @@
 
 use crate::preferencias::em_uso;
 use gpui_kit::{
-    App, Hsla,
+    App, Hsla, Rgba,
     component::{ActiveTheme as _, Theme, ThemeConfig, highlighter::ThemeStyle},
     rgb,
 };
+use openjsoneditor_core::exportacao;
 use std::rc::Rc;
 
 /// Cores de um tema, em `0xRRGGBB`.
@@ -116,6 +117,31 @@ impl CoresDoDiagrama {
                 true => cores.cabecalhos.map(cor),
                 false => [cabecalho_da_raiz; 8],
             },
+        }
+    }
+
+    /// As mesmas cores, para a imagem do Diagrama.
+    pub fn para_exportar(&self) -> exportacao::Cores {
+        let cor = |cor: Hsla| {
+            let Rgba { r, g, b, a } = cor.into();
+            [r, g, b, a]
+        };
+        exportacao::Cores {
+            fundo: cor(self.fundo),
+            chave: cor(self.chave),
+            texto: cor(self.texto),
+            numero: cor(self.numero),
+            booleano: cor(self.booleano),
+            nulo: cor(self.nulo),
+            resumo: cor(self.resumo),
+            esmaecido: cor(self.esmaecido),
+            destaque: cor(self.destaque),
+            fundo_do_no: cor(self.fundo_do_no),
+            borda_do_no: cor(self.borda_do_no),
+            conexao: cor(self.conexao),
+            texto_do_cabecalho: cor(self.texto_do_cabecalho),
+            cabecalho_da_raiz: cor(self.cabecalho_da_raiz),
+            cabecalhos: self.cabecalhos.map(cor),
         }
     }
 

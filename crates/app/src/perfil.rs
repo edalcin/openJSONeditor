@@ -3,14 +3,17 @@
 use openjsoneditor_core::{
     arquivo::{self, Motivo, mesmo_caminho},
     dialogo,
-    perfil::{Leitura, Ocorrencia, Preferencias, Rascunhos, Recentes, Registro, Sessao},
+    perfil::{
+        EscolhasDaExportacao, Leitura, Ocorrencia, Preferencias, Rascunhos, Recentes, Registro,
+        Sessao,
+    },
 };
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-/// Recentes, sessão, Rascunhos e log.
+/// Recentes, escolhas da exportação, sessão, Rascunhos e log.
 pub fn pasta_local() -> PathBuf {
     pasta_em("LOCALAPPDATA")
 }
@@ -98,15 +101,20 @@ pub fn gravar_preferencias() -> Result<(), Motivo> {
     })
 }
 
-/// Uma cópia aponta para os mesmos recentes, para que sejam gravados em segundo plano.
+/// Uma cópia aponta para os mesmos dados, para que sejam gravados em segundo plano.
 #[derive(Clone)]
 pub struct Perfil {
     recentes: Arc<Mutex<Recentes>>,
+    exportacao: Arc<Mutex<EscolhasDaExportacao>>,
 }
 
 impl Perfil {
     pub fn abrir() -> Self {
-        Self { recentes: Arc::new(Mutex::new(Recentes::ler(&pasta_local()))) }
+        let local = pasta_local();
+        Self {
+            recentes: Arc::new(Mutex::new(Recentes::ler(&local))),
+            exportacao: Arc::new(Mutex::new(EscolhasDaExportacao::ler(&local))),
+        }
     }
 
     pub fn recentes(&self) -> MutexGuard<'_, Recentes> {
@@ -123,6 +131,18 @@ impl Perfil {
         }
     }
 
+    pub fn exportacao(&self) -> MutexGuard<'_, EscolhasDaExportacao> {
+        self.exportacao.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Como [`Self::gravar_recentes`].
+    pub fn gravar_exportacao(&self) {
+        let gravacao = self.exportacao().gravar(&pasta_local(), &pasta_de_recuperacao());
+        if let Err(falha) = gravacao {
+            registrar_falha("gravar as escolhas da exportação", falha.motivo);
+        }
+    }
+
     /// Pasta em que "Abrir" e "Salvar como" começam. Acessa o disco.
     pub fn pasta_inicial(
         &self,
@@ -134,11 +154,12 @@ impl Perfil {
         candidatas.into_iter().flatten().find(|pasta| pasta.is_dir()).or_else(dialogo::documentos)
     }
 
-    /// Apaga recentes, sessão, Rascunhos e log. Tenta cada um, e devolve a primeira falha.
+    /// Apaga recentes, escolhas da exportação, sessão, Rascunhos e log. Tenta cada um, e devolve a primeira falha.
     pub fn apagar_dados_locais(&self) -> Result<(), Motivo> {
         let local = pasta_local();
         let resultados = [
             self.recentes().apagar(&local),
+            self.exportacao().apagar(&local),
             Sessao::apagar(&local),
             rascunhos().apagar_todos(),
             REGISTRO.apagar(),

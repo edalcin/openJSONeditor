@@ -1,7 +1,9 @@
-//! Dados do aplicativo no perfil do usuário: preferências, recentes, sessão, Rascunhos e log.
+//! Dados do aplicativo no perfil do usuário: preferências, recentes, escolhas da
+//! exportação, sessão, Rascunhos e log.
 //!
 //! As pastas entram por parâmetro. Todas são criadas na primeira gravação.
 
+mod exportacao;
 mod preferencias;
 mod registro;
 mod sessao;
@@ -13,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub use exportacao::EscolhasDaExportacao;
 pub use preferencias::{Leitura, Preferencias, TAMANHOS_DA_LETRA, Tema};
 pub use registro::{Ocorrencia, Registro, TAMANHO_DO_REGISTRO};
 pub use sessao::{AbaGuardada, Rascunho, Rascunhos, Sessao};

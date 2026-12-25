@@ -6,8 +6,8 @@ use gpui_kit::*;
 use openjsoneditor_core::{
     busca::Resultados,
     layout::{
-        ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, BOTAO, Conexao, Diagrama, Estilo, FONTE,
-        MARGEM, Retangulo, Traco,
+        ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, BOTAO, Conexao, Diagrama,
+        ESPESSURA_DA_CONEXAO, Estilo, FONTE, MARGEM, RAIO_DA_AMOSTRA, RAIO_DO_NO, Retangulo, Traco,
     },
     projecao::{Linha, TipoDeNo},
     selecao::Alvo,
@@ -18,11 +18,8 @@ const FAMILIA: &str = "Consolas";
 /// Abaixo destes zooms somem o texto e, depois, as Conexões.
 pub(super) const ZOOM_DO_TEXTO: f64 = 0.35;
 const ZOOM_DAS_CONEXOES: f64 = 0.2;
-const RAIO_DO_NO: f64 = 6.;
 /// Quanto se vê dos ramos sem relação com a Seleção.
 const OPACIDADE_DO_ESMAECIDO: f32 = 0.35;
-const RAIO_DA_AMOSTRA: f64 = 2.;
-const ESPESSURA_DA_CONEXAO: f64 = 1.5;
 /// Etiqueta com quantos resultados uma linha esconde.
 const FONTE_DA_ETIQUETA: f64 = 11.;
 const ALTURA_DA_ETIQUETA: f64 = 16.;

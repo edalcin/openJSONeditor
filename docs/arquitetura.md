@@ -36,7 +36,7 @@ C4Container
     System_Boundary(sistema, "openJSONeditor") {
         ContainerDb(preferencias, "Preferências", "JSON em %APPDATA%", "Configurações do usuário")
         Container(exe, "openJSONeditor.exe", "Rust, GPUI Kit", "Interface e núcleo no mesmo processo")
-        ContainerDb(dados, "Dados locais", "Arquivos em %LOCALAPPDATA%", "Recentes, sessão, Rascunhos e log")
+        ContainerDb(dados, "Dados locais", "Arquivos em %LOCALAPPDATA%", "Recentes, exportação, sessão, Rascunhos e log")
     }
     Rel(usuario, exe, "Usa")
     Rel(exe, preferencias, "Lê e grava")
@@ -74,12 +74,12 @@ C4Component
 | projeção | lógica pura | Estrutura para **Nós**, **Campos** e **Conexões** |
 | layout | lógica pura | Tamanho e posição dos Nós, traçado das Conexões e texto exibido em cada Campo |
 | busca | lógica pura | Busca do Diagrama |
-| exportação | lógica pura | SVG próprio, e PNG pelo `resvg` |
+| exportação | lógica pura | SVG próprio, e PNG pelo `resvg`, que lê as fontes instaladas no Windows |
 | JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |
 | arquivos | mundo externo | Leitura, codificação, gravação segura, comparação com o disco e vigia das pastas |
 | instância | mundo externo | Primeira execução, ou entrega dos caminhos à que já existe |
-| diálogo | mundo externo | "Abrir" do Windows e a pasta Documentos |
-| perfil | mundo externo | Preferências, recentes, sessão, **Rascunhos** e log. Confere e edita o arquivo de preferências pela **análise** e pela **edição** |
+| diálogo | mundo externo | "Abrir" do Windows, onde salvar uma imagem e a pasta Documentos |
+| perfil | mundo externo | Preferências, recentes, escolhas da exportação, sessão, **Rascunhos** e log. Confere e edita o arquivo de preferências pela **análise** e pela **edição** |
 | atualização | mundo externo | Consulta, download, SHA-256 e `msiexec` |
 | idioma | mundo externo | Idioma de exibição do Windows e a tradução que ele escolhe |
 
@@ -121,6 +121,11 @@ sequenceDiagram
 - A `core` recebe `&str`. A cópia da `Rope` do editor é convertida em segundo plano.
 - Gravações do mesmo arquivo rodam uma por vez, em ordem.
 - O layout mede os Nós por contagem de colunas da fonte monoespaçada, com `unicode-width`, sem depender da interface.
+
+## Exportação
+
+- O PNG é desenhado em faixas de 256 pixels de altura. Cada uma tem o seu SVG, escrito pelo mesmo código, só com o que aparece nela. Assim, a memória não cresce com a altura da imagem, e entre duas faixas há como informar o andamento e cancelar, o que o `resvg` não oferece.
+- As cores entram por parâmetro: a `core` não conhece os temas.
 
 ## Edição e desfazer
 

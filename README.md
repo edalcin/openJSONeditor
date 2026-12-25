@@ -95,6 +95,7 @@ Com o texto incompleto, o diagrama congela na última versão válida e aponta a
 | **Um só desfazer** | <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz mudanças do texto e do diagrama, na ordem em que foram feitas. |
 | **Avisos** | Chave repetida, número que perderia precisão, comentários e vírgulas finais, aninhamento profundo. Clique no aviso para ir até ele. |
 | **Diagrama** | Zoom de 2% a 400%, cores por ramo, amostra de cores como `#F2C230` e listas longas abertas de 100 em 100 itens. |
+| **Imagem** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> exporta o diagrama inteiro em PNG ou SVG, com fundo opcional, ou o copia para colar em outro programa. |
 | **Texto** | Cores por tipo de valor, números de linha, buscar e substituir. |
 | **Abas** | Vários arquivos em uma janela só: pelo menu, arrastando ou pelo Explorer. Os 10 últimos ficam em **Abrir recente**. |
 | **Arquivos** | UTF-8 e UTF-16, mantendo a codificação e o BOM. A gravação usa um arquivo temporário, para não corromper o original em caso de falha. |
@@ -135,6 +136,7 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Nova aba; fechar aba | <kbd>Ctrl</kbd>+<kbd>N</kbd>; <kbd>Ctrl</kbd>+<kbd>W</kbd> |
 | | Próxima aba; anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | | Salvar; salvar como | <kbd>Ctrl</kbd>+<kbd>S</kbd>; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> |
+| | Exportar imagem | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> |
 | | Configurações | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
 | | Desfazer; refazer | <kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
 | | Buscar no painel em uso | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
@@ -177,7 +179,7 @@ A análise, a projeção e o layout rodam em segundo plano. Se você continua di
 
 | Parte | Responsabilidade | Tecnologia |
 |---|---|---|
-| [`crates/core`](crates/core) | Análise, edição, projeção, layout e arquivos. Síncrona, sem dependência da interface. | Rust e API do Windows |
+| [`crates/core`](crates/core) | Análise, edição, projeção, layout, exportação e arquivos. Síncrona, sem dependência da interface. | Rust e API do Windows |
 | [`crates/app`](crates/app) | Janela, editor de texto, desenho do diagrama e tradução. | [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md) |
 | [`instalador`](instalador) | `.msi` por usuário. | WiX |
 
@@ -231,7 +233,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [x] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
 - [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
 - [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
-- [ ] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
+- [x] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
 - [x] [Atualização pelo aplicativo](https://github.com/edalcin/openJSONeditor/issues/42)
 
 **Marco 2: Paridade (`1.0.0`)**

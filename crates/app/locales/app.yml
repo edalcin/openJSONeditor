@@ -35,6 +35,9 @@ menu:
   salvar_tudo:
     pt-BR: "Salvar tudo"
     en: "Save all"
+  exportar:
+    pt-BR: "Exportar imagem…"
+    en: "Export image…"
   fechar_aba:
     pt-BR: "Fechar aba"
     en: "Close tab"
@@ -160,8 +163,8 @@ configuracoes:
     pt-BR: "Limpar os dados locais?"
     en: "Clear local data?"
   limpar_explicacao:
-    pt-BR: "Apaga os arquivos recentes, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
-    en: "Erases recent files, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
+    pt-BR: "Apaga os arquivos recentes, as escolhas da exportação, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
+    en: "Erases recent files, export choices, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
   limpar_confirma:
     pt-BR: "Limpar"
     en: "Clear"
@@ -346,6 +349,67 @@ arquivo:
   motivo_desconhecido:
     pt-BR: "O acesso ao arquivo falhou."
     en: "Access to the file failed."
+exportacao:
+  titulo:
+    pt-BR: "Exportar imagem"
+    en: "Export image"
+  formato:
+    pt-BR: "Formato"
+    en: "Format"
+  escala:
+    pt-BR: "Escala"
+    en: "Scale"
+  transparente:
+    pt-BR: "Fundo transparente"
+    en: "Transparent background"
+  copiar:
+    pt-BR: "Copiar"
+    en: "Copy"
+  salvar:
+    pt-BR: "Salvar…"
+    en: "Save…"
+  desatualizada:
+    pt-BR: "O Texto tem um Erro. A imagem traz o último Diagrama válido, que não corresponde ao Texto atual."
+    en: "The text has an error. The image shows the last valid diagram, which does not match the current text."
+  vai_reduzir:
+    pt-BR: "O Diagrama é grande demais para a escala escolhida. O PNG sairá em %{escala}x."
+    en: "The diagram is too large for the chosen scale. The PNG will be exported at %{escala}x."
+  nao_cabe:
+    pt-BR: "O Diagrama passa do limite do PNG, mesmo em 1x. Exporte em SVG ou recolha alguns ramos."
+    en: "The diagram exceeds the PNG limit, even at 1x. Export as SVG or collapse some branches."
+  sem_diagrama:
+    pt-BR: "Não há Diagrama para exportar."
+    en: "There is no diagram to export."
+  ja_ha_uma:
+    pt-BR: "Já há uma exportação em andamento."
+    en: "An export is already in progress."
+  exportando:
+    pt-BR: "Exportando a imagem…"
+    en: "Exporting image…"
+  cancelando:
+    pt-BR: "Cancelando a exportação…"
+    en: "Canceling export…"
+  cancelar:
+    pt-BR: "Cancelar a exportação"
+    en: "Cancel export"
+  copiada:
+    pt-BR: "Imagem copiada."
+    en: "Image copied."
+  salva:
+    pt-BR: "“%{nome}” foi salvo."
+    en: "“%{nome}” was saved."
+  reduzida:
+    pt-BR: "A escala baixou para %{escala}x, por causa do tamanho."
+    en: "The scale was lowered to %{escala}x because of the size."
+  abrir_pasta:
+    pt-BR: "Abrir pasta"
+    en: "Open folder"
+  nao_exportou:
+    pt-BR: "Não foi possível exportar a imagem"
+    en: "Could not export the image"
+  falhou:
+    pt-BR: "O desenho da imagem falhou. Tente em SVG."
+    en: "Drawing the image failed. Try SVG."
 limite:
   profundidade:
     pt-BR: "mais de 512 níveis de aninhamento"

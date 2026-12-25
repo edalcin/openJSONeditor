@@ -437,6 +437,6 @@ impl Janela {
     }
 }
 
-fn pasta_de(documento: &Documento) -> Option<PathBuf> {
+pub(super) fn pasta_de(documento: &Documento) -> Option<PathBuf> {
     documento.caminho()?.parent().map(Path::to_owned)
 }

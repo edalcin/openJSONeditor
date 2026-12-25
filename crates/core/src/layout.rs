@@ -23,6 +23,10 @@ pub const MARGEM: f64 = 10.;
 /// Lado do quadrado que mostra a cor de um valor.
 pub const AMOSTRA: f64 = 11.;
 
+pub const RAIO_DO_NO: f64 = 6.;
+pub const RAIO_DA_AMOSTRA: f64 = 2.;
+pub const ESPESSURA_DA_CONEXAO: f64 = 1.5;
+
 const MARGEM_DE_BAIXO: f64 = 4.;
 const LARGURA_MAXIMA: f64 = 320.;
 /// Parte da largura máxima que as chaves podem ocupar.

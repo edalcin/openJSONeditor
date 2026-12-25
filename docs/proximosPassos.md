@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-25, ao fim da sessão que criou a busca no Diagrama, para a `0.1.3`.
+Atualizado em 2026-12-25, ao fim da sessão que criou a exportação de imagem, para a `0.1.4`.
 
 ## Onde estamos
 
@@ -25,6 +25,7 @@ Marco 1 em implementação. Já existe:
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
 - as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
 - a busca: a do Texto é a do GPUI Kit. A do Diagrama procura por trecho ou caminho em segundo plano (`busca` na `core`), com o painel, a lista e os destaques (`diagrama/busca.rs` e `diagrama/desenho.rs` na `app`). `VisaoDoDiagrama::coberto` diz quanto do alto da vista o painel esconde;
+- a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`diagrama/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
 - o Sobre (`janela/sobre.rs` na `app`), com as licenças de terceiros que a CI gera com o `cargo-about` (`about.toml` e `licencas.hbs`);
 - o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`.
@@ -36,7 +37,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Exportar o Diagrama em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40).
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Acessibilidade e lista de atalhos](https://github.com/edalcin/openJSONeditor/issues/41).
 
 Para listar as que estão livres, em ordem:
 
@@ -99,6 +100,8 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O destaque da Seleção notifica o editor de Texto antes de o Documento anunciar o Diagrama novo: quem observa os dois recebe os avisos nessa ordem.
 - O fim da sessão do Windows pode ser simulado com `WM_ENDSESSION` para as janelas do processo, inclusive as só de mensagens.
 - O instalador precisa ser conferido como o usuário o usa, por `Invoke-Item`, além do modo silencioso.
+- O "Salvar" do Windows, aberto por `dialogo::escolher_destino`, não aparece bem na UI Automation: conferir com `EnumChildWindows`, `WM_SETTEXT` e `WM_COMMAND`.
+- O botão "Menu" não tem ação na UI Automation: usar os atalhos.
 - Capturas de teste nunca entram no repositório. A exceção são as imagens do README, abaixo.
 - Ao testar um `.msi`, desinstalar no fim todo produto de teste e comparar o executável instalado com o gerado: um produto esquecido já impediu a atualização do aplicativo.
 - As imagens do [README](../README.md) ficam em `docs/imagens/`, em tema claro e escuro. Refazê-las quando a interface mudar de forma visível.

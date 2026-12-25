@@ -4756,7 +4756,9 @@ name = "openjsoneditor-core"
 version = "0.1.4"
 dependencies = [
  "icu_normalizer",
+ "png",
  "proptest",
+ "resvg",
  "serde",
  "serde_json",
  "tempfile",

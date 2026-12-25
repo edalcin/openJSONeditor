@@ -1,6 +1,6 @@
-//! Edição de um valor no lugar em que ele aparece no Diagrama.
+//! Edição de uma chave ou de um valor no lugar em que aparece no Diagrama.
 
-use super::VisaoDoDiagrama;
+use super::{VisaoDoDiagrama, desenho::ZOOM_DO_TEXTO};
 use crate::documento::{DiagramaTrocado, FalhaAoEditar};
 use gpui_kit::{
     component::{
@@ -8,6 +8,7 @@ use gpui_kit::{
         input::{Escape, InputEvent, Textarea, TextareaState},
         live_region::LiveRegion,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 use openjsoneditor_core::{
@@ -21,22 +22,35 @@ use std::sync::Arc;
 
 /// Menor largura da caixa de edição, em pixels do Diagrama.
 const LARGURA_MINIMA: f64 = 90.;
+const LARGURA_MINIMA_DA_CHAVE: f64 = 140.;
+/// Até quantas linhas a caixa cresce antes de rolar.
+const LINHAS_DA_CAIXA: usize = 10;
 /// Borda e margem interna da caixa, que ficam à esquerda do valor.
 const RECUO_DA_CAIXA: f64 = 5.;
 /// A caixa não encolhe com o zoom abaixo disto, para continuar legível.
 const ZOOM_MINIMO_DA_CAIXA: f64 = 0.9;
 
+/// O que se edita em um Campo.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Parte {
+    Chave,
+    Valor,
+}
+
 pub(super) struct Edicao {
     /// Item em edição, na versão mostrada no Diagrama.
     item: usize,
+    parte: Parte,
     original: String,
+    /// A caixa cresce para cima.
+    para_cima: bool,
     caixa: Entity<TextareaState>,
     falha: Option<FalhaAoEditar>,
     _eventos: Subscription,
 }
 
 impl VisaoDoDiagrama {
-    /// Abre a edição do valor simples que está no ponto.
+    /// Abre a edição da chave ou do valor simples que está no ponto.
     pub(super) fn editar_em(
         &mut self,
         diagrama: &Arc<Diagrama>,
@@ -44,31 +58,56 @@ impl VisaoDoDiagrama {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((x, y)) = self.vista.map(|vista| vista.ponto(na_tela, self.area)) else { return };
+        // De longe, não há texto em que clicar.
+        let Some(vista) = self.vista.filter(|vista| vista.zoom >= ZOOM_DO_TEXTO) else { return };
+        let (x, y) = vista.ponto(na_tela, self.area);
         let Some((no, Some(campo))) = diagrama.em(x, y) else { return };
         let Linha::Valor { item, .. } = diagrama.projecao().campos()[campo].linha else { return };
         let na_chave =
             diagrama.exibido(no, campo).chave.is_some() && x < diagrama.x_dos_valores(no);
-        if !na_chave {
-            self.editar_item(diagrama, item, window, cx);
-        }
+        let parte = if na_chave { Parte::Chave } else { Parte::Valor };
+        self.editar(diagrama, item, parte, window, cx);
     }
 
-    /// Abre a edição do item, se ele é um valor simples.
-    pub(super) fn editar_item(
+    /// Abre a edição da chave ou do valor do item, se ele a permite.
+    pub(super) fn editar(
         &mut self,
         diagrama: &Arc<Diagrama>,
         item: usize,
+        parte: Parte,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.documento.read(cx).erro().is_some() {
             return;
         }
-        let Some(original) = diagrama.projecao().conteudo().valor_editavel(item) else { return };
+        let conteudo = diagrama.projecao().conteudo();
+        let original = match parte {
+            Parte::Chave => conteudo.chave_editavel(item),
+            Parte::Valor => conteudo.valor_editavel(item),
+        };
+        let Some(original) = original else { return };
+        let Some((no, campo)) = diagrama.projecao().campo_do_item(item) else { return };
+        let exibidas = match parte {
+            Parte::Chave => 1,
+            Parte::Valor => diagrama.exibido(no, campo).valor.len().max(1),
+        };
+        // Perto da borda de baixo, a caixa cresce para cima, para não sair da vista.
+        let (acima, abaixo) = self.vista.map_or((0., 0.), |vista| {
+            let linha = ALTURA_DA_LINHA * zoom_da_caixa(vista.zoom);
+            let topo = (diagrama.topo_do_campo(no, campo) - vista.y) * vista.zoom;
+            let abaixo = (self.area.size.height.to_f64() - topo) / linha;
+            (topo / linha + exibidas as f64, abaixo)
+        });
+        let para_cima = abaixo < LINHAS_DA_CAIXA as f64 && acima > abaixo;
+        let cabem = if para_cima { acima } else { abaixo };
+        let maximo = LINHAS_DA_CAIXA.min(cabem as usize).max(exibidas);
 
         let caixa = cx.new(|cx| {
-            TextareaState::new(window, cx).submit_on_enter(true).default_value(original.clone())
+            TextareaState::new(window, cx)
+                .auto_grow(exibidas, maximo)
+                .submit_on_enter(true)
+                .default_value(original.clone())
         });
         caixa.update(cx, |caixa, cx| {
             caixa.set_selected_range(0..original.len(), cx);
@@ -77,9 +116,7 @@ impl VisaoDoDiagrama {
         let eventos =
             cx.subscribe_in(&caixa, window, |visao, _, evento, window, cx| match evento {
                 InputEvent::PressEnter { shift: false, .. } => {
-                    if visao.confirmar(cx, window) {
-                        window.focus(&visao.foco, cx);
-                    }
+                    visao.teclar_enter(window, cx);
                 }
                 // Um clique fora confirma. O que não pode ser gravado é descartado.
                 InputEvent::Blur if visao.edicao.is_some() => {
@@ -93,8 +130,34 @@ impl VisaoDoDiagrama {
                 }
                 _ => {}
             });
-        self.edicao = Some(Edicao { item, original, caixa, falha: None, _eventos: eventos });
+        self.edicao = Some(Edicao {
+            item,
+            parte,
+            original,
+            para_cima,
+            caixa,
+            falha: None,
+            _eventos: eventos,
+        });
         cx.notify();
+    }
+
+    /// Confirma a edição. Da chave, passa ao valor.
+    fn teclar_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((item, parte)) = self.edicao.as_ref().map(|edicao| (edicao.item, edicao.parte))
+        else {
+            return;
+        };
+        if !self.confirmar(cx, window) {
+            return;
+        }
+        window.focus(&self.foco, cx);
+        if parte == Parte::Chave
+            && let Some(diagrama) = self.documento.read(cx).diagrama().cloned()
+        {
+            // O Diagrama ainda é o de antes, e a edição acompanha a troca dele.
+            self.editar(&diagrama, item, Parte::Valor, window, cx);
+        }
     }
 
     /// Termina a edição aberta, como um clique fora dela.
@@ -104,16 +167,19 @@ impl VisaoDoDiagrama {
         cx.notify();
     }
 
-    /// Grava o valor no Texto. Se não for possível, a edição continua aberta e mostra o motivo.
+    /// Grava no Texto o que foi digitado. Se não for possível, a edição continua aberta e mostra o motivo.
     fn confirmar(&mut self, cx: &mut Context<Self>, window: &mut Window) -> bool {
         let Some(edicao) = &self.edicao else { return false };
         let digitado = edicao.caixa.read(cx).value();
-        let item = edicao.item;
+        let (item, parte) = (edicao.item, edicao.parte);
         let resultado = if *digitado == edicao.original {
             Ok(())
         } else {
             self.documento.update(cx, |documento, cx| {
-                let calcular = |conteudo: &_| edicao::trocar_valor(conteudo, item, &digitado);
+                let calcular = |conteudo: &_| match parte {
+                    Parte::Chave => edicao::renomear(conteudo, item, &digitado),
+                    Parte::Valor => edicao::trocar_valor(conteudo, item, &digitado),
+                };
                 documento.editar(calcular, window, cx)
             })
         };
@@ -156,21 +222,37 @@ impl VisaoDoDiagrama {
         let (no, campo) = diagrama.projecao().campo_do_item(edicao.item)?;
         let caixa = diagrama.caixa(no);
         let exibido = diagrama.exibido(no, campo);
-        let x = match exibido.chave {
-            Some(_) => diagrama.x_dos_valores(no),
-            None => caixa.x + MARGEM,
+        let (margem, dos_valores) = (caixa.x + MARGEM, diagrama.x_dos_valores(no));
+        let (x, largura, nome) = match edicao.parte {
+            Parte::Chave => {
+                let largura = (dos_valores - margem).max(LARGURA_MINIMA_DA_CHAVE);
+                (margem, largura, t!("edicao.chave"))
+            }
+            Parte::Valor => {
+                let x = if exibido.chave.is_some() { dos_valores } else { margem };
+                (x, (caixa.direita() - x).max(LARGURA_MINIMA), t!("edicao.valor"))
+            }
         };
-        let zoom = vista.zoom.max(ZOOM_MINIMO_DA_CAIXA);
-        let largura = (caixa.direita() - x).max(LARGURA_MINIMA) * zoom;
-        let altura = exibido.valor.len().max(1) as f64 * ALTURA_DA_LINHA * zoom;
+        let zoom = zoom_da_caixa(vista.zoom);
         let medida = |valor: f64| px(valor as f32);
         let tema = cx.theme();
         Some(
             div()
                 .absolute()
                 .left(medida((x - vista.x) * vista.zoom - RECUO_DA_CAIXA))
-                .top(medida((diagrama.topo_do_campo(no, campo) - vista.y) * vista.zoom - 1.))
-                .w(medida(largura + RECUO_DA_CAIXA))
+                .map(|lugar| {
+                    let topo = (diagrama.topo_do_campo(no, campo) - vista.y) * vista.zoom - 1.;
+                    if !edicao.para_cima {
+                        return lugar.top(medida(topo));
+                    }
+                    let linhas = match edicao.parte {
+                        Parte::Chave => 1,
+                        Parte::Valor => exibido.valor.len().max(1),
+                    };
+                    let fim = topo + linhas as f64 * ALTURA_DA_LINHA * zoom + 2.;
+                    lugar.bottom(self.area.size.height - medida(fim))
+                })
+                .w(medida(largura * zoom + RECUO_DA_CAIXA))
                 // Um clique na caixa não é um clique no Diagrama.
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -181,7 +263,6 @@ impl VisaoDoDiagrama {
                 }))
                 .child(
                     div()
-                        .h(medida(altura + 2.))
                         .bg(tema.background)
                         .border_1()
                         .border_color(if edicao.falha.is_some() {
@@ -196,8 +277,7 @@ impl VisaoDoDiagrama {
                                 .text_size(medida(FONTE * zoom))
                                 .line_height(medida(ALTURA_DA_LINHA * zoom))
                                 .font_family("Consolas")
-                                .h(medida(altura))
-                                .aria_label(t!("edicao.valor")),
+                                .aria_label(nome),
                         ),
                 )
                 .children(edicao.falha.map(|falha| {
@@ -209,15 +289,21 @@ impl VisaoDoDiagrama {
                         .px_1()
                         .text_sm()
                         .whitespace_nowrap()
-                        .bg(tema.danger)
-                        .text_color(tema.danger_foreground)
+                        .border_1()
+                        .border_color(tema.danger)
+                        .bg(tema.popover)
+                        .text_color(tema.popover_foreground)
                         .child(LiveRegion::new("falha", motivo(falha)))
                 })),
         )
     }
 }
 
-fn motivo(falha: FalhaAoEditar) -> SharedString {
+fn zoom_da_caixa(zoom: f64) -> f64 {
+    zoom.max(ZOOM_MINIMO_DA_CAIXA)
+}
+
+pub(super) fn motivo(falha: FalhaAoEditar) -> SharedString {
     match falha {
         FalhaAoEditar::Desatualizado => t!("edicao.desatualizado"),
         FalhaAoEditar::Recusada(Recusa::NumeroInvalido) => t!("edicao.numero_invalido"),

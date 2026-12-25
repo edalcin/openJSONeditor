@@ -4,7 +4,7 @@ use crate::{
     analise::{Tipo, Trecho, numero_valido},
     conteudo::{Bloco, Conteudo, Mudanca},
 };
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 /// Quantos objetos e arrays são consultados para achar o recuo predominante.
 const AMOSTRA_DO_RECUO: usize = 200;
@@ -16,7 +16,7 @@ pub struct Troca {
     pub trecho: Range<usize>,
     pub novo: String,
     /// Partes do trecho que continuam no novo, talvez em outro lugar.
-    blocos: [Bloco; 2],
+    blocos: Arc<[Bloco]>,
 }
 
 impl Troca {
@@ -27,7 +27,7 @@ impl Troca {
     /// Diz para onde foi cada item, sem depender do caminho no Documento.
     pub fn mudanca(&self) -> Mudanca {
         let Range { start, end } = self.trecho;
-        Mudanca::exata(start, end, start + self.novo.len(), self.blocos)
+        Mudanca::exata(start, end, start + self.novo.len(), self.blocos.clone())
     }
 }
 
@@ -120,10 +120,79 @@ pub fn trocar_valor(conteudo: &Conteudo, item: usize, digitado: &str) -> Result<
         Tipo::Nulo | Tipo::Objeto | Tipo::Array => return Err(Recusa::NaoSeAplica),
     };
     let trecho = conteudo.item(item).valor.intervalo();
-    // O começo do valor identifica o item, que continua o mesmo.
-    let blocos =
-        [Bloco { antes: trecho.start, depois: trecho.start, tamanho: 1 }, Bloco::default()];
-    Ok(Troca { trecho, novo, blocos })
+    Ok(Troca { blocos: [mesmo_item(&trecho)].into(), trecho, novo })
+}
+
+/// O começo do valor identifica o item, que continua o mesmo depois de reescrito.
+fn mesmo_item(valor: &Range<usize>) -> Bloco {
+    Bloco { antes: valor.start, depois: valor.start, tamanho: 1 }
+}
+
+/// O que uma troca de tipo não conseguiu manter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Perda {
+    /// O valor inteiro.
+    Valor,
+    /// As chaves de um objeto que virou array.
+    Chaves(usize),
+    /// Os itens de um objeto ou array.
+    Itens(usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Conversao {
+    pub troca: Troca,
+    pub perda: Option<Perda>,
+}
+
+/// Muda o tipo do valor. O que não tem equivalente no novo tipo vira o padrão dele.
+pub fn trocar_tipo(conteudo: &Conteudo, item: usize, novo: Tipo) -> Result<Conversao, Recusa> {
+    let atual = conteudo.item(item).tipo;
+    if atual == novo {
+        return Err(Recusa::NaoSeAplica);
+    }
+    if let (Tipo::Objeto | Tipo::Array, Tipo::Objeto | Tipo::Array) = (atual, novo) {
+        let membros = Membros::de(conteudo, item).ok_or(Recusa::NaoSeAplica)?;
+        let quantas = membros.itens.len();
+        let perda = (atual == Tipo::Objeto && quantas > 0).then_some(Perda::Chaves(quantas));
+        return Ok(Conversao { troca: membros.trocar_objeto_e_array(), perda });
+    }
+    let escrito = conteudo.valor(item);
+    let equivalente = match (atual, novo) {
+        (Tipo::Numero | Tipo::Booleano, Tipo::Texto) => Some(entre_aspas(escrito)),
+        (Tipo::Texto, Tipo::Numero | Tipo::Booleano | Tipo::Nulo) => {
+            conteudo.valor_editavel(item).filter(|texto| match novo {
+                Tipo::Numero => numero_valido(texto),
+                Tipo::Booleano => matches!(&**texto, "true" | "false"),
+                _ => texto == "null",
+            })
+        }
+        _ => None,
+    };
+    let perda = match atual {
+        _ if equivalente.is_some() => None,
+        // Nada havia para perder.
+        _ if matches!(escrito, "null" | "\"\"") => None,
+        Tipo::Objeto | Tipo::Array => match conteudo.estrutura().filhos(item).count() {
+            0 if escrito[1..escrito.len() - 1].trim().is_empty() => None,
+            // Só há comentários.
+            0 => Some(Perda::Valor),
+            quantos => Some(Perda::Itens(quantos)),
+        },
+        _ => Some(Perda::Valor),
+    };
+    let padrao = match novo {
+        Tipo::Objeto => "{}",
+        Tipo::Array => "[]",
+        Tipo::Texto => "\"\"",
+        Tipo::Numero => "0",
+        Tipo::Booleano => "false",
+        Tipo::Nulo => "null",
+    };
+    let trecho = conteudo.item(item).valor.intervalo();
+    let blocos = [mesmo_item(&trecho)].into();
+    let novo = equivalente.unwrap_or_else(|| padrao.to_owned());
+    Ok(Conversao { troca: Troca { trecho, novo, blocos }, perda })
 }
 
 /// Troca a chave do item, sem deixar que ela repita outra do mesmo objeto.
@@ -257,15 +326,19 @@ impl<'a> Membros<'a> {
     }
 
     fn virgula(&self, trecho: Range<usize>) -> Option<usize> {
+        self.fora_dos_comentarios(trecho, ',')
+    }
+
+    fn fora_dos_comentarios(&self, trecho: Range<usize>, sinal: char) -> Option<usize> {
         let mut inicio = trecho.start;
         for comentario in self.comentarios(trecho.clone()) {
             let comentario = comentario.intervalo();
-            if let Some(posicao) = self.texto[inicio..comentario.start].find(',') {
+            if let Some(posicao) = self.texto[inicio..comentario.start].find(sinal) {
                 return Some(inicio + posicao);
             }
             inicio = comentario.end;
         }
-        self.texto[inicio..trecho.end].find(',').map(|posicao| inicio + posicao)
+        self.texto[inicio..trecho.end].find(sinal).map(|posicao| inicio + posicao)
     }
 
     /// Fim do último comentário que começa na mesma linha em que o anterior termina.
@@ -524,6 +597,48 @@ impl<'a> Membros<'a> {
         Troca::nova(de..ate, novo)
     }
 
+    /// Escreve o objeto como array, sem as chaves, ou o array como objeto, com os índices de chaves.
+    fn trocar_objeto_e_array(&self) -> Troca {
+        let aberto = self.conteudo.item(self.aberto);
+        let trecho = aberto.valor.intervalo();
+        let (abertura, fechamento) =
+            if aberto.tipo == Tipo::Objeto { ('[', ']') } else { ('{', '}') };
+        let dois_pontos = self.dois_pontos();
+        let mut novo = String::with_capacity(trecho.len());
+        novo.push(abertura);
+        let mut blocos = vec![mesmo_item(&trecho)];
+        let mut copiado = self.interior.start;
+        for (indice, &item) in self.itens.iter().enumerate() {
+            let valor = self.conteudo.item(item).valor.intervalo();
+            novo.push_str(&self.texto[copiado..self.inicio_do_item(indice)]);
+            match self.conteudo.item(item).chave {
+                Some(chave) => novo += &self.sem_dois_pontos(chave.intervalo().end..valor.start),
+                None => novo += &format!("\"{indice}\"{dois_pontos}"),
+            }
+            blocos.push(Bloco {
+                antes: valor.start,
+                depois: trecho.start + novo.len(),
+                tamanho: valor.len(),
+            });
+            novo.push_str(&self.texto[valor.clone()]);
+            copiado = valor.end;
+        }
+        novo.push_str(&self.texto[copiado..self.interior.end]);
+        novo.push(fechamento);
+        Troca { trecho, novo, blocos: blocos.into() }
+    }
+
+    /// O que sobra entre uma chave retirada e o seu valor: só os comentários, se houver.
+    fn sem_dois_pontos(&self, trecho: Range<usize>) -> String {
+        if self.comentarios(trecho.clone()).is_empty() {
+            return String::new();
+        }
+        let sinal = self.fora_dos_comentarios(trecho.clone(), ':').unwrap_or(trecho.start);
+        let (antes, depois) =
+            (&self.texto[trecho.start..sinal], &self.texto[sinal + 1..trecho.end]);
+        format!("{antes}{depois}").trim_start_matches(ESPACOS).to_owned()
+    }
+
     fn trocar_com_o_seguinte(&self, indice: usize) -> Troca {
         let (de_cima, de_baixo) = (self.parte(indice), self.parte(indice + 1));
         let entre = &self.texto[de_cima.fim..de_baixo.inicio];
@@ -557,7 +672,7 @@ impl<'a> Membros<'a> {
             }
             novo.push_str(copiar);
         }
-        Troca { trecho: de_cima.inicio..de_baixo.fim, novo, blocos }
+        Troca { trecho: de_cima.inicio..de_baixo.fim, novo, blocos: blocos.into() }
     }
 
     /// Comentários do fim da linha, dos dois lados da vírgula, e onde terminava o último.

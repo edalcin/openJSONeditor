@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-24, ao fim da sessão que criou as Configurações, a atualização pelo aplicativo e o Sobre, e publicou a `0.1.0`.
+Atualizado em 2026-12-25, ao fim da sessão que criou a edição de chaves e valores no Diagrama, para a `0.1.1`.
 
 ## Onde estamos
 
@@ -23,7 +23,7 @@ Marco 1 em implementação. Já existe:
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
-- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface, só trocar um valor simples, por duplo clique ou `Enter` no Diagrama;
+- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar e trocar o tipo, com a barra junto à Seleção, o menu do botão direito e o aviso de perda com "Desfazer". Inserir, mover, copiar e apagar ainda não têm interface;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
 - o Sobre (`janela/sobre.rs` na `app`), com as licenças de terceiros que a CI gera com o `cargo-about` (`about.toml` e `licencas.hbs`);
 - o instalador `.msi` por usuário (`instalador/`), com "Abrir com" para `.json`, publicado em um Release por tag `vX.Y.Z`.
@@ -35,7 +35,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Editar chaves e valores no Diagrama](https://github.com/edalcin/openJSONeditor/issues/36).
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima é [Inserir, mover, copiar e apagar no Diagrama](https://github.com/edalcin/openJSONeditor/issues/37).
 
 Para listar as que estão livres, em ordem:
 
@@ -89,6 +89,8 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Para testar sem tocar nos dados nem na janela aberta do usuário, trocar `APPDATA` e `LOCALAPPDATA` do processo: a instância única é por pasta de dados locais. Assim, vários cenários rodam em paralelo.
 - O GPUI Kit só embute 101 ícones. Um `IconName` fora de `default-icons.txt` compila, mas não aparece.
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
+- O gpui só avisa a perda de foco em janela ativa. Para conferir o clique fora de uma edição, enviar antes `WM_NCACTIVATE` e `WM_ACTIVATE` à janela, o que não tira o foco do usuário.
+- Uma ação nova do Diagrama entra em `abrir_menu` (`diagrama/acoes.rs`) e, se for das mais usadas, em `barra`. As duas já tratam o bloqueio por Erro.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
 - O destaque da Seleção notifica o editor de Texto antes de o Documento anunciar o Diagrama novo: quem observa os dois recebe os avisos nessa ordem.

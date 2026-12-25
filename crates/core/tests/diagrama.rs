@@ -376,6 +376,16 @@ fn a_selecao_destaca_o_caminho_e_o_que_parte_dela() {
 }
 
 #[test]
+fn a_selecao_passa_de_no_a_campo_quando_o_item_muda_de_tipo() {
+    let no_lugar = |texto, alvo: Alvo| alvo.no_lugar(diagrama(texto).projecao());
+    // O objeto deixou de ter Nó, e só há a sua linha.
+    assert_eq!(no_lugar(r#"{"a": 1}"#, Alvo::No(1)), Alvo::Campo(1));
+    // Todos os itens viraram objetos, e cada um tem o seu Nó, sem linha.
+    assert_eq!(no_lugar(r#"{"l": [{}, {}]}"#, Alvo::Campo(2)), Alvo::No(2));
+    assert_eq!(no_lugar(r#"{"a": {"b": 1}}"#, Alvo::No(1)), Alvo::No(1));
+}
+
+#[test]
 fn as_setas_percorrem_campos_nos_irmaos_e_niveis() {
     use Direcao::*;
     let conteudo = conteudo(r#"{"a": 1, "l": [{"x": 2}, {}, {"y": [3]}]}"#);
@@ -430,7 +440,7 @@ fn deslocamento_segue_o_no_com_o_cursor_ou_o_pai() {
     let cursor = depois.find("4").unwrap();
     let esperado = y(&novo, "b") - y(&antigo, "b");
     assert_eq!(esperado, 44.);
-    assert_eq!(novo.deslocamento(&antigo, &[primeira, segunda], cursor), (0., esperado));
+    assert_eq!(novo.deslocamento(&antigo, &[primeira.clone(), segunda], cursor), (0., esperado));
 
     // O cursor em um Nó que acabou de surgir dentro de `b`.
     let (depois, segunda) =

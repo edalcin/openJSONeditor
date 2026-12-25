@@ -64,7 +64,7 @@ Clique em uma caixa ou linha do diagrama: o trecho é destacado no texto, e os r
 </picture></td>
   </tr>
   <tr>
-    <td valign="top">Duplo clique em um valor, ou <kbd>Enter</kbd> com a linha selecionada. Número ou booleano inválido é recusado com o motivo.</td>
+    <td valign="top">Duplo clique em uma chave ou valor, ou <kbd>F2</kbd> e <kbd>Enter</kbd> com a linha selecionada. O que for inválido é recusado com o motivo. A barra ao lado e o botão direito também trocam o tipo.</td>
     <td valign="top">O botão <b>−/+</b>, ou <kbd>Espaço</kbd>, esconde e mostra o que parte de uma linha. A caixa clicada não sai do lugar.</td>
   </tr>
 </table>
@@ -134,7 +134,9 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | Diagrama | Linha anterior ou seguinte | <kbd>↑</kbd> <kbd>↓</kbd> |
 | | Entrar no ramo; voltar | <kbd>→</kbd>; <kbd>←</kbd> |
 | | Recolher ou expandir | <kbd>Espaço</kbd> |
+| | Editar a chave | <kbd>F2</kbd> ou duplo clique |
 | | Editar o valor | <kbd>Enter</kbd> ou duplo clique |
+| | Abrir o menu de ações | Botão direito ou <kbd>Shift</kbd>+<kbd>F10</kbd> |
 | | Mostrar mais itens, na linha "mais" | <kbd>Espaço</kbd> ou <kbd>Enter</kbd> |
 | | Subir a seleção e limpar | <kbd>Esc</kbd> |
 | | Selecionar vários | <kbd>Shift</kbd>+clique |

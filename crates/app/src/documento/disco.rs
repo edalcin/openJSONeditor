@@ -348,7 +348,8 @@ impl Documento {
             let (selecao, rolagem) = (texto.selected_range(), texto.scroll_offset());
             texto.set_selected_range(troca.trecho.clone(), cx);
             texto.replace(troca.novo, window, cx);
-            let mover = |posicao| avancar(posicao, &[mudanca]).unwrap_or(troca.trecho.start);
+            let mudancas = [mudanca];
+            let mover = |posicao| avancar(posicao, &mudancas).unwrap_or(troca.trecho.start);
             let selecao = mover(selecao.start)..mover(selecao.end);
             let selecao =
                 if selecao.start <= selecao.end { selecao } else { selecao.end..selecao.end };

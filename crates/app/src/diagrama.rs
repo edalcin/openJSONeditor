@@ -1,5 +1,6 @@
 //! Visão do Diagrama: vista, zoom e interação. O desenho está em `desenho`.
 
+mod acoes;
 mod desenho;
 mod edicao;
 mod selecao;
@@ -9,6 +10,7 @@ use crate::{
     preferencias::em_uso,
     tema::CoresDoDiagrama,
 };
+use acoes::Menu;
 use desenho::{Desenho, ZOOM_DO_TEXTO};
 use edicao::Edicao;
 use gpui_kit::{
@@ -17,6 +19,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
         input::{Redo, Undo},
+        menu::ShowContextMenu,
     },
     prelude::FluentBuilder as _,
     *,
@@ -42,6 +45,7 @@ actions!(
         MoverParaDireita,
         Alternar,
         Entrar,
+        EditarChave,
         Subir
     ]
 );
@@ -79,6 +83,9 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("right", MoverParaDireita, contexto),
         KeyBinding::new("space", Alternar, contexto),
         KeyBinding::new("enter", Entrar, contexto),
+        KeyBinding::new("f2", EditarChave, contexto),
+        // `Shift+F10` já vem do GPUI Kit.
+        KeyBinding::new("menu", ShowContextMenu, contexto),
         KeyBinding::new("escape", Subir, contexto),
         KeyBinding::new("ctrl-z", Undo, contexto),
         KeyBinding::new("ctrl-y", Redo, contexto),
@@ -164,8 +171,11 @@ pub struct VisaoDoDiagrama {
     area: Bounds<Pixels>,
     arraste: Option<Arraste>,
     foco: FocusHandle,
-    /// Valor em edição no próprio Diagrama.
+    /// Chave ou valor em edição no próprio Diagrama.
     edicao: Option<Edicao>,
+    menu: Option<Menu>,
+    /// Versão do Texto deixada pela troca de tipo cujo aviso oferece "Desfazer".
+    aviso_de_perda: Option<u64>,
     /// Item do Nó com o cursor do Texto. A vista só o segue quando ele muda.
     no_do_cursor: Option<usize>,
     /// Campo com o cursor do Texto.
@@ -187,6 +197,7 @@ impl VisaoDoDiagrama {
         let trocas =
             cx.subscribe_in(&documento, window, |visao, _, troca: &DiagramaTrocado, window, cx| {
                 visao.acompanhar_edicao(troca, cx);
+                visao.conferir_aviso(window, cx);
                 // O Nó que está sendo editado continua no mesmo lugar da tela.
                 if let Some(vista) = &mut visao.vista {
                     vista.x += troca.deslocamento.0;
@@ -214,6 +225,8 @@ impl VisaoDoDiagrama {
             arraste: None,
             foco: cx.focus_handle(),
             edicao: None,
+            menu: None,
+            aviso_de_perda: None,
             no_do_cursor: None,
             marca: None,
             a_revelar: None,
@@ -319,6 +332,26 @@ impl VisaoDoDiagrama {
         if evento.click_count == 2 {
             self.editar_em(&diagrama, evento.position, window, cx);
         }
+    }
+
+    /// Seleciona o que está sob o botão direito e abre o menu.
+    fn clicar_com_o_direito(
+        &mut self,
+        evento: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.foco, cx);
+        self.arraste = None;
+        let posicao = evento.position;
+        if let Some(diagrama) = self.documento.read(cx).diagrama().cloned() {
+            // Sobre uma Seleção múltipla, o menu é o dela.
+            if !self.selecionado_em(&diagrama, posicao, cx) {
+                self.selecionar_em(&diagrama, posicao, false, cx);
+            }
+        }
+        // O clique ainda leva o foco ao Diagrama, e o menu precisa ficar com ele.
+        cx.defer_in(window, move |visao, window, cx| visao.abrir_menu(posicao, window, cx));
     }
 
     fn tela(&self, diagrama: Arc<Diagrama>, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -481,6 +514,15 @@ impl Render for VisaoDoDiagrama {
             .on_mouse_down(MouseButton::Middle, move |evento, window, cx| {
                 com_o_do_meio(evento, window, cx);
             })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|visao, evento, window, cx| {
+                    visao.clicar_com_o_direito(evento, window, cx);
+                }),
+            )
+            .on_action(cx.listener(|visao, _: &ShowContextMenu, window, cx| {
+                visao.abrir_menu_da_selecao(window, cx);
+            }))
             // O histórico é um só, o do Texto.
             .on_action(cx.listener(|visao, acao: &Undo, window, cx| {
                 visao.no_texto(acao, window, cx);
@@ -513,13 +555,18 @@ impl Render for VisaoDoDiagrama {
             }))
             .on_action(cx.listener(|visao, _: &Alternar, _, cx| visao.alternar(cx)))
             .on_action(cx.listener(|visao, _: &Entrar, window, cx| visao.entrar(window, cx)))
+            .on_action(cx.listener(|visao, _: &EditarChave, window, cx| {
+                visao.editar_chave(window, cx);
+            }))
             .on_action(cx.listener(|visao, _: &Subir, _, cx| visao.subir(cx)))
             .children(diagrama.map(|diagrama| self.tela(diagrama, cx)))
             .children(self.para_o_leitor(cx))
             .children(self.valor_inteiro(cx))
             .child(self.dicas(cx))
+            .children(self.barra(cx))
             .children(self.campo_em_edicao(cx))
             .children(self.faixa(cx))
+            .children(self.menu_aberto())
             .into_any_element()
     }
 }

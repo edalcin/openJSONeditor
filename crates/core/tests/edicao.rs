@@ -7,8 +7,8 @@ use openjsoneditor_core::{
     analise::Tipo,
     conteudo::{Conteudo, acompanhar, origem},
     edicao::{
-        Lugar, Recusa, Troca, apagar, diferenca, inserir, mover_para_baixo, mover_para_cima,
-        renomear, trocar_valor,
+        Lugar, Perda, Recusa, Troca, apagar, diferenca, inserir, mover_para_baixo, mover_para_cima,
+        renomear, trocar_tipo, trocar_valor,
     },
 };
 use proptest::{prelude::*, sample::Index};
@@ -82,6 +82,61 @@ fn renomear_recusa_chave_repetida() {
     assert_eq!(com_nome("1", "a"), Ok(texto.to_owned()));
     assert_eq!(com_nome("1", "b"), Err(Recusa::ChaveRepetida));
     assert_eq!(com_nome("3", "b"), Err(Recusa::NaoSeAplica));
+}
+
+#[test]
+fn chave_repetida_no_texto_pode_ser_renomeada() {
+    let conteudo = ler(r#"{"a": 1, "a": 2, "\ud800": 3}"#);
+    let filho = |indice| conteudo.estrutura().filhos(0).nth(indice).unwrap();
+    assert_eq!(conteudo.chave_editavel(filho(1)).as_deref(), Some("a"));
+    let troca = renomear(&conteudo, filho(1), "b").unwrap();
+    assert_eq!(aplicar(conteudo.texto(), &troca), r#"{"a": 1, "b": 2, "\ud800": 3}"#);
+    // Metade de um par substituto se perderia ao ser escrita de novo.
+    assert_eq!(conteudo.chave_editavel(filho(2)), None);
+    assert_eq!(conteudo.chave_editavel(0), None);
+}
+
+#[test]
+fn trocar_o_tipo_mantem_o_que_tem_equivalente() {
+    use Tipo::*;
+    let valor = Some(Perda::Valor);
+    for (antes, tipo, depois, perda) in [
+        // Sem perda.
+        ("\"42\"", Numero, "42", None),
+        ("\"\\u0031.50\"", Numero, "1.50", None),
+        ("1.50", Texto, "\"1.50\"", None),
+        ("true", Texto, "\"true\"", None),
+        ("\"false\"", Booleano, "false", None),
+        ("\"null\"", Nulo, "null", None),
+        // Um valor vazio não tem o que perder.
+        ("null", Texto, "\"\"", None),
+        ("null", Objeto, "{}", None),
+        ("\"\"", Numero, "0", None),
+        ("[ ]", Nulo, "null", None),
+        // Com perda, vale o padrão do novo tipo.
+        ("\"abc\"", Numero, "0", valor),
+        ("\" 42\"", Numero, "0", valor),
+        ("\"x\"", Booleano, "false", valor),
+        ("1", Booleano, "false", valor),
+        ("true", Numero, "0", valor),
+        ("7", Nulo, "null", valor),
+        ("7", Array, "[]", valor),
+        ("[1, [2, 3]]", Texto, "\"\"", Some(Perda::Itens(2))),
+        ("[ /* nada */ ]", Numero, "0", valor),
+        // Entre objeto e array.
+        ("{\"b\": 1, \"a\": {\"c\": 2}}", Array, "[1, {\"c\": 2}]", Some(Perda::Chaves(2))),
+        ("{ }", Array, "[ ]", None),
+        ("[1, [2]]", Objeto, "{\"0\": 1, \"1\": [2]}", None),
+        ("[\n\t1, // um\n]", Objeto, "{\n\t\"0\": 1, // um\n}", None),
+        ("{\"a\" // chave\n: 1}", Array, "[// chave\n 1]", Some(Perda::Chaves(1))),
+    ] {
+        let conversao = trocar_tipo(&ler(antes), 0, tipo).unwrap();
+        assert_eq!((&*conversao.troca.novo, conversao.perda), (depois, perda), "{antes}");
+    }
+    assert_eq!(trocar_tipo(&ler("1"), 0, Numero), Err(Recusa::NaoSeAplica));
+    // Os dois-pontos imitam os do Documento.
+    let (conteudo, item) = achar("{\"a\":[1]}", "[1]");
+    assert_eq!(trocar_tipo(&conteudo, item, Objeto).unwrap().troca.novo, "{\"0\":1}");
 }
 
 #[test]
@@ -309,6 +364,52 @@ proptest! {
             if outro != item || !matches!(acao, Acao::Renomear) {
                 prop_assert!(antes.chave(outro).eq(depois.chave(achado)));
             }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::with_cases(1024) })]
+
+    /// Entre objeto e array ficam os valores, a ordem, os comentários e a identidade dos itens.
+    #[test]
+    fn objeto_e_array_trocam_de_tipo_sem_perder_valores(
+        mut modelo in valor(),
+        separadores in prop::collection::vec(separador(), 1..40),
+        virgulas_finais in prop::collection::vec(any::<bool>(), 1..10),
+        alvo in any::<Index>(),
+    ) {
+        let (texto, _) = escrever(&modelo, &separadores, &virgulas_finais);
+        let antes = ler(&texto);
+        let itens = 0..antes.estrutura().quantos_itens();
+        let abertos: Vec<usize> = itens
+            .clone()
+            .filter(|&item| matches!(antes.item(item).tipo, Tipo::Objeto | Tipo::Array))
+            .collect();
+        prop_assume!(!abertos.is_empty());
+        let item = *alvo.get(&abertos);
+        let aberto = no_modelo(&mut modelo, &mut item.clone()).unwrap();
+        let (tipo, convertido) = match aberto {
+            Valor::Objeto(campos) => {
+                (Tipo::Array, Valor::Array(campos.iter().map(|(_, valor)| valor.clone()).collect()))
+            }
+            Valor::Array(itens) => {
+                let chaves = (0..itens.len()).map(|indice| format!("\"{indice}\""));
+                (Tipo::Objeto, Valor::Objeto(chaves.zip(itens.iter().cloned()).collect()))
+            }
+            Valor::Simples(..) => unreachable!(),
+        };
+        *aberto = convertido;
+
+        let troca = trocar_tipo(&antes, item, tipo).unwrap().troca;
+        let novo = aplicar(&texto, &troca);
+        let depois = ler(&novo);
+        prop_assert_eq!(&reconstruir(&novo, depois.estrutura(), 0), &modelo, "{:?}", novo);
+        prop_assert_eq!(comentarios(&antes), comentarios(&depois), "{:?}", novo);
+        let mudanca = [troca.mudanca()];
+        for outro in itens {
+            prop_assert_eq!(acompanhar(outro, &antes, &depois, &mudanca), Some(outro));
+            prop_assert_eq!(origem(outro, &antes, &depois, &mudanca), Some(outro));
         }
     }
 }

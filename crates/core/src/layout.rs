@@ -90,7 +90,7 @@ impl Retangulo {
         self.y + self.altura
     }
 
-    fn encosta(self, outro: Self) -> bool {
+    pub fn encosta(self, outro: Self) -> bool {
         self.x <= outro.direita()
             && outro.x <= self.direita()
             && self.y <= outro.baixo()

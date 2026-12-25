@@ -1,6 +1,6 @@
 //! Seleção no Diagrama, navegação por teclado e o cursor do Texto.
 
-use super::{PASSO_DA_SETA, Revelar, VisaoDoDiagrama, desenho::Destaques};
+use super::{PASSO_DA_SETA, Revelar, VisaoDoDiagrama, desenho::Destaques, edicao::Parte};
 use crate::documento::DiagramaTrocado;
 use crate::preferencias::em_uso;
 use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
@@ -20,6 +20,23 @@ const FOLGA: f64 = 40.;
 const VALOR_MOSTRADO: usize = 5000;
 
 impl VisaoDoDiagrama {
+    /// O que se pode selecionar no ponto da janela.
+    fn alvo_em(&self, diagrama: &Diagrama, na_tela: Point<Pixels>) -> Option<Alvo> {
+        let (x, y) = self.vista?.ponto(na_tela, self.area);
+        let (no, campo) = diagrama.em(x, y)?;
+        Alvo::em(diagrama.projecao(), no, campo)
+    }
+
+    pub(super) fn selecionado_em(
+        &self,
+        diagrama: &Diagrama,
+        na_tela: Point<Pixels>,
+        cx: &App,
+    ) -> bool {
+        let alvo = self.alvo_em(diagrama, na_tela);
+        alvo.is_some_and(|alvo| self.documento.read(cx).selecao().contains(&alvo))
+    }
+
     /// Seleciona o que está no ponto ou, com `somar`, o acrescenta à Seleção ou o tira dela.
     pub(super) fn selecionar_em(
         &mut self,
@@ -28,9 +45,10 @@ impl VisaoDoDiagrama {
         somar: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some((x, y)) = self.vista.map(|vista| vista.ponto(na_tela, self.area)) else { return };
-        let alvo =
-            diagrama.em(x, y).and_then(|(no, campo)| Alvo::em(diagrama.projecao(), no, campo));
+        if self.vista.is_none() {
+            return;
+        }
+        let alvo = self.alvo_em(diagrama, na_tela);
         self.esquecer_cursor();
         self.documento.update(cx, |documento, cx| {
             let mut selecao = documento.selecao().to_vec();
@@ -47,7 +65,7 @@ impl VisaoDoDiagrama {
     }
 
     /// A única coisa selecionada, com o Diagrama em que ela está.
-    fn alvo(&self, cx: &App) -> Option<(Arc<Diagrama>, Alvo)> {
+    pub(super) fn alvo(&self, cx: &App) -> Option<(Arc<Diagrama>, Alvo)> {
         let documento = self.documento.read(cx);
         let &[alvo] = documento.selecao() else { return None };
         Some((documento.diagrama()?.clone(), alvo))
@@ -108,8 +126,19 @@ impl VisaoDoDiagrama {
     pub(super) fn entrar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.alvo(cx) {
             Some((_, Alvo::Mais(_))) => self.alternar(cx),
-            Some((diagrama, Alvo::Campo(item))) => self.editar_item(&diagrama, item, window, cx),
+            Some((diagrama, Alvo::Campo(item))) => {
+                self.revelar_se_preciso(cx);
+                self.editar(&diagrama, item, Parte::Valor, window, cx);
+            }
             _ => {}
+        }
+    }
+
+    /// Edita a chave do Campo selecionado.
+    pub(super) fn editar_chave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((diagrama, Alvo::Campo(item))) = self.alvo(cx) {
+            self.revelar_se_preciso(cx);
+            self.editar(&diagrama, item, Parte::Chave, window, cx);
         }
     }
 
@@ -176,13 +205,15 @@ impl VisaoDoDiagrama {
         let a_revelar = self.a_revelar.take();
         self.seguir_cursor(segue || a_revelar == Some(Revelar::Cursor), cx);
         self.vista_restaurada = false;
-        if let Some(a_revelar) = a_revelar {
-            self.revelar(a_revelar, cx);
+        match a_revelar {
+            Some(Revelar::Selecao) => self.revelar_se_preciso(cx),
+            Some(Revelar::Cursor) => self.revelar(Revelar::Cursor, cx),
+            None => {}
         }
     }
 
     /// Move a vista só o necessário para mostrar a Seleção ou o Campo com o cursor.
-    fn revelar(&mut self, o_que: Revelar, cx: &mut Context<Self>) {
+    pub(super) fn revelar(&mut self, o_que: Revelar, cx: &mut Context<Self>) {
         let documento = self.documento.read(cx);
         let Some(diagrama) = documento.diagrama() else { return };
         let projecao = diagrama.projecao();
@@ -246,14 +277,7 @@ impl VisaoDoDiagrama {
                     Some(chave) => format!("{chave}: {valor}"),
                     None => valor,
                 };
-                let tipo = match projecao.conteudo().item(item).tipo {
-                    Tipo::Objeto => t!("tipo.objeto"),
-                    Tipo::Array => t!("tipo.array"),
-                    Tipo::Texto => t!("tipo.texto"),
-                    Tipo::Numero => t!("tipo.numero"),
-                    Tipo::Booleano => t!("tipo.booleano"),
-                    Tipo::Nulo => t!("tipo.nulo"),
-                };
+                let tipo = nome_do_tipo(projecao.conteudo().item(item).tipo);
                 let (posicao, total) = (campo - campos.start + 1, campos.len());
                 t!("diagrama.campo", valor = valor, tipo = tipo, posicao = posicao, total = total)
                     .to_string()
@@ -328,7 +352,10 @@ impl VisaoDoDiagrama {
     /// Teclas úteis para o que está selecionado.
     pub(super) fn dicas(&self, cx: &App) -> impl IntoElement + use<> {
         let selecao = self.documento.read(cx).selecao();
-        let dica = match self.alvo(cx) {
+        let alvo = self.alvo(cx);
+        let bloqueio = self.bloqueio(cx).filter(|_| matches!(alvo, Some((_, Alvo::Campo(_)))));
+        let dica = match alvo {
+            _ if bloqueio.is_some() => bloqueio.unwrap_or_default().to_string().into(),
             None if selecao.is_empty() => t!("diagrama.dicas_sem_selecao"),
             None => t!("diagrama.dicas_de_varios", quantos = selecao.len()),
             Some((_, Alvo::No(_))) => t!("diagrama.dicas_do_no"),
@@ -357,4 +384,16 @@ impl VisaoDoDiagrama {
             .text_color(tema.muted_foreground)
             .child(dica.to_string())
     }
+}
+
+pub(super) fn nome_do_tipo(tipo: Tipo) -> SharedString {
+    match tipo {
+        Tipo::Objeto => t!("tipo.objeto"),
+        Tipo::Array => t!("tipo.array"),
+        Tipo::Texto => t!("tipo.texto"),
+        Tipo::Numero => t!("tipo.numero"),
+        Tipo::Booleano => t!("tipo.booleano"),
+        Tipo::Nulo => t!("tipo.nulo"),
+    }
+    .into()
 }

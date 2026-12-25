@@ -201,7 +201,7 @@ impl Documento {
                 let mudanca =
                     Mudanca::nova(troca.start_byte, troca.old_end_byte, troca.new_end_byte);
                 // A do Diagrama também diz para onde foi cada item.
-                edicao.filter(|edicao| edicao.mesmo_trecho(mudanca)).unwrap_or(mudanca)
+                edicao.clone().filter(|edicao| edicao.mesmo_trecho(&mudanca)).unwrap_or(mudanca)
             }));
             documento.texto_mudou(cx);
         });
@@ -264,6 +264,11 @@ impl Documento {
             Some(caminho) => nome_de(caminho),
             None => t!("documento.sem_titulo", numero = self.origem.numero).into(),
         }
+    }
+
+    /// Número de mudanças no Texto até agora.
+    pub fn versao(&self) -> u64 {
+        self.versao
     }
 
     /// O Texto tem algo que não está no arquivo, ou o arquivo não existe mais.
@@ -596,6 +601,10 @@ impl Documento {
             let antigo = anterior.as_ref().map(|anterior| anterior.projecao().conteudo());
             let acompanhar = |alvo: &Alvo| alvo.acompanhar(antigo?, &conteudo, &mudancas);
             self.selecao = self.selecao.iter().filter_map(acompanhar).collect();
+            if let Some(diagrama) = &self.diagrama {
+                let no_lugar = |alvo: &mut Alvo| *alvo = alvo.no_lugar(diagrama.projecao());
+                self.selecao.iter_mut().for_each(no_lugar);
+            }
             self.mostrar_analise(Ok(conteudo));
             self.destacar(cx);
         }

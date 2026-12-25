@@ -200,6 +200,12 @@ impl Janela {
     }
 
     fn ativar(&mut self, indice: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if indice != self.ativa {
+            let anterior = self.abas.get(self.ativa).map(|aba| aba.diagrama.clone());
+            if let Some(anterior) = anterior {
+                anterior.update(cx, |diagrama, cx| diagrama.tirar_aviso(window, cx));
+            }
+        }
         self.ativa = indice;
         self.rolagem_das_abas.scroll_to_item(indice);
         let texto = self.documento().read(cx).texto().clone();
@@ -263,6 +269,7 @@ impl Janela {
             return;
         };
         let aba = self.abas.remove(indice);
+        aba.diagrama.update(cx, |diagrama, cx| diagrama.tirar_aviso(window, cx));
         self.apagar_rascunho(&aba.documento, cx);
         if self.abas.is_empty() {
             self.abas.push(Aba::nova(1, window, cx));

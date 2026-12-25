@@ -70,6 +70,17 @@ impl Alvo {
         })
     }
 
+    /// O alvo que mostra o mesmo item, se uma edição fez o seu Nó virar Campo ou o contrário.
+    pub fn no_lugar(self, projecao: &Projecao) -> Self {
+        let outro = match self {
+            Self::No(item) => Self::Campo(item),
+            Self::Campo(item) => Self::No(item),
+            Self::Mais(_) => return self,
+        };
+        let trocou = self.posicao(projecao).is_none() && outro.posicao(projecao).is_some();
+        if trocou { outro } else { self }
+    }
+
     /// O alvo vizinho. Ausente se não há nada nessa direção.
     pub fn vizinho(self, projecao: &Projecao, direcao: Direcao) -> Option<Self> {
         let (no, campo) = self.posicao(projecao)?;

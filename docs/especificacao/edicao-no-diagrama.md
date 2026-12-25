@@ -18,7 +18,7 @@ Teclas em [Acessibilidade e atalhos](./acessibilidade-e-atalhos.md#atalhos).
 
 ## Ações
 
-Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho fixo em qualquer zoom. O botão direito abre um menu com todas as ações e seus atalhos.
+Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho fixo em qualquer zoom. Ela fica à direita do Nó, na altura da linha selecionada; sem espaço ali, acima ou abaixo da linha. Só mostra os botões que servem para a Seleção, e some com vários selecionados. O botão direito abre um menu com todas as ações e seus atalhos. Ele seleciona o que está sob o ponteiro, mas mantém uma Seleção múltipla que já o contém.
 
 ## Edição no lugar
 
@@ -26,14 +26,17 @@ Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho f
 - `Enter` na chave confirma e passa ao valor. `Enter` no valor confirma. `Esc` cancela. Um clique fora também confirma, mas descarta o que não pode ser gravado.
 - Um texto com metade de um par substituto (`\ud800`) não é editável no Diagrama, porque ela se perderia. Ele é editado no Texto.
 - **O tipo se mantém.** Texto ganha aspas e escapes automáticos. Em número, só um número JSON válido é aceito, gravado como foi digitado; se for inválido, o erro aparece no próprio Campo e a edição não confirma.
-- **Texto longo:** a caixa cresce até cerca de 10 linhas e depois rola, sobrepondo os Campos de baixo sem refazer o layout. `Shift+Enter` insere uma quebra de linha, gravada como `\n`.
+- **Texto longo:** a caixa cresce até cerca de 10 linhas e depois rola, sobrepondo os Campos de baixo sem refazer o layout. Perto da borda de baixo, ela cresce para cima. `Shift+Enter` insere uma quebra de linha, gravada como `\n`.
 - **Chaves:** uma chave igual a outra do mesmo objeto é recusada, com mensagem no Campo e a edição aberta. A chave vazia `""` é aceita. Duplicadas vindas do Texto são preservadas, e uma delas pode ser renomeada para um nome livre. O índice de um item em **Nó de lista** não é editável.
 
 ## Troca de tipo
 
 - **Sem perda,** converte direto: `"42"` vira `42`, `true` vira `"true"`.
-- **Com perda,** o valor vira o padrão do novo tipo (`""`, `0`, `false`, `null`, `{}`, `[]`), e um aviso não bloqueante diz o que se perdeu e oferece "Desfazer".
+- **Valor vazio** (`null`, `""`, `{}` e `[]`) vira o padrão do novo tipo, sem aviso: não há o que perder. O texto `"null"` vira `null`.
+- **Com perda,** o valor vira o padrão do novo tipo (`""`, `0`, `false`, `null`, `{}`, `[]`), e um aviso não bloqueante diz o que se perdeu e oferece "Desfazer". Ele some em 5 segundos, na próxima mudança do Texto ou ao trocar de aba.
 - **Objeto para array** mantém os valores em ordem e perde as chaves, com aviso.
+- Entre objeto e array, os comentários ficam, e o que estava recolhido continua assim.
+- Também vale com um Nó selecionado. Se ele deixa de existir, a Seleção passa ao Campo do mesmo valor.
 - **Array para objeto** usa as chaves `"0"`, `"1"`, … sem perda.
 
 ## Inserir

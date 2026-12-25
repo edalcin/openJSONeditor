@@ -360,6 +360,27 @@ diagrama:
   desligado:
     pt-BR: "Diagrama desligado: o Documento tem %{motivo}."
     en: "Diagram off: the document has %{motivo}."
+  menu:
+    pt-BR: "Menu do Diagrama"
+    en: "Diagram menu"
+  acoes:
+    pt-BR: "Ações da Seleção"
+    en: "Selection actions"
+  recolher:
+    pt-BR: "Recolher"
+    en: "Collapse"
+  expandir:
+    pt-BR: "Expandir"
+    en: "Expand"
+  mostrar_mais:
+    pt-BR: "Mostrar mais"
+    en: "Show more"
+  enquadrar:
+    pt-BR: "Enquadrar tudo"
+    en: "Fit all"
+  zoom_padrao:
+    pt-BR: "Zoom de 100%"
+    en: "Zoom to 100%"
   gerar_mesmo_assim:
     pt-BR: "Gerar mesmo assim"
     en: "Generate anyway"
@@ -376,11 +397,11 @@ diagrama:
     pt-BR: "↓ primeiro Campo · ← Campo pai · Esc limpa"
     en: "↓ first field · ← parent field · Esc clears"
   dicas_do_valor:
-    pt-BR: "↑ ↓ Campos · ← Campo pai · Enter edita · Esc sobe"
-    en: "↑ ↓ fields · ← parent field · Enter edits · Esc goes up"
+    pt-BR: "↑ ↓ Campos · ← Campo pai · F2 edita a chave · Enter edita o valor · Esc sobe"
+    en: "↑ ↓ fields · ← parent field · F2 edits key · Enter edits value · Esc goes up"
   dicas_do_grupo:
-    pt-BR: "↑ ↓ Campos · → entra · ← Campo pai · Espaço recolhe ou expande · Esc sobe"
-    en: "↑ ↓ fields · → enters · ← parent field · Space collapses or expands · Esc goes up"
+    pt-BR: "↑ ↓ Campos · → entra · ← Campo pai · Espaço recolhe ou expande · F2 edita a chave · Esc sobe"
+    en: "↑ ↓ fields · → enters · ← parent field · Space collapses or expands · F2 edits key · Esc goes up"
   dicas_do_lote:
     pt-BR: "Espaço ou Enter mostra mais · ↑ ↓ Campos · Esc limpa"
     en: "Space or Enter shows more · ↑ ↓ fields · Esc clears"
@@ -425,6 +446,42 @@ diagrama:
       pt-BR: "mais {n} itens ▸"
       en: "{n} more items ▸"
 edicao:
+  chave:
+    pt-BR: "Chave"
+    en: "Key"
+  editar_chave:
+    pt-BR: "Editar chave"
+    en: "Edit key"
+  editar_valor:
+    pt-BR: "Editar valor"
+    en: "Edit value"
+  trocar_tipo:
+    pt-BR: "Trocar tipo"
+    en: "Change type"
+  mais:
+    pt-BR: "Mais ações"
+    en: "More actions"
+  corrija:
+    pt-BR: "Corrija o Erro na linha %{linha}"
+    en: "Fix the error on line %{linha}"
+  desfazer:
+    pt-BR: "Desfazer"
+    en: "Undo"
+  perdeu_valor:
+    pt-BR: "O valor %{valor} foi perdido na troca de tipo."
+    en: "The value %{valor} was lost when changing the type."
+  perdeu_chave:
+    pt-BR: "A chave do objeto foi perdida na troca de tipo."
+    en: "The object key was lost when changing the type."
+  perdeu_chaves:
+    pt-BR: "As %{quantas} chaves do objeto foram perdidas na troca de tipo."
+    en: "The %{quantas} object keys were lost when changing the type."
+  perdeu_item:
+    pt-BR: "Um item foi perdido na troca de tipo."
+    en: "One item was lost when changing the type."
+  perdeu_itens:
+    pt-BR: "%{quantos} itens foram perdidos na troca de tipo."
+    en: "%{quantos} items were lost when changing the type."
   valor:
     pt-BR: "Valor"
     en: "Value"

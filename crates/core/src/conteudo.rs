@@ -1,7 +1,10 @@
 //! Última versão sem Erro de um Documento, e como reconhecer nela os itens de outra versão.
 
 use crate::analise::{Aviso, Estrutura, Falha, Item, Tipo, analisar, caracteres, sem_escapes};
-use std::{borrow::Cow, sync::atomic::AtomicBool};
+use std::{
+    borrow::Cow,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 /// Texto sem Erro, com a sua estrutura.
 #[derive(Debug, Default)]
@@ -63,6 +66,14 @@ impl Conteudo {
         }
     }
 
+    /// Chave como o usuário a edita, sem aspas nem escapes.
+    ///
+    /// Ausente se o item não está em um objeto, ou se ela tem metade de um par substituto, que se
+    /// perderia ao ser escrita de novo.
+    pub fn chave_editavel(&self, indice: usize) -> Option<String> {
+        String::from_utf8(self.chave_para_comparar(indice)?.into_owned()).ok()
+    }
+
     /// Compara a chave do item com um texto sem escapes.
     pub(crate) fn chave_igual(&self, indice: usize, chave: &str) -> bool {
         self.chave_para_comparar(indice).is_some_and(|atual| *atual == *chave.as_bytes())
@@ -115,13 +126,13 @@ enum Passo<'a> {
 }
 
 /// Troca de um trecho do Texto, em bytes UTF-8.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mudanca {
     inicio: usize,
     fim_antigo: usize,
     fim_novo: usize,
     /// Partes do trecho que continuam no novo. Ausente se não se sabe quais são.
-    blocos: Option<[Bloco; 2]>,
+    blocos: Option<Arc<[Bloco]>>,
 }
 
 /// Parte de um trecho trocado que continua no Texto, talvez em outro lugar.
@@ -150,38 +161,39 @@ impl Mudanca {
         inicio: usize,
         fim_antigo: usize,
         fim_novo: usize,
-        blocos: [Bloco; 2],
+        blocos: Arc<[Bloco]>,
     ) -> Self {
         Self { inicio, fim_antigo, fim_novo, blocos: Some(blocos) }
     }
 
     /// Informa se as duas trocam o mesmo trecho por outro do mesmo tamanho.
-    pub fn mesmo_trecho(self, outra: Self) -> bool {
-        Self { blocos: None, ..self } == Self { blocos: None, ..outra }
+    pub fn mesmo_trecho(&self, outra: &Self) -> bool {
+        let trecho = |mudanca: &Self| (mudanca.inicio, mudanca.fim_antigo, mudanca.fim_novo);
+        trecho(self) == trecho(outra)
     }
 
     /// Nova posição de um byte do Texto.
-    fn mover(self, posicao: usize) -> Result<usize, Perda> {
+    fn mover(&self, posicao: usize) -> Result<usize, Perda> {
         if posicao < self.inicio {
             return Ok(posicao);
         }
         if posicao >= self.fim_antigo {
             return Ok(posicao - self.fim_antigo + self.fim_novo);
         }
-        let blocos = self.blocos.ok_or(Perda::Reescrita)?;
+        let blocos = self.blocos.as_ref().ok_or(Perda::Reescrita)?;
         let bloco = blocos
-            .into_iter()
+            .iter()
             .find(|bloco| (bloco.antes..bloco.antes + bloco.tamanho).contains(&posicao));
         bloco.map(|bloco| posicao - bloco.antes + bloco.depois).ok_or(Perda::Removida)
     }
 
-    fn invertida(self) -> Self {
-        let inverter = |bloco: Bloco| Bloco { antes: bloco.depois, depois: bloco.antes, ..bloco };
+    fn invertida(&self) -> Self {
+        let inverter = |bloco: &Bloco| Bloco { antes: bloco.depois, depois: bloco.antes, ..*bloco };
         Self {
             inicio: self.inicio,
             fim_antigo: self.fim_novo,
             fim_novo: self.fim_antigo,
-            blocos: self.blocos.map(|blocos| blocos.map(inverter)),
+            blocos: self.blocos.as_ref().map(|blocos| blocos.iter().map(inverter).collect()),
         }
     }
 }
@@ -196,7 +208,7 @@ pub fn acompanhar(
     novo: &Conteudo,
     mudancas: &[Mudanca],
 ) -> Option<usize> {
-    seguir(indice, antigo, novo, mudancas.iter().copied())
+    seguir(indice, antigo, novo, mudancas.iter().cloned())
 }
 
 /// Item de `antigo` que veio a ser o item `indice` de `novo`. Inverso de [`acompanhar`].

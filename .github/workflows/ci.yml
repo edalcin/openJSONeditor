@@ -68,7 +68,7 @@ jobs:
       - run: cargo build --locked --release
         env:
           LICENCAS_DE_TERCEIROS: ${{ github.workspace }}\target\licencas.txt
-      - name: Confere o tamanho do executável, de até 30 MB
+      - name: Confere o tamanho do executável, de até 35 MB
         shell: bash
         run: |
           tamanho=$(stat -c %s target/release/openJSONeditor.exe)

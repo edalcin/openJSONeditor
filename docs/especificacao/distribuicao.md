@@ -46,7 +46,7 @@ GitHub Actions:
 
 ## Limite de tamanho
 
-Executável de até 35 MB. Passar disso reabre a discussão. O limite era de 30 MB até a `0.1.3`: a fluidez pesa mais que o tamanho, e compilar as dependências com `opt-level = "s"`, que o reduz a 23 MB, fica como reserva. O número de crates é acompanhado, sem teto.
+Executável de até 35 MB. Passar disso reabre a discussão. O limite era de 30 MB até a `0.1.2`: a fluidez pesa mais que o tamanho, e compilar as dependências com `opt-level = "s"`, que o reduz a 23 MB, fica como reserva. O número de crates é acompanhado, sem teto.
 
 ## Histórico
 

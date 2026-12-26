@@ -69,6 +69,15 @@ Clique em uma caixa ou linha do diagrama: o trecho é destacado no texto, e os r
   </tr>
 </table>
 
+### Diagrama e árvore lado a lado
+
+O botão **Árvore** mostra o documento também em linhas que se expandem e recolhem, ao lado do diagrama ou no lugar dele, e o arranjo volta ao reabrir o arquivo. O que você seleciona em um aparece no outro e no texto, e as ações de edição são as mesmas.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/arvore-escuro.png">
+  <img src="docs/imagens/arvore-claro.png" alt="Texto, diagrama e árvore lado a lado, com o mesmo campo selecionado nos três">
+</picture>
+
 ### Busca por texto ou por caminho
 
 <kbd>Ctrl</kbd>+<kbd>F</kbd> no diagrama procura em chaves e valores, sem diferenciar maiúsculas nem acentos. Um termo começado por `$` é um caminho, como `$.especies[*].nome` ou `$..lat`. Ramos recolhidos mostram quantos resultados escondem.
@@ -167,6 +176,8 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Mover a vista | arrastar, roda do mouse ou setas sem seleção |
 | | Zoom | <kbd>Ctrl</kbd>+roda, <kbd>Ctrl</kbd>+<kbd>+</kbd> e <kbd>Ctrl</kbd>+<kbd>-</kbd> |
 | | Zoom de 100%; enquadrar tudo | <kbd>Ctrl</kbd>+<kbd>0</kbd>; <kbd>Ctrl</kbd>+<kbd>9</kbd> |
+| Árvore | Recolher ou ir ao item de cima; expandir ou entrar | <kbd>←</kbd>; <kbd>→</kbd> |
+| | Editar, inserir, mover, copiar e apagar | os mesmos do diagrama |
 
 ## Como funciona por dentro
 
@@ -247,7 +258,8 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 **Marco 2: Paridade (`1.0.0`)**
 
 - [x] [Ocultar campos](https://github.com/edalcin/openJSONeditor/issues/44)
-- [ ] Visões em [árvore](https://github.com/edalcin/openJSONeditor/issues/45) e em [tabela](https://github.com/edalcin/openJSONeditor/issues/46)
+- [x] [Visão em árvore](https://github.com/edalcin/openJSONeditor/issues/45)
+- [ ] [Visão em tabela](https://github.com/edalcin/openJSONeditor/issues/46)
 - [ ] [Validação](https://github.com/edalcin/openJSONeditor/issues/47) e [geração](https://github.com/edalcin/openJSONeditor/issues/48) de JSON Schema
 
 Fora da primeira versão: outros formatos, recursos de nuvem, Linux e macOS.

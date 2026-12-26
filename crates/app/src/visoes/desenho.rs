@@ -1,6 +1,6 @@
 //! Desenho da parte visível do Diagrama.
 
-use super::Vista;
+use super::diagrama::Vista;
 use crate::tema::CoresDoDiagrama;
 use gpui_kit::*;
 use openjsoneditor_core::{

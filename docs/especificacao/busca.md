@@ -1,7 +1,7 @@
 ---
 type: Specification
 title: Busca
-description: Busca e substituição no Texto e busca de Campos no Diagrama por trecho ou caminho.
+description: Busca e substituição no Texto e busca de Campos no Diagrama e na Árvore por trecho ou caminho.
 tags: [especificacao, marco-1, busca]
 ---
 
@@ -17,7 +17,9 @@ tags: [especificacao, marco-1, busca]
 - `Ctrl+H` substitui um ou todos, cada comando em um só passo do desfazer. Só o Texto substitui.
 - Funciona normalmente com **Erro**.
 
-## No Diagrama
+## No Diagrama e na Árvore
+
+É uma busca só, com o mesmo termo e os mesmos resultados. O painel abre na **Visão** com foco, e os resultados são destacados nas duas.
 
 ### Comparação
 
@@ -29,13 +31,13 @@ tags: [especificacao, marco-1, busca]
 
 ### Resultados
 
-- Painel no alto do Diagrama, com a caixa, a contagem, "Resultado anterior", "Próximo resultado", "Fechar" e a lista. Um resultado nunca fica atrás dele.
+- Painel no alto da Visão, com a caixa, a contagem, "Resultado anterior", "Próximo resultado", "Fechar" e a lista. Um resultado nunca fica atrás dele: na **Árvore**, as linhas começam abaixo do painel.
 - Lista rolável com contagem ("3 de 27"), caminho e valor, na ordem do **Documento**. O caminho aparece com pontos (`$.itens[1].nome`), e o longo perde o começo. Clicar vai direto ao resultado.
-- No Diagrama, o resultado tem fundo amarelo e uma faixa na borda esquerda. De longe, quando o texto não é desenhado, sobra uma marca.
+- O resultado tem fundo amarelo e uma faixa na borda esquerda. No Diagrama visto de longe, quando o texto não é desenhado, sobra uma marca.
 - Digitar só destaca, com a procura em segundo plano. A vista se move no primeiro `Enter`, para o primeiro resultado depois da **Seleção**. No fim, dá a volta.
 - O Campo recolhido, a linha do **Lote** ou a dos **Campos ocultos** mostra quantos resultados esconde. Ir até um resultado abre só o caminho até ele, que continua aberto depois.
 - Um **Campo oculto** aparece na lista com uma marca. Ir até ele o destaca no Texto e leva ao **Nó** pai, à linha "N Campos ocultos".
-- Ir até um resultado o seleciona, e o Texto acompanha. Com a busca aberta, nada esmaece. `Esc`, na caixa ou no Diagrama, fecha a busca e mantém o Campo selecionado.
+- Ir até um resultado o seleciona, e o Texto acompanha. Com a busca aberta, nada esmaece. `Esc`, na caixa ou na Visão, fecha a busca e mantém o Campo selecionado.
 - Se o Documento muda com a busca aberta, os resultados se atualizam, e o atual é mantido se ainda existir.
 - O termo é guardado por aba até fechá-la e vem selecionado ao reabrir a caixa. Não vai para o perfil.
 
@@ -46,7 +48,7 @@ tags: [especificacao, marco-1, busca]
 
 ## Marco 2
 
-A mesma busca de Campos vale para a **Árvore** e a **Tabela**.
+A mesma busca de Campos vale para a **Tabela**.
 
 ## Histórico
 

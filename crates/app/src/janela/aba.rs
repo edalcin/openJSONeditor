@@ -3,31 +3,32 @@
 use super::{Janela, busca_do_texto::BuscaDoTexto};
 use crate::{
     barra_de_estado::BarraDeEstado,
-    diagrama::VisaoDoDiagrama,
     documento::{Documento, NoDisco, Origem, TAMANHO_GRANDE},
+    visoes::{Visao, Visoes},
 };
 use gpui_kit::{component::input::EditorState, *};
-use openjsoneditor_core::projecao::ChavesOcultas;
+use openjsoneditor_core::{perfil::Arranjo, projecao::ChavesOcultas};
 use rust_i18n::t;
 use std::rc::Rc;
 
 /// Conteúdo de um Documento novo.
-const DOCUMENTO_NOVO: &str = "{}";
+pub(super) const DOCUMENTO_NOVO: &str = "{}";
 
 pub(super) struct Aba {
     pub(super) documento: Entity<Documento>,
-    pub(super) diagrama: Entity<VisaoDoDiagrama>,
+    pub(super) visoes: Entity<Visoes>,
     pub(super) barra_de_estado: Entity<BarraDeEstado>,
     pub(super) busca_do_texto: Entity<BuscaDoTexto>,
-    _assinaturas: [Subscription; 3],
+    _assinaturas: [Subscription; 4],
 }
 
-/// Como o Diagrama estava da última vez.
+/// Como as Visões estavam da última vez.
 #[derive(Default)]
 pub(super) struct Vista {
-    /// No formato de [`VisaoDoDiagrama::vista`].
+    /// No formato de [`Visoes::vista`].
     pub(super) lugar: Option<[f64; 3]>,
     pub(super) ocultas: ChavesOcultas,
+    pub(super) arranjo: Arranjo,
 }
 
 impl Aba {
@@ -50,7 +51,7 @@ impl Aba {
         window: &mut Window,
         cx: &mut Context<Janela>,
     ) -> Self {
-        let Vista { lugar, ocultas } = vista;
+        let Vista { lugar, ocultas, arranjo } = vista;
         // A árvore de sintaxe ocuparia gigabytes.
         let sem_cores = conteudo.len() > TAMANHO_GRANDE;
         let texto = cx.new(|cx| {
@@ -72,21 +73,23 @@ impl Aba {
         let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
             janela.atualizar_titulo(window, cx);
         });
-        let diagrama = cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), lugar, window, cx));
+        let visoes = cx.new(|cx| Visoes::novas(documento.clone(), lugar, arranjo, window, cx));
         let foco = documento.read(cx).texto().focus_handle(cx);
         let no_texto = cx.on_focus_in(&foco, window, |janela, _, cx| {
-            janela.no_diagrama = false;
+            janela.nas_visoes = false;
             // Em uma aba nova, só agora o contorno da área pode aparecer.
             cx.notify();
         });
-        let foco = diagrama.read(cx).foco_do_painel().clone();
-        let no_diagrama = cx.on_focus_in(&foco, window, |janela, _, _| janela.no_diagrama = true);
+        let [no_diagrama, na_arvore] = [Visao::Diagrama, Visao::Arvore].map(|visao| {
+            let foco = visoes.read(cx).foco_do_painel(visao).clone();
+            cx.on_focus_in(&foco, window, |janela, _, _| janela.nas_visoes = true)
+        });
         Self {
-            diagrama,
+            visoes,
             barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
             busca_do_texto,
             documento,
-            _assinaturas: [mudancas, no_texto, no_diagrama],
+            _assinaturas: [mudancas, no_texto, no_diagrama, na_arvore],
         }
     }
 }

@@ -112,7 +112,11 @@ impl Janela {
                         Ok(_) if janela.ativar_arquivo(&identidade, window, cx) => {}
                         Ok((lido, versao)) => {
                             janela.registrar_recente(&caminho, cx);
-                            let ocultas = janela.perfil.ocultos().do_arquivo(&caminho);
+                            let vista = Vista {
+                                lugar: None,
+                                ocultas: janela.perfil.ocultos().do_arquivo(&caminho),
+                                arranjo: janela.perfil.arranjos().do_arquivo(&caminho),
+                            };
                             let origem = Origem {
                                 arquivo: Some((caminho, identidade)),
                                 numero: 1,
@@ -120,13 +124,7 @@ impl Janela {
                                 base: Some(versao),
                                 rascunho: None,
                             };
-                            let aba = Aba::com(
-                                lido.texto,
-                                origem,
-                                Vista { lugar: None, ocultas },
-                                window,
-                                cx,
-                            );
+                            let aba = Aba::com(lido.texto, origem, vista, window, cx);
                             janela.mostrar(aba, window, cx);
                         }
                         Err(falha) => {

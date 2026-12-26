@@ -1,6 +1,6 @@
-//! Edição de uma chave ou de um valor no lugar em que aparece no Diagrama.
+//! Edição de uma chave ou de um valor no lugar em que aparece na Visão.
 
-use super::{Revelar, VisaoDoDiagrama, desenho::ZOOM_DO_TEXTO};
+use super::{Visao, Visoes, desenho::ZOOM_DO_TEXTO, diagrama::Revelar};
 use crate::{
     documento::{DiagramaTrocado, FalhaAoEditar},
     tema::CoresDoDiagrama,
@@ -32,7 +32,7 @@ const LARGURA_MINIMA_DA_CHAVE: f64 = 140.;
 /// Até quantas linhas a caixa cresce antes de rolar.
 const LINHAS_DA_CAIXA: usize = 10;
 /// Quanto da chave de um Campo novo aparece enquanto se digita o valor, em caracteres.
-const CHAVE_MOSTRADA: usize = 18;
+pub(super) const CHAVE_MOSTRADA: usize = 18;
 /// Borda e margem interna da caixa, que ficam à esquerda do valor.
 const RECUO_DA_CAIXA: f64 = 5.;
 /// A caixa não encolhe com o zoom abaixo disto, para continuar legível.
@@ -62,7 +62,7 @@ pub(super) enum Onde {
     Dentro,
 }
 
-/// Campo que só existe no Diagrama até ser confirmado.
+/// Campo que só existe na Visão até ser confirmado.
 #[derive(Clone)]
 struct Novo {
     lugar: Lugar,
@@ -78,7 +78,26 @@ enum Editado {
     Novo(Novo),
 }
 
+/// Onde a caixa se abre na Visão, em pixels da tela.
+struct Abertura {
+    topo: f64,
+    altura_da_linha: f64,
+    /// Linhas que o texto já ocupa.
+    exibidas: usize,
+}
+
+/// Onde a caixa aberta é desenhada na Visão, em pixels da tela.
+struct Medidas {
+    esquerda: f64,
+    topo: f64,
+    largura: f64,
+    zoom: f64,
+    /// Linhas que ela cobre.
+    linhas: usize,
+}
+
 pub(super) struct Edicao {
+    visao: Visao,
     editado: Editado,
     parte: Parte,
     original: String,
@@ -89,7 +108,7 @@ pub(super) struct Edicao {
     _eventos: Subscription,
 }
 
-impl VisaoDoDiagrama {
+impl Visoes {
     /// Abre a edição da chave ou do valor simples que está no ponto.
     pub(super) fn editar_em(
         &mut self,
@@ -127,35 +146,52 @@ impl VisaoDoDiagrama {
             Parte::Valor => conteudo.valor_editavel(item),
         };
         let Some(original) = original else { return };
-        let Some((no, campo)) = diagrama.projecao().campo_do_item(item) else { return };
-        let exibidas = match parte {
-            Parte::Chave => 1,
-            Parte::Valor => diagrama.exibido(no, campo).valor.len().max(1),
+        let abertura = match self.em_uso() {
+            Visao::Arvore => self.abertura_na_arvore(item),
+            Visao::Diagrama => diagrama.projecao().campo_do_item(item).map(|(no, campo)| {
+                let exibidas = match parte {
+                    Parte::Chave => 1,
+                    Parte::Valor => diagrama.exibido(no, campo).valor.len().max(1),
+                };
+                self.abertura_no_diagrama(diagrama.topo_do_campo(no, campo), exibidas)
+            }),
         };
-        let topo = diagrama.topo_do_campo(no, campo);
-        self.abrir_caixa(Editado::Item(item), parte, original, (topo, exibidas), window, cx);
+        let Some(abertura) = abertura else { return };
+        self.abrir_caixa(Editado::Item(item), parte, original, abertura, window, cx);
     }
 
-    /// Abre a caixa sobre as linhas exibidas a partir de `topo`, no Diagrama.
+    fn abertura_no_diagrama(&self, topo: f64, exibidas: usize) -> Abertura {
+        let (y, zoom) = self.vista.map_or((0., 1.), |vista| (vista.y, vista.zoom));
+        Abertura {
+            topo: (topo - y) * zoom,
+            altura_da_linha: ALTURA_DA_LINHA * zoom_da_caixa(zoom),
+            exibidas,
+        }
+    }
+
+    fn abertura_na_arvore(&self, item: usize) -> Option<Abertura> {
+        let lugar = self.lugar_na_arvore(item)?;
+        Some(Abertura { topo: lugar.y, altura_da_linha: ALTURA_DA_LINHA, exibidas: 1 })
+    }
+
+    /// Abre a caixa sobre as linhas já exibidas.
     fn abrir_caixa(
         &mut self,
         editado: Editado,
         parte: Parte,
         original: String,
-        (topo, exibidas): (f64, usize),
+        Abertura { topo, altura_da_linha, exibidas }: Abertura,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         // Perto da borda de baixo, a caixa cresce para cima, para não sair da vista.
-        let (acima, abaixo) = self.vista.map_or((0., 0.), |vista| {
-            let linha = ALTURA_DA_LINHA * zoom_da_caixa(vista.zoom);
-            let topo = (topo - vista.y) * vista.zoom;
-            let abaixo = (self.area.size.height.to_f64() - topo) / linha;
-            (topo / linha + exibidas as f64, abaixo)
-        });
+        let visao = self.em_uso();
+        let altura = self.area_da_visao(visao).size.height.to_f64();
+        let acima = topo / altura_da_linha + exibidas as f64;
+        let abaixo = (altura - topo) / altura_da_linha;
         let para_cima = abaixo < LINHAS_DA_CAIXA as f64 && acima > abaixo;
         let cabem = if para_cima { acima } else { abaixo };
-        let maximo = LINHAS_DA_CAIXA.min(cabem as usize).max(exibidas);
+        let maximo = LINHAS_DA_CAIXA.min(cabem.max(0.) as usize).max(exibidas);
 
         let caixa = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -185,6 +221,7 @@ impl VisaoDoDiagrama {
                 _ => {}
             });
         self.edicao = Some(Edicao {
+            visao,
             editado,
             parte,
             original,
@@ -196,49 +233,31 @@ impl VisaoDoDiagrama {
         cx.notify();
     }
 
-    /// O que se pode inserir em relação ao alvo: o lugar no Documento, o Nó e o Campo antes do qual a
-    /// linha aparece.
+    /// O que se pode inserir em relação ao alvo, na Visão das ações.
     pub(super) fn lugar_do_novo(
+        &self,
         diagrama: &Diagrama,
         alvo: Alvo,
         onde: Onde,
-    ) -> Option<(Lugar, usize, usize)> {
-        let projecao = diagrama.projecao();
+    ) -> Option<Lugar> {
+        let conteudo = diagrama.projecao().conteudo();
         let item = alvo.item();
-        let da_linha = projecao.campo_do_item(item);
-        match (alvo, onde) {
+        let lugar = match (alvo, onde) {
             (Alvo::Mais(_) | Alvo::Ocultos(_), _) | (Alvo::No(_), Onde::Antes | Onde::Depois) => {
-                None
+                return None;
             }
-            (_, Onde::Dentro) => {
-                let tipo = projecao.conteudo().item(item).tipo;
-                if !matches!(tipo, Tipo::Objeto | Tipo::Array) {
-                    return None;
-                }
-                // Sem Nó próprio, a linha fica logo abaixo do Campo.
-                let (no, antes_de) = match projecao.no_do_item(item) {
-                    // A linha dos Campos ocultos continua no fim.
-                    Some(no) => {
-                        let campos = projecao.nos()[no].campos.clone();
-                        let ultima = campos.clone().next_back();
-                        let dos_ocultos = ultima.filter(|&campo| {
-                            matches!(projecao.campos()[campo].linha, Linha::Ocultos { .. })
-                        });
-                        (no, dos_ocultos.unwrap_or(campos.end))
-                    }
-                    None => da_linha.map(|(no, campo)| (no, campo + 1))?,
-                };
-                Some((Lugar::NoFim(item), no, antes_de))
-            }
+            (_, Onde::Dentro) => matches!(conteudo.item(item).tipo, Tipo::Objeto | Tipo::Array)
+                .then_some(Lugar::NoFim(item))?,
             (Alvo::Campo(_), onde) => {
-                projecao.conteudo().estrutura().pai(item)?;
-                let (no, campo) = da_linha?;
-                Some(match onde {
-                    Onde::Antes => (Lugar::Antes(item), no, campo),
-                    _ => (Lugar::Depois(item), no, campo + 1),
-                })
+                conteudo.estrutura().pai(item)?;
+                if onde == Onde::Antes { Lugar::Antes(item) } else { Lugar::Depois(item) }
             }
-        }
+        };
+        let cabe = match self.em_uso() {
+            Visao::Arvore => true,
+            Visao::Diagrama => vaga_no_diagrama(diagrama, lugar).is_some(),
+        };
+        cabe.then_some(lugar)
     }
 
     /// Abre uma linha provisória para um Campo novo, que só entra no Texto ao confirmar.
@@ -254,9 +273,7 @@ impl VisaoDoDiagrama {
             return;
         }
         let Some((diagrama, alvo)) = self.alvo(cx) else { return };
-        let Some((lugar, no, antes_de)) = Self::lugar_do_novo(&diagrama, alvo, onde) else {
-            return;
-        };
+        let Some(lugar) = self.lugar_do_novo(&diagrama, alvo, onde) else { return };
         let novo = Novo { lugar, novidade, chave: None };
         let em_objeto = em_objeto(diagrama.projecao().conteudo(), lugar);
         if !em_objeto && novidade != Novidade::Valor {
@@ -266,7 +283,13 @@ impl VisaoDoDiagrama {
             }
             return;
         }
-        self.documento.update(cx, |documento, cx| documento.abrir_vaga(no, antes_de, cx));
+        match self.em_uso() {
+            Visao::Arvore => self.abrir_vaga_na_arvore(lugar, cx),
+            Visao::Diagrama => {
+                let Some((no, antes_de)) = vaga_no_diagrama(&diagrama, lugar) else { return };
+                self.documento.update(cx, |documento, cx| documento.abrir_vaga(no, antes_de, cx));
+            }
+        }
         let parte = if em_objeto { Parte::Chave } else { Parte::Valor };
         self.abrir_caixa_do_novo(novo, parte, window, cx);
     }
@@ -278,6 +301,12 @@ impl VisaoDoDiagrama {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.em_uso() == Visao::Arvore {
+            let Some(topo) = self.mostrar_vaga_na_arvore(cx) else { return };
+            let abertura = Abertura { topo, altura_da_linha: ALTURA_DA_LINHA, exibidas: 1 };
+            let editado = Editado::Novo(novo);
+            return self.abrir_caixa(editado, parte, String::new(), abertura, window, cx);
+        }
         let vaga = self.documento.read(cx).diagrama().and_then(|diagrama| diagrama.vaga());
         let Some((_, vaga)) = vaga else { return };
         let visivel = self.vista.map(|vista| vista.visivel(self.area));
@@ -286,7 +315,8 @@ impl VisaoDoDiagrama {
         {
             self.mostrar(vaga, cx);
         }
-        self.abrir_caixa(Editado::Novo(novo), parte, String::new(), (vaga.y, 1), window, cx);
+        let abertura = self.abertura_no_diagrama(vaga.y, 1);
+        self.abrir_caixa(Editado::Novo(novo), parte, String::new(), abertura, window, cx);
     }
 
     /// Escreve o Campo novo no Texto, em um passo do desfazer.
@@ -323,7 +353,7 @@ impl VisaoDoDiagrama {
                 if !self.confirmar(item, cx, window) {
                     return;
                 }
-                window.focus(&self.foco, cx);
+                self.focar(window, cx);
                 if parte == Parte::Chave
                     && let Some(diagrama) = self.documento.read(cx).diagrama().cloned()
                 {
@@ -366,7 +396,7 @@ impl VisaoDoDiagrama {
             self.gravar_novo(&novo, chave, valor, window, cx)
         };
         match resultado {
-            Ok(()) => window.focus(&self.foco, cx),
+            Ok(()) => self.focar(window, cx),
             Err(falha) => self.mostrar_falha(falha, cx),
         }
     }
@@ -405,6 +435,7 @@ impl VisaoDoDiagrama {
     /// Fecha a edição sem gravar.
     fn fechar_edicao(&mut self, cx: &mut Context<Self>) {
         if let Some(Edicao { editado: Editado::Novo(_), .. }) = self.edicao.take() {
+            self.arvore.fechar_vaga();
             self.documento.update(cx, |documento, cx| documento.fechar_vaga(cx));
         }
         cx.notify();
@@ -462,6 +493,14 @@ impl VisaoDoDiagrama {
         }
     }
 
+    /// A chave já confirmada do Campo novo, enquanto se digita o valor.
+    pub(super) fn chave_do_novo(&self) -> Option<&str> {
+        match &self.edicao.as_ref()?.editado {
+            Editado::Novo(novo) => novo.chave.as_deref(),
+            Editado::Item(_) => None,
+        }
+    }
+
     /// O fundo do Campo novo, com a chave já confirmada.
     pub(super) fn linha_provisoria(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let (edicao, vista) = (self.edicao.as_ref()?, self.vista?);
@@ -490,8 +529,9 @@ impl VisaoDoDiagrama {
         )
     }
 
-    pub(super) fn campo_em_edicao(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let (edicao, vista) = (self.edicao.as_ref()?, self.vista?);
+    /// Onde a caixa fica no Diagrama.
+    fn medidas_no_diagrama(&self, edicao: &Edicao, cx: &App) -> Option<Medidas> {
+        let vista = self.vista?;
         let diagrama = self.documento.read(cx).diagrama()?;
         // Onde está a linha, quantas ela ocupa e onde o valor começa.
         let (no, topo, linhas, dos_valores) = match &edicao.editado {
@@ -511,29 +551,60 @@ impl VisaoDoDiagrama {
                 (no, vaga.y, 1, x_do_valor_novo(diagrama, no, novo))
             }
         };
-        let e_novo = matches!(edicao.editado, Editado::Novo(_));
         let caixa = diagrama.caixa(no);
         let margem = caixa.x + MARGEM;
-        let (x, largura, nome) = match edicao.parte {
-            Parte::Chave => {
-                let largura = (dos_valores - margem).max(LARGURA_MINIMA_DA_CHAVE);
-                let nome = if e_novo { t!("edicao.chave_nova") } else { t!("edicao.chave") };
-                (margem, largura, nome)
-            }
-            Parte::Valor => {
-                let nome = if e_novo { t!("edicao.valor_novo") } else { t!("edicao.valor") };
-                (dos_valores, (caixa.direita() - dos_valores).max(LARGURA_MINIMA), nome)
-            }
+        let (x, largura) = match edicao.parte {
+            Parte::Chave => (margem, (dos_valores - margem).max(LARGURA_MINIMA_DA_CHAVE)),
+            Parte::Valor => (dos_valores, (caixa.direita() - dos_valores).max(LARGURA_MINIMA)),
         };
-        let zoom = zoom_da_caixa(vista.zoom);
+        Some(Medidas {
+            esquerda: (x - vista.x) * vista.zoom,
+            topo: (topo - vista.y) * vista.zoom,
+            largura,
+            zoom: zoom_da_caixa(vista.zoom),
+            linhas,
+        })
+    }
+
+    /// Onde a caixa fica na Árvore.
+    fn medidas_na_arvore(&self, edicao: &Edicao) -> Option<Medidas> {
+        let (topo, da_chave, do_valor) = match &edicao.editado {
+            Editado::Item(item) => self.colunas_na_arvore(*item)?,
+            Editado::Novo(novo) => self.colunas_da_vaga(novo.chave.as_deref())?,
+        };
+        let livre = self.arvore.area.size.width.to_f64() - 2. * RECUO_DA_CAIXA;
+        let (esquerda, largura) = match edicao.parte {
+            Parte::Chave => (da_chave, (do_valor - da_chave).max(LARGURA_MINIMA_DA_CHAVE)),
+            Parte::Valor => (do_valor, (livre - do_valor).max(LARGURA_MINIMA)),
+        };
+        Some(Medidas { esquerda, topo, largura, zoom: 1., linhas: 1 })
+    }
+
+    pub(super) fn campo_em_edicao(
+        &self,
+        visao: Visao,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let edicao = self.edicao.as_ref().filter(|edicao| edicao.visao == visao)?;
+        let Medidas { esquerda, topo, largura, zoom, linhas } = match visao {
+            Visao::Diagrama => self.medidas_no_diagrama(edicao, cx)?,
+            Visao::Arvore => self.medidas_na_arvore(edicao)?,
+        };
+        let altura = self.area_da_visao(visao).size.height;
+        let nome = match (edicao.parte, &edicao.editado) {
+            (Parte::Chave, Editado::Novo(_)) => t!("edicao.chave_nova"),
+            (Parte::Chave, Editado::Item(_)) => t!("edicao.chave"),
+            (Parte::Valor, Editado::Novo(_)) => t!("edicao.valor_novo"),
+            (Parte::Valor, Editado::Item(_)) => t!("edicao.valor"),
+        };
         let medida = |valor: f64| px(valor as f32);
         let tema = cx.theme();
         Some(
             div()
                 .absolute()
-                .left(medida((x - vista.x) * vista.zoom - RECUO_DA_CAIXA))
+                .left(medida(esquerda - RECUO_DA_CAIXA))
                 .map(|lugar| {
-                    let topo = (topo - vista.y) * vista.zoom - 1.;
+                    let topo = topo - 1.;
                     if !edicao.para_cima {
                         return lugar.top(medida(topo));
                     }
@@ -542,7 +613,7 @@ impl VisaoDoDiagrama {
                         Parte::Valor => linhas,
                     };
                     let fim = topo + linhas as f64 * ALTURA_DA_LINHA * zoom + 2.;
-                    lugar.bottom(self.area.size.height - medida(fim))
+                    lugar.bottom(altura - medida(fim))
                 })
                 .w(medida(largura * zoom + RECUO_DA_CAIXA))
                 // Um clique na caixa não é um clique no Diagrama.
@@ -550,7 +621,7 @@ impl VisaoDoDiagrama {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_action(cx.listener(|visao, _: &Escape, window, cx| {
                     visao.fechar_edicao(cx);
-                    window.focus(&visao.foco, cx);
+                    visao.focar(window, cx);
                 }))
                 .child(
                     div()
@@ -587,6 +658,28 @@ impl VisaoDoDiagrama {
                         .child(LiveRegion::new("falha", motivo(falha)))
                 })),
         )
+    }
+}
+
+/// O Nó e o Campo antes do qual a linha de um item novo aparece no Diagrama.
+fn vaga_no_diagrama(diagrama: &Diagrama, lugar: Lugar) -> Option<(usize, usize)> {
+    let projecao = diagrama.projecao();
+    match lugar {
+        Lugar::Antes(item) => projecao.campo_do_item(item),
+        Lugar::Depois(item) => projecao.campo_do_item(item).map(|(no, campo)| (no, campo + 1)),
+        Lugar::NoFim(item) => match projecao.no_do_item(item) {
+            // A linha dos Campos ocultos continua no fim.
+            Some(no) => {
+                let campos = projecao.nos()[no].campos.clone();
+                let ultima = campos.clone().next_back();
+                let dos_ocultos = ultima.filter(|&campo| {
+                    matches!(projecao.campos()[campo].linha, Linha::Ocultos { .. })
+                });
+                Some((no, dos_ocultos.unwrap_or(campos.end)))
+            }
+            // Sem Nó próprio, a linha fica logo abaixo do Campo.
+            None => projecao.campo_do_item(item).map(|(no, campo)| (no, campo + 1)),
+        },
     }
 }
 

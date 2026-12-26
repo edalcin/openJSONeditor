@@ -2,7 +2,10 @@
 
 use openjsoneditor_core::{
     arquivo::{Codificacao, Motivo, abrir},
-    perfil::{AbaGuardada, Ocorrencia, Rascunho, Rascunhos, Registro, Sessao, TAMANHO_DO_REGISTRO},
+    perfil::{
+        AbaGuardada, Arranjo, Ocorrencia, Rascunho, Rascunhos, Registro, Sessao,
+        TAMANHO_DO_REGISTRO,
+    },
 };
 use std::{collections::BTreeSet, fs, panic::Location, path::Path};
 
@@ -47,6 +50,7 @@ fn sessao_volta_com_as_abas_e_os_rascunhos_que_existem() {
         rascunho: rascunho.map(Into::into),
         vista: Some([-1.5, 20., 0.75]),
         ocultas: BTreeSet::from(["é".to_owned(), "b".to_owned()]).into(),
+        arranjo: Arranjo { diagrama: false, arvore: true, divisoria: 0.25 },
     };
     let sessao = Sessao {
         abas: vec![aba(Some(r"C:\ação.json"), 1, Some("salvo")), aba(None, 2, Some("alterado"))],

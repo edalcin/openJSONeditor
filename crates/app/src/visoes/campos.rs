@@ -1,6 +1,6 @@
 //! Lista de chaves do Documento, para escolher quais o Diagrama mostra.
 
-use super::{BOTOES, VisaoDoDiagrama};
+use super::{BOTOES, Visao, Visoes};
 use crate::documento::DiagramaTrocado;
 use gpui_kit::{
     assets::IconName,
@@ -74,7 +74,7 @@ impl PainelDeCampos {
     }
 }
 
-impl VisaoDoDiagrama {
+impl Visoes {
     /// Abre a lista de chaves, com o foco na busca dela.
     pub(super) fn abrir_campos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ja_aberto = self.campos.is_some();
@@ -105,7 +105,7 @@ impl VisaoDoDiagrama {
 
     fn fechar_campos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.campos = None;
-        window.focus(&self.foco, cx);
+        self.focar_visao(Visao::Diagrama, window, cx);
         cx.notify();
     }
 

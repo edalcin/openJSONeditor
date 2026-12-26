@@ -1,7 +1,10 @@
 //! Áreas da janela, percorridas com `F6`. `Tab` fica dentro de cada uma.
 
 use super::Janela;
-use crate::contorno::com_contorno;
+use crate::{
+    contorno::com_contorno,
+    visoes::{Visao, Visoes},
+};
 use gpui_kit::{
     base::actions::{Cancel, Confirm},
     component::WindowExt as _,
@@ -17,14 +20,25 @@ pub(super) enum Area {
     Faixa,
     Texto,
     Diagrama,
+    Arvore,
     /// Barra de estado e andamento da exportação.
     Estado,
 }
 
-const AREAS: [Area; 6] =
-    [Area::Menu, Area::Abas, Area::Faixa, Area::Texto, Area::Diagrama, Area::Estado];
+const AREAS: [Area; 7] =
+    [Area::Menu, Area::Abas, Area::Faixa, Area::Texto, Area::Diagrama, Area::Arvore, Area::Estado];
 
-/// O Diagrama tem o seu, que muda com a aba.
+impl Area {
+    fn visao(self) -> Option<Visao> {
+        match self {
+            Self::Diagrama => Some(Visao::Diagrama),
+            Self::Arvore => Some(Visao::Arvore),
+            _ => None,
+        }
+    }
+}
+
+/// As Visões têm os seus, que mudam com a aba.
 pub(super) struct Focos {
     do_menu: FocusHandle,
     das_abas: FocusHandle,
@@ -55,7 +69,8 @@ impl Janela {
             Area::Abas => &self.focos.das_abas,
             Area::Faixa => &self.focos.da_faixa,
             Area::Texto => &self.focos.do_texto,
-            Area::Diagrama => self.abas[self.ativa].diagrama.read(cx).foco_do_painel(),
+            Area::Diagrama => self.visoes().read(cx).foco_do_painel(Visao::Diagrama),
+            Area::Arvore => self.visoes().read(cx).foco_do_painel(Visao::Arvore),
             Area::Estado => &self.focos.do_estado,
         }
         .clone()
@@ -68,9 +83,16 @@ impl Janela {
             aba.documento.read(cx).texto().clone().update(cx, |texto, cx| texto.focus(window, cx));
             return true;
         }
-        if area == Area::Diagrama && aba.documento.read(cx).diagrama_desligado().is_none() {
-            aba.diagrama.read(cx).foco().clone().focus(window, cx);
-            return true;
+        let desligado = aba.documento.read(cx).diagrama_desligado().is_some();
+        // O aviso de que elas estão desligadas ocupa o lugar do Diagrama.
+        if let Some(visao) = area.visao()
+            && !(desligado && visao == Visao::Diagrama)
+        {
+            let mostrada = !desligado && aba.visoes.read(cx).ligada(visao);
+            if mostrada {
+                aba.visoes.update(cx, |visoes, cx| visoes.focar_visao(visao, window, cx));
+            }
+            return mostrada;
         }
         let anterior = window.focused(cx);
         let foco = self.foco_da_area(area, cx);
@@ -105,9 +127,17 @@ impl Janela {
         }
     }
 
-    /// Volta ao último painel usado, o Texto ou o Diagrama.
+    pub(super) fn visoes(&self) -> &Entity<Visoes> {
+        &self.abas[self.ativa].visoes
+    }
+
+    /// Volta ao último painel usado, o Texto ou uma Visão.
     pub(super) fn focar_painel(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let area = if self.no_diagrama { Area::Diagrama } else { Area::Texto };
+        let area = match self.visoes().read(cx).em_uso() {
+            _ if !self.nas_visoes => Area::Texto,
+            Visao::Diagrama => Area::Diagrama,
+            Visao::Arvore => Area::Arvore,
+        };
         if !self.focar_area(area, window, cx) {
             self.focar_area(Area::Texto, window, cx);
         }
@@ -117,8 +147,8 @@ impl Janela {
     pub(super) fn foco_do_ultimo_painel(&self, cx: &App) -> FocusHandle {
         let aba = &self.abas[self.ativa];
         let documento = aba.documento.read(cx);
-        if self.no_diagrama && documento.diagrama_desligado().is_none() {
-            aba.diagrama.read(cx).foco().clone()
+        if self.nas_visoes && documento.diagrama_desligado().is_none() {
+            aba.visoes.read(cx).foco().clone()
         } else {
             documento.texto().focus_handle(cx)
         }
@@ -137,7 +167,7 @@ impl Janela {
         }
     }
 
-    /// Prende `Tab` na área e a contorna quando o foco está nela. O Diagrama faz isso sozinho.
+    /// Prende `Tab` na área e a contorna quando o foco está nela. As Visões fazem isso sozinhas.
     pub(super) fn com_foco(
         &self,
         area: Area,

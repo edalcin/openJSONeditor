@@ -25,11 +25,12 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 - a análise do Texto na `core` (`analise`), com posições, Erros e Avisos, que roda em segundo plano e aparece na barra de estado;
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
-- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
+- as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`visoes/edicao.rs` e `visoes/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
 - o `Enter` do Texto: onde a linha vizinha termina em CRLF, `Documento::quebrar_linha` o faz no lugar do editor do GPUI Kit, que só insere LF. As regras de recuo são as dele, em `digitacao` na `core`;
-- a busca: a do Texto usa a procura do GPUI Kit com uma barra própria (`janela/busca_do_texto.rs` na `app`), porque a dele tem controles sem nome. A do Diagrama procura por trecho ou caminho em segundo plano (`busca` na `core`), com o painel, a lista e os destaques (`diagrama/busca.rs` e `diagrama/desenho.rs` na `app`). `VisaoDoDiagrama::coberto` diz quanto do alto da vista o painel esconde;
-- ocultar Campos pelo nome da chave: `Dobras` guarda as chaves ocultas, a `projecao` põe a linha "N Campos ocultos" no Nó, e `Alvo::posicao` leva um Campo oculto a essa linha. O painel e o botão estão em `diagrama/campos.rs` na `app`, a listagem, em `chaves` na `core`, e a lista por arquivo, em `perfil/ocultos.rs`. Em um Documento sem arquivo, ela fica na sessão;
-- a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`diagrama/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
+- a busca: a do Texto usa a procura do GPUI Kit com uma barra própria (`janela/busca_do_texto.rs` na `app`), porque a dele tem controles sem nome. A do Diagrama procura por trecho ou caminho em segundo plano (`busca` na `core`), com o painel, a lista e os destaques (`visoes/busca.rs` e `visoes/desenho.rs` na `app`). `Visoes::coberto` diz quanto do alto de cada Visão o painel esconde;
+- ocultar Campos pelo nome da chave: `Dobras` guarda as chaves ocultas, a `projecao` põe a linha "N Campos ocultos" no Nó, e `Alvo::posicao` leva um Campo oculto a essa linha. O painel e o botão estão em `visoes/campos.rs` na `app`, a listagem, em `chaves` na `core`, e a lista por arquivo, em `perfil/por_arquivo.rs`. Em um Documento sem arquivo, ela fica na sessão;
+- as Visões (`visoes.rs` na `app`): uma só entidade, `Visoes`, tem a Seleção, a edição, o menu e a busca, e cada Visão é uma superfície (`visoes/diagrama.rs` e `visoes/arvore.rs`). `Visoes::em_uso` é a Visão das ações, a última com foco. A Tabela entra como mais uma `Visao`. As linhas da Árvore estão em `arvore` na `core`, e o arranjo por arquivo, em `perfil/por_arquivo.rs`, que serve a qualquer coisa lembrada por arquivo (`Lembrado`);
+- a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`visoes/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
 - o foco por teclado (`janela/foco.rs` na `app`), com as áreas do `F6`, e o contorno da área em foco (`contorno.rs`);
 - a lista de atalhos (`janela/atalhos.rs` na `app`), aberta por `F1`. Um atalho novo entra nela, na [especificação](./especificacao/acessibilidade-e-atalhos.md#atalhos) e no README;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
@@ -43,7 +44,7 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima do marco 2 é a [45](https://github.com/edalcin/openJSONeditor/issues/45), a Visão em Árvore.
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima do marco 2 é a [46](https://github.com/edalcin/openJSONeditor/issues/46), a Visão em Tabela.
 
 Para listar as que estão livres, em ordem:
 
@@ -98,10 +99,11 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
 - O gpui só avisa a perda de foco em janela ativa. Para conferir o clique fora de uma edição, enviar antes `WM_NCACTIVATE` e `WM_ACTIVATE` à janela, o que não tira o foco do usuário.
 - O que recebe digitação sobre o Diagrama fica fora do `div` com o contexto de teclas dele, como o painel da busca. Dentro, `Espaço` e outras teclas acionariam o Diagrama.
-- Um botão sobre o Diagrama fica em um elemento com o contexto `BOTOES` (`diagrama.rs`). Sem ele, `Enter` e `Espaço` acionariam o Diagrama, não o botão.
-- Um menu aberto sobre o Diagrama herda as teclas dele. Uma tecla nova do Diagrama entra também em `caladas` (`diagrama.rs`), para não agir por trás do menu.
+- Um botão sobre o Diagrama fica em um elemento com o contexto `BOTOES` (`visoes.rs`). Sem ele, `Enter` e `Espaço` acionariam o Diagrama, não o botão.
+- Um menu aberto sobre o Diagrama herda as teclas dele. Uma tecla nova do Diagrama entra também em `caladas` (`visoes.rs`), para não agir por trás do menu.
+- O `uniform_list` do gpui arredonda a altura da linha conforme a escala do Windows. Para saber onde uma linha está, usar a altura que ele mediu (`altura_da_linha` em `visoes/arvore.rs`), não a pedida.
 - O GPUI Kit não permite dar nome ao grupo das abas. As abas têm.
-- Uma ação nova do Diagrama entra em `abrir_menu` (`diagrama/acoes.rs`) e, se for das mais usadas, em `barra`. As duas já tratam o bloqueio por Erro.
+- Uma ação nova do Diagrama entra em `abrir_menu` (`visoes/acoes.rs`) e, se for das mais usadas, em `barra`. As duas já tratam o bloqueio por Erro.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
 - O Documento anuncia o Diagrama novo (`DiagramaTrocado`) antes de mudar o destaque da Seleção, que notifica o editor de Texto. Na ordem inversa, quem observa os dois procuraria no Diagrama anterior um item do novo, o que já derrubou o aplicativo.
@@ -112,4 +114,4 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Em testes de teclado em paralelo, as janelas disputam a ativação e a UI Automation pode não informar o foco. Repetir sozinho o cenário que falhar.
 - Capturas de teste nunca entram no repositório. A exceção são as imagens do README, abaixo.
 - Ao testar um `.msi`, desinstalar no fim todo produto de teste e comparar o executável instalado com o gerado: um produto esquecido já impediu a atualização do aplicativo.
-- As imagens do [README](../README.md) ficam em `docs/imagens/`, em tema claro e escuro. Refazê-las quando a interface mudar de forma visível.
+- As imagens do [README](../README.md) ficam em `docs/imagens/`, em tema claro e escuro. Refazê-las quando a interface mudar de forma visível. `selecao`, `busca` e `erro` ainda são de antes dos botões das Visões: refazê-las junto com a Tabela.

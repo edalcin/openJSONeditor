@@ -2,8 +2,10 @@
 //! apagar.
 
 use super::{
-    Alternar, Apagar, BOTOES, CONTEXTO, Copiar, DescerCampo, EditarChave, EnquadrarTudo, Entrar,
-    Inserir, Revelar, SubirCampo, VisaoDoDiagrama, ZoomPadrao,
+    Alternar, Apagar, BOTOES, Copiar, DescerCampo, EditarChave, EnquadrarTudo, Entrar, Inserir,
+    SubirCampo, Visao, Visoes, ZoomPadrao,
+    arvore::vizinho_na_arvore,
+    diagrama::Revelar,
     edicao::{Novidade, Onde, motivo},
 };
 use gpui_kit::{
@@ -15,10 +17,12 @@ use gpui_kit::{
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         notification::Notification,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 use openjsoneditor_core::{
     analise::Tipo,
+    arvore::alvo_do_item,
     conteudo::Conteudo,
     edicao::{self, Insercao, Perda, Recusa},
     layout::{ALTURA_DO_CABECALHO, Diagrama, Retangulo},
@@ -61,7 +65,9 @@ pub(super) enum OQue {
 
 /// O menu aberto e o ponto da janela em que ele aparece.
 pub(super) struct Menu {
-    visao: Entity<PopupMenu>,
+    conteudo: Entity<PopupMenu>,
+    /// A Visão em que ele foi aberto.
+    visao: Visao,
     posicao: Point<Pixels>,
     _fechado: Subscription,
 }
@@ -84,7 +90,7 @@ struct Possiveis {
     apaga: bool,
 }
 
-impl VisaoDoDiagrama {
+impl Visoes {
     fn possiveis(&self, cx: &App) -> Possiveis {
         let apaga = self.a_apagar(cx).is_some();
         let Some((diagrama, alvo)) = self.alvo(cx) else {
@@ -93,7 +99,7 @@ impl VisaoDoDiagrama {
         let (item, projecao) = (alvo.item(), diagrama.projecao());
         let conteudo = projecao.conteudo();
         let tipo = Some(conteudo.item(item).tipo);
-        let cabe = |onde| Self::lugar_do_novo(&diagrama, alvo, onde).is_some();
+        let cabe = |onde| self.lugar_do_novo(&diagrama, alvo, onde).is_some();
         let dentro = cabe(Onde::Dentro);
         match alvo {
             Alvo::Mais(_) => Possiveis { lote: true, ..Possiveis::default() },
@@ -103,15 +109,18 @@ impl VisaoDoDiagrama {
                 chave: conteudo.chave_editavel(item).is_some(),
                 valor: conteudo.valor_editavel(item).is_some(),
                 tipo,
-                recolhido: projecao.campo_do_item(item).and_then(|(no, campo)| {
-                    diagrama.botao(no, campo)?;
-                    Some(projecao.campos()[campo].recolhido)
-                }),
+                recolhido: match self.em_uso() {
+                    Visao::Arvore => self.arvore.recolhido(item),
+                    Visao::Diagrama => projecao.campo_do_item(item).and_then(|(no, campo)| {
+                        diagrama.botao(no, campo)?;
+                        Some(projecao.campos()[campo].recolhido)
+                    }),
+                },
                 lote: false,
                 ao_lado: cabe(Onde::Depois),
                 dentro,
-                sobe: vizinho(&diagrama, item, Sentido::Cima).is_some(),
-                desce: vizinho(&diagrama, item, Sentido::Baixo).is_some(),
+                sobe: self.vizinho(&diagrama, item, Sentido::Cima).is_some(),
+                desce: self.vizinho(&diagrama, item, Sentido::Baixo).is_some(),
                 apaga,
             },
         }
@@ -122,8 +131,11 @@ impl VisaoDoDiagrama {
         let documento = self.documento.read(cx);
         let projecao = documento.diagrama()?.projecao();
         let conteudo = projecao.conteudo();
-        // A linha "mais" não é o objeto ou array que ela continua, e o que está oculto não se vê.
+        let na_arvore = self.em_uso() == Visao::Arvore;
+        // No Diagrama, a linha "mais" não é o objeto ou array que ela continua, e o que está oculto
+        // não se vê. A Árvore mostra tudo.
         let itens = documento.selecao().iter().filter_map(|alvo| match alvo.visivel(projecao) {
+            _ if na_arvore => Some(alvo.item()),
             Alvo::No(item) | Alvo::Campo(item) => Some(item),
             Alvo::Mais(_) | Alvo::Ocultos(_) => None,
         });
@@ -144,15 +156,17 @@ impl VisaoDoDiagrama {
         // Para continuar pelo teclado, a Seleção passa ao Campo vizinho ou, sem outro, ao pai.
         let seguinte = self.alvo(cx).and_then(|(diagrama, alvo)| {
             let ao_lado = |item| {
-                vizinho(&diagrama, item, Sentido::Baixo)
-                    .or_else(|| vizinho(&diagrama, item, Sentido::Cima))
+                self.vizinho(&diagrama, item, Sentido::Baixo)
+                    .or_else(|| self.vizinho(&diagrama, item, Sentido::Cima))
             };
             let pai = || {
                 let pai = diagrama.projecao().conteudo().estrutura().pai(alvo.item())?;
                 Some(Alvo::No(pai))
             };
             match alvo {
-                Alvo::Campo(item) => ao_lado(item).map(Alvo::Campo).or_else(pai),
+                Alvo::Campo(item) => ao_lado(item)
+                    .map(|vizinho| alvo_do_item(diagrama.projecao().conteudo(), vizinho))
+                    .or_else(pai),
                 _ => pai(),
             }
         });
@@ -174,7 +188,16 @@ impl VisaoDoDiagrama {
         }
     }
 
-    /// Troca o Campo selecionado de lugar com o vizinho do mesmo Nó. Os ocultos ficam onde estão.
+    /// O item com que o dado troca de lugar.
+    fn vizinho(&self, diagrama: &Diagrama, item: usize, sentido: Sentido) -> Option<usize> {
+        match self.em_uso() {
+            Visao::Diagrama => vizinho_no_diagrama(diagrama, item, sentido),
+            Visao::Arvore => vizinho_na_arvore(diagrama.projecao().conteudo(), item, sentido),
+        }
+    }
+
+    /// Troca o Campo selecionado de lugar com o vizinho do mesmo Nó. No Diagrama, os ocultos ficam
+    /// onde estão.
     pub(super) fn mover_campo(
         &mut self,
         sentido: Sentido,
@@ -190,7 +213,7 @@ impl VisaoDoDiagrama {
             return;
         }
         let Some((diagrama, Alvo::Campo(item))) = self.alvo(cx) else { return };
-        let Some(outro) = vizinho(&diagrama, item, sentido) else { return };
+        let Some(outro) = self.vizinho(&diagrama, item, sentido) else { return };
         let resultado = self.documento.update(cx, |documento, cx| {
             let calcular = |conteudo: &Conteudo| {
                 edicao::trocar_de_lugar(conteudo, item, outro).ok_or(Recusa::NaoSeAplica)
@@ -219,7 +242,7 @@ impl VisaoDoDiagrama {
     }
 
     /// O Texto não tem valor algum, e pode receber o primeiro.
-    fn vazio(&self, cx: &App) -> bool {
+    pub(super) fn vazio(&self, cx: &App) -> bool {
         let documento = self.documento.read(cx);
         matches!(documento.analise(), Some(Ok(conteudo)) if conteudo.estrutura().raiz().is_none())
     }
@@ -233,7 +256,7 @@ impl VisaoDoDiagrama {
             };
             documento.inserir(calcular, window, cx)
         });
-        window.focus(&self.foco, cx);
+        self.focar(window, cx);
         if let Err(falha) = resultado {
             window.push_notification(Notification::warning(motivo(falha)), cx);
         }
@@ -246,24 +269,28 @@ impl VisaoDoDiagrama {
         }
         let vista = self.vista?;
         let raiz = self.documento.read(cx).diagrama()?.caixa(0);
+        Some(
+            Self::botoes_de_comecar(cx)
+                .absolute()
+                .left(px(((raiz.x - vista.x) * vista.zoom) as f32))
+                .top(px(((raiz.baixo() - vista.y) * vista.zoom + 2. * FOLGA_DA_BARRA) as f32))
+                .occlude()
+                .on_any_mouse_down(|_, _, cx| cx.stop_propagation()),
+        )
+    }
+
+    pub(super) fn botoes_de_comecar(cx: &Context<Self>) -> Div {
         let botao = |id, nome: SharedString, valor| {
             Button::new(id)
                 .small()
                 .label(nome)
                 .on_click(cx.listener(move |visao, _, window, cx| visao.comecar(valor, window, cx)))
         };
-        Some(
-            div()
-                .absolute()
-                .left(px(((raiz.x - vista.x) * vista.zoom) as f32))
-                .top(px(((raiz.baixo() - vista.y) * vista.zoom + 2. * FOLGA_DA_BARRA) as f32))
-                .occlude()
-                .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                .flex()
-                .gap_2()
-                .child(botao("com-objeto", t!("edicao.comecar_objeto").into(), "{}"))
-                .child(botao("com-array", t!("edicao.comecar_array").into(), "[]")),
-        )
+        div()
+            .flex()
+            .gap_2()
+            .child(botao("com-objeto", t!("edicao.comecar_objeto").into(), "{}"))
+            .child(botao("com-array", t!("edicao.comecar_array").into(), "[]"))
     }
 
     /// Por que nada pode ser editado agora.
@@ -339,10 +366,13 @@ impl VisaoDoDiagrama {
         }
     }
 
-    /// Leva a Seleção para a vista, se ela não está inteira nela.
-    pub(super) fn revelar_se_preciso(&mut self, cx: &mut Context<Self>) {
-        let coberto = self.coberto(cx);
-        let inteira = self.lugar_da_selecao(cx).is_some_and(|lugar| {
+    /// Leva a Seleção para a vista da Visão, se ela não está inteira nela.
+    pub(super) fn revelar_se_preciso(&mut self, visao: Visao, cx: &mut Context<Self>) {
+        if visao == Visao::Arvore {
+            return self.mostrar_na_arvore(cx);
+        }
+        let coberto = self.coberto(visao, cx);
+        let inteira = self.lugar_da_selecao(visao, cx).is_some_and(|lugar| {
             let (largura, altura) = (self.area.size.width.to_f64(), self.area.size.height.to_f64());
             lugar.x >= 0.
                 && lugar.y >= coberto
@@ -354,9 +384,12 @@ impl VisaoDoDiagrama {
         }
     }
 
-    /// Lugar da Seleção no Diagrama. Ausente se ela não é uma só, ou se está fora da vista.
-    fn lugar_da_selecao(&self, cx: &App) -> Option<Retangulo> {
-        let (diagrama, alvo) = self.alvo(cx)?;
+    /// Lugar da Seleção na Visão. Ausente se ela não é uma só, ou se está fora da vista.
+    fn lugar_da_selecao(&self, visao: Visao, cx: &App) -> Option<Retangulo> {
+        let (diagrama, alvo) = self.alvo_da_visao(visao, cx)?;
+        if visao == Visao::Arvore {
+            return self.lugar_na_arvore(alvo.item());
+        }
         let (no, campo) = alvo.posicao(diagrama.projecao())?;
         let caixa = diagrama.caixa(no);
         let lugar = match campo {
@@ -380,16 +413,17 @@ impl VisaoDoDiagrama {
         lugar.encosta(area).then_some(lugar)
     }
 
-    /// Abre o menu junto à Seleção ou, sem ela, no meio do Diagrama.
+    /// Abre o menu junto à Seleção ou, sem ela, no meio da Visão.
     pub(super) fn abrir_menu_da_selecao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let posicao = match self.lugar_da_selecao(cx) {
+        let visao = self.em_uso();
+        let area = self.area_da_visao(visao);
+        let posicao = match self.lugar_da_selecao(visao, cx) {
             Some(lugar) => {
-                let (largura, altura) = (self.area.size.width, self.area.size.height);
-                let x = px(lugar.x as f32).clamp(px(0.), largura);
-                let y = px(lugar.baixo() as f32).clamp(px(0.), altura);
-                self.area.origin + point(x, y)
+                let x = px(lugar.x as f32).clamp(px(0.), area.size.width);
+                let y = px(lugar.baixo() as f32).clamp(px(0.), area.size.height);
+                area.origin + point(x, y)
             }
-            None => self.area.center(),
+            None => area.center(),
         };
         self.abrir_menu(posicao, window, cx);
     }
@@ -406,10 +440,16 @@ impl VisaoDoDiagrama {
         let livre = bloqueio.is_none();
         let vazio = livre && self.vazio(cx);
         let copiaveis = self.copiaveis(cx);
+        let na_arvore = self.em_uso() == Visao::Arvore;
+        if na_arvore && !vazio && possiveis.tipo.is_none() && !possiveis.apaga {
+            // O resto do menu é só do Diagrama.
+            return;
+        }
+        let nome = if na_arvore { t!("arvore.menu") } else { t!("diagrama.menu") };
         let visao = cx.weak_entity();
-        let foco = self.foco.clone();
+        let foco = self.foco().clone();
         let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
-            let mut menu = menu.action_context(foco).accessibility_label(t!("diagrama.menu"));
+            let mut menu = menu.action_context(foco).accessibility_label(nome);
             if let Some(bloqueio) = bloqueio {
                 menu = menu.label(bloqueio).separator();
             }
@@ -441,6 +481,9 @@ impl VisaoDoDiagrama {
             if possiveis.lote {
                 menu = menu.menu(t!("diagrama.mostrar_mais"), Box::new(Alternar));
             }
+            if na_arvore {
+                return menu;
+            }
             let abrir_campos = na_visao(&visao, |visao, window, cx| visao.abrir_campos(window, cx));
             menu.item(PopupMenuItem::new(t!("campos.escolher")).on_click(abrir_campos))
                 .menu(t!("diagrama.enquadrar"), Box::new(EnquadrarTudo))
@@ -451,7 +494,7 @@ impl VisaoDoDiagrama {
             cx.notify();
         });
         menu.focus_handle(cx).focus(window, cx);
-        self.menu = Some(Menu { visao: menu, posicao, _fechado: fechado });
+        self.menu = Some(Menu { conteudo: menu, visao: self.em_uso(), posicao, _fechado: fechado });
         cx.notify();
     }
 
@@ -467,23 +510,28 @@ impl VisaoDoDiagrama {
         copiaveis
     }
 
-    pub(super) fn menu_aberto(&self) -> Option<impl IntoElement + use<>> {
-        let menu = self.menu.as_ref()?;
+    pub(super) fn menu_aberto(&self, visao: Visao) -> Option<impl IntoElement + use<>> {
+        let menu = self.menu.as_ref().filter(|menu| menu.visao == visao)?;
         let na_janela = anchored()
             .position(menu.posicao)
             .snap_to_window_with_margin(px(8.))
-            .child(div().occlude().child(menu.visao.clone()));
+            .child(div().occlude().child(menu.conteudo.clone()));
         Some(deferred(na_janela).with_priority(1))
     }
 
     /// As ações mais usadas, ao lado da Seleção. O tamanho não depende do zoom.
-    pub(super) fn barra(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        if self.edicao.is_some() {
+    pub(super) fn barra(
+        &self,
+        visao: Visao,
+        no_rodape: bool,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if self.edicao.is_some() || self.em_uso() != visao {
             return None;
         }
         let Possiveis { chave, valor, tipo, ao_lado, dentro, apaga, .. } = self.possiveis(cx);
         let tipo = tipo?;
-        let lugar = self.lugar_da_selecao(cx)?;
+        let lugar = self.lugar_da_selecao(visao, cx)?;
         let bloqueio = self.bloqueio(cx);
         let livre = bloqueio.is_none();
 
@@ -494,7 +542,7 @@ impl VisaoDoDiagrama {
             let botao = botao(id, nome);
             match &bloqueio {
                 Some(bloqueio) => botao.tooltip(bloqueio.clone()),
-                None => botao.tooltip_with_action(dica, acao, Some(CONTEXTO)),
+                None => botao.tooltip_with_action(dica, acao, Some(visao.contexto())),
             }
         };
         let editar_chave = chave.then(|| {
@@ -523,7 +571,7 @@ impl VisaoDoDiagrama {
             let botao = botao.accessibility_label(nome.clone());
             match &bloqueio {
                 Some(bloqueio) => botao.tooltip(bloqueio.clone()),
-                None => botao.tooltip_with_action(nome, acao, Some(CONTEXTO)),
+                None => botao.tooltip_with_action(nome, acao, Some(visao.contexto())),
             }
         };
         let inserir = (ao_lado || dentro).then(|| {
@@ -546,11 +594,15 @@ impl VisaoDoDiagrama {
                 visao.abrir_menu(evento.position(), window, cx);
             }));
 
-        let area = self.area.size;
+        let area = self.area_da_visao(visao).size;
         let ao_lado = lugar.direita() + FOLGA_DA_BARRA;
         let botoes = f64::from(u8::from(chave) + u8::from(valor));
         let na_borda = (area.width.to_f64() - LARGURA_DA_BARRA - botoes * LARGURA_DE_BOTAO).max(0.);
         let cabe_ao_lado = ao_lado <= na_borda;
+        // Na Árvore, acima ou abaixo da linha ela cobriria outra, em que se pode querer clicar.
+        if no_rodape != (visao == Visao::Arvore && !cabe_ao_lado) {
+            return None;
+        }
         let esquerda = ao_lado.min(na_borda);
         let topo = if cabe_ao_lado {
             lugar.y + (lugar.altura.min(ALTURA_DA_BARRA) - ALTURA_DA_BARRA) / 2.
@@ -567,9 +619,10 @@ impl VisaoDoDiagrama {
                 .role(Role::Toolbar)
                 .aria_label(t!("diagrama.acoes"))
                 .key_context(BOTOES)
-                .absolute()
-                .top(px(topo as f32))
-                .left(px(esquerda as f32))
+                .map(|barra| match no_rodape {
+                    true => barra.flex_none().mx_2().overflow_hidden(),
+                    false => barra.absolute().top(px(topo as f32)).left(px(esquerda as f32)),
+                })
                 // Um clique na barra não é um clique no Diagrama.
                 .occlude()
                 .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
@@ -595,8 +648,8 @@ impl VisaoDoDiagrama {
 
 /// Faz a ação depois que o menu devolver o foco, que ela pode levar para uma caixa de edição.
 fn na_visao(
-    visao: &WeakEntity<VisaoDoDiagrama>,
-    acao: impl Fn(&mut VisaoDoDiagrama, &mut Window, &mut Context<VisaoDoDiagrama>) + Clone + 'static,
+    visao: &WeakEntity<Visoes>,
+    acao: impl Fn(&mut Visoes, &mut Window, &mut Context<Visoes>) + Clone + 'static,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let visao = visao.clone();
     move |_, window, cx| {
@@ -611,7 +664,7 @@ fn com_edicao(
     possiveis: &Possiveis,
     tipo: Tipo,
     livre: bool,
-    visao: &WeakEntity<VisaoDoDiagrama>,
+    visao: &WeakEntity<Visoes>,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
@@ -672,7 +725,7 @@ fn com_edicao(
 fn com_copia(
     menu: PopupMenu,
     copiaveis: Vec<OQue>,
-    visao: &WeakEntity<VisaoDoDiagrama>,
+    visao: &WeakEntity<Visoes>,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
@@ -701,7 +754,7 @@ fn o_que_copiar(conteudo: &Conteudo, item: usize, o_que: OQue) -> Option<String>
 }
 
 /// Item da linha ao lado, no mesmo Nó. Ausente no fim do que os Lotes abertos mostram.
-fn vizinho(diagrama: &Diagrama, item: usize, sentido: Sentido) -> Option<usize> {
+fn vizinho_no_diagrama(diagrama: &Diagrama, item: usize, sentido: Sentido) -> Option<usize> {
     let projecao = diagrama.projecao();
     let (no, campo) = projecao.campo_do_item(item)?;
     let outro = match sentido {
@@ -754,7 +807,7 @@ fn encurtar(texto: &str) -> String {
 }
 
 /// Um item por tipo, com o atual marcado.
-fn com_tipos(menu: PopupMenu, visao: &WeakEntity<VisaoDoDiagrama>, atual: Tipo) -> PopupMenu {
+fn com_tipos(menu: PopupMenu, visao: &WeakEntity<Visoes>, atual: Tipo) -> PopupMenu {
     TIPOS.into_iter().fold(menu, |menu, tipo| {
         let visao = visao.clone();
         menu.item(PopupMenuItem::new(nome_do_tipo(tipo)).checked(tipo == atual).on_click(

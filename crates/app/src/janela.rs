@@ -17,6 +17,7 @@ use crate::{
     documento::{Documento, NoDisco},
     perfil::{Perfil, gravar_preferencias},
     preferencias::{aplicar_tema, em_uso},
+    visoes::Visao,
 };
 use aba::{Aba, nome_na_aba};
 use async_channel::Receiver;
@@ -27,7 +28,7 @@ use foco::{Area, Focos};
 use gpui_kit::{
     assets::IconName,
     component::{
-        ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         input::{Editor, Enter, Redo, Replace, default_context_menu},
         live_region::LiveRegion,
@@ -124,7 +125,7 @@ pub struct Janela {
     abas: Vec<Aba>,
     ativa: usize,
     /// O último painel com foco foi o do Diagrama, e não o do Texto.
-    no_diagrama: bool,
+    nas_visoes: bool,
     focos: Focos,
     rolagem_das_abas: ScrollHandle,
     perfil: Perfil,
@@ -181,7 +182,7 @@ impl Janela {
         let mut janela = Self {
             abas: vec![Aba::nova(1, window, cx)],
             ativa: 0,
-            no_diagrama: false,
+            nas_visoes: false,
             focos: Focos::novos(cx),
             rolagem_das_abas: ScrollHandle::new(),
             perfil: Perfil::abrir(),
@@ -239,9 +240,9 @@ impl Janela {
 
     fn ativar(&mut self, indice: usize, window: &mut Window, cx: &mut Context<Self>) {
         if indice != self.ativa {
-            let anterior = self.abas.get(self.ativa).map(|aba| aba.diagrama.clone());
+            let anterior = self.abas.get(self.ativa).map(|aba| aba.visoes.clone());
             if let Some(anterior) = anterior {
-                anterior.update(cx, |diagrama, cx| diagrama.tirar_aviso(window, cx));
+                anterior.update(cx, |visoes, cx| visoes.tirar_aviso(window, cx));
             }
         }
         self.ativa = indice;
@@ -265,11 +266,11 @@ impl Janela {
 
     /// Abre a busca do último painel usado. Sem Diagrama, é sempre a do Texto.
     fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let diagrama = self.abas[self.ativa].diagrama.clone();
+        let visoes = self.visoes().clone();
         // O gpui só avisa a mudança de foco em janela ativa.
-        let no_diagrama = diagrama.read(cx).foco_do_painel().contains_focused(window, cx)
-            || self.no_diagrama && !self.foco_da_area(Area::Texto, cx).contains_focused(window, cx);
-        if no_diagrama && diagrama.update(cx, |visao, cx| visao.abrir_busca(window, cx)) {
+        let nas_visoes = visoes.read(cx).foco_em_um_painel(window, cx)
+            || self.nas_visoes && !self.foco_da_area(Area::Texto, cx).contains_focused(window, cx);
+        if nas_visoes && visoes.update(cx, |visoes, cx| visoes.abrir_busca(window, cx)) {
             return;
         }
         self.buscar_no_texto(false, window, cx);
@@ -325,7 +326,7 @@ impl Janela {
         };
         self.guardar_antes_de_fechar_aba(cx);
         let aba = self.abas.remove(indice);
-        aba.diagrama.update(cx, |diagrama, cx| diagrama.tirar_aviso(window, cx));
+        aba.visoes.update(cx, |visoes, cx| visoes.tirar_aviso(window, cx));
         self.apagar_rascunho(&aba.documento, cx);
         if self.abas.is_empty() {
             self.abas.push(Aba::nova(1, window, cx));
@@ -484,6 +485,41 @@ impl Janela {
         menu.show(lugar, window, cx);
     }
 
+    /// Ligam e desligam cada Visão. A única ligada não pode ser desligada.
+    fn botoes_das_visoes(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let visoes = self.visoes().read(cx);
+        let sem_visoes = self.documento().read(cx).diagrama_desligado().is_some();
+        let botao = |id, visao, nome: SharedString| {
+            let ligada = visoes.ligada(visao);
+            let unica = ligada && !visoes.ligada(visao.outra());
+            let dica = match (unica, ligada) {
+                (true, _) => t!("visoes.unica"),
+                (_, true) => t!("visoes.desligar", nome = nome),
+                (_, false) => t!("visoes.ligar", nome = nome),
+            };
+            let visoes = self.visoes().clone();
+            Button::new(id)
+                .ghost()
+                .small()
+                .label(nome)
+                .toggled(ligada)
+                .selected(ligada)
+                .disabled(unica || sem_visoes)
+                .tooltip(dica.to_string())
+                .on_click(move |_, window, cx| {
+                    visoes.update(cx, |visoes, cx| visoes.alternar_visao(visao, window, cx));
+                })
+        };
+        div()
+            .id("visoes")
+            .role(Role::Group)
+            .aria_label(t!("visoes.nome"))
+            .flex()
+            .gap_1()
+            .child(botao("ligar-diagrama", Visao::Diagrama, t!("diagrama.nome").into()))
+            .child(botao("ligar-arvore", Visao::Arvore, t!("arvore.nome").into()))
+    }
+
     fn barra_de_abas(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let abas = self.abas.iter().enumerate().map(|(indice, aba)| {
             let documento = aba.documento.read(cx);
@@ -562,7 +598,9 @@ impl Render for Janela {
             .items_center()
             .gap_2()
             .child(self.menu(cx))
-            .children(self.andamento().map(|mensagem| LiveRegion::new("andamento", mensagem)));
+            .children(self.andamento().map(|mensagem| LiveRegion::new("andamento", mensagem)))
+            .child(div().flex_1())
+            .child(self.botoes_das_visoes(cx));
         let faixa = self.faixa_do_disco(cx).map(|faixa| div().child(faixa));
         let estado = div()
             .flex()
@@ -642,7 +680,7 @@ impl Render for Janela {
                             window,
                             cx,
                         )))
-                        .child(resizable_panel().child(aba.diagrama.clone())),
+                        .child(resizable_panel().child(aba.visoes.clone())),
                 ),
             )
             .child(self.com_foco(Area::Estado, estado, window, cx))

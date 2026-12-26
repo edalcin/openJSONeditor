@@ -85,14 +85,14 @@ atalhos:
     pt-BR: "Em toda a janela"
     en: "Anywhere in the window"
   nos_paineis:
-    pt-BR: "No Texto e no Diagrama"
-    en: "In the text and the diagram"
+    pt-BR: "No Texto e nas Visões"
+    en: "In the text and the views"
   no_texto:
     pt-BR: "Só no Texto"
     en: "Text only"
   no_diagrama:
-    pt-BR: "Só no Diagrama"
-    en: "Diagram only"
+    pt-BR: "No Diagrama e na Árvore"
+    en: "In the diagram and the tree"
   nova:
     pt-BR: "Nova aba"
     en: "New tab"
@@ -284,8 +284,8 @@ configuracoes:
     pt-BR: "Restaurar as abas e as alterações não salvas ao abrir"
     en: "Restore tabs and unsaved changes on startup"
   seguir_cursor:
-    pt-BR: "A vista do Diagrama segue o cursor do Texto"
-    en: "The diagram view follows the text cursor"
+    pt-BR: "As Visões seguem o cursor do Texto"
+    en: "Views follow the text cursor"
   cores_por_chave:
     pt-BR: "Cor do cabeçalho dos Nós pelo nome da chave"
     en: "Color node headers by key name"
@@ -997,3 +997,35 @@ tipo:
   nulo:
     pt-BR: "nulo"
     en: "null"
+visoes:
+  nome:
+    pt-BR: "Visões"
+    en: "Views"
+  ligar:
+    pt-BR: "Mostrar %{nome}"
+    en: "Show %{nome}"
+  desligar:
+    pt-BR: "Ocultar %{nome}"
+    en: "Hide %{nome}"
+  unica:
+    pt-BR: "Pelo menos uma Visão fica ligada"
+    en: "At least one view stays on"
+arvore:
+  nome:
+    pt-BR: "Árvore"
+    en: "Tree"
+  menu:
+    pt-BR: "Menu da Árvore"
+    en: "Tree menu"
+  item:
+    pt-BR: "%{nome}: %{valor}, %{tipo}"
+    en: "%{nome}: %{valor}, %{tipo}"
+  dicas_sem_selecao:
+    pt-BR: "Clique ou Enter seleciona · Ctrl+F busca"
+    en: "Click or Enter selects · Ctrl+F finds"
+  dicas_do_valor:
+    pt-BR: "↑ ↓ linhas · F2 chave · Enter valor · Insert insere · Alt+↑ ↓ move · Del apaga · Esc limpa"
+    en: "↑ ↓ rows · F2 key · Enter value · Insert adds · Alt+↑ ↓ moves · Del deletes · Esc clears"
+  dicas_do_grupo:
+    pt-BR: "↑ ↓ linhas · ← recolhe · → expande · F2 chave · Insert insere · Alt+↑ ↓ move · Del apaga · Esc limpa"
+    en: "↑ ↓ rows · ← collapses · → expands · F2 key · Insert adds · Alt+↑ ↓ moves · Del deletes · Esc clears"

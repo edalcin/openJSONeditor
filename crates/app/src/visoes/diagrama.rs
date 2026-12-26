@@ -1,0 +1,419 @@
+//! A Visão em Diagrama: vista, zoom, canvas e mouse. O desenho está em `desenho`.
+
+use super::{
+    AumentarZoom, BOTOES, DiminuirZoom, EnquadrarTudo, Visao, Visoes, ZoomPadrao,
+    desenho::{Desenho, ZOOM_DO_TEXTO},
+};
+use crate::tema::CoresDoDiagrama;
+use gpui_kit::{
+    assets::IconName,
+    component::{
+        ActiveTheme as _, Icon, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        live_region::LiveRegion,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+use openjsoneditor_core::{
+    layout::{Diagrama, Retangulo},
+    projecao::{Limite, Linha},
+};
+use rust_i18n::t;
+use std::sync::Arc;
+
+pub(super) const ZOOM_MINIMO: f64 = 0.02;
+pub(super) const ZOOM_MAXIMO: f64 = 4.;
+/// Limites do zoom escolhido ao abrir.
+const ZOOM_AO_ABRIR: (f64, f64) = (0.75, 1.);
+/// Quanto cada linha da roda do mouse ou cada toque de tecla muda o zoom.
+const PASSO_DA_RODA: f64 = 0.06;
+const PASSO_DA_TECLA: f64 = 1.25;
+/// Pixels da tela por linha da roda do mouse e por toque de seta.
+const LINHA_DA_RODA: Pixels = px(20.);
+pub(super) const PASSO_DA_SETA: f64 = 60.;
+/// Espaço em volta do Diagrama ao enquadrar, em pixels da tela.
+const BORDA: f64 = 30.;
+/// Até quantos pixels o mouse pode andar em um clique.
+const TOLERANCIA_DO_CLIQUE: f64 = 4.;
+
+/// Parte do Diagrama que aparece na tela.
+#[derive(Clone, Copy)]
+pub(super) struct Vista {
+    /// Ponto do Diagrama no canto superior esquerdo.
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+}
+
+impl Vista {
+    /// Enquadra a partir do Nó raiz, com o zoom entre os limites.
+    fn enquadrada(diagrama: &Diagrama, area: Bounds<Pixels>, (minimo, maximo): (f64, f64)) -> Self {
+        let cabe = |tela: Pixels, total: f64| (tela.to_f64() - 2. * BORDA) / total;
+        let zoom = cabe(area.size.width, diagrama.largura())
+            .min(cabe(area.size.height, diagrama.altura()))
+            .clamp(minimo, maximo);
+        Self { x: -BORDA / zoom, y: -BORDA / zoom, zoom }
+    }
+
+    pub(super) fn ponto(self, na_tela: Point<Pixels>, area: Bounds<Pixels>) -> (f64, f64) {
+        let relativo = na_tela - area.origin;
+        (self.x + relativo.x.to_f64() / self.zoom, self.y + relativo.y.to_f64() / self.zoom)
+    }
+
+    /// Multiplica o zoom e mantém parado o ponto dado da tela.
+    fn com_zoom(self, fator: f64, fixo: Point<Pixels>, area: Bounds<Pixels>) -> Self {
+        let (x, y) = self.ponto(fixo, area);
+        let zoom = (self.zoom * fator).clamp(ZOOM_MINIMO, ZOOM_MAXIMO);
+        let escala = self.zoom / zoom;
+        Self { x: x - (x - self.x) * escala, y: y - (y - self.y) * escala, zoom }
+    }
+
+    /// Move a vista, em pixels da tela.
+    fn mover(&mut self, x: f64, y: f64) {
+        self.x += x / self.zoom;
+        self.y += y / self.zoom;
+    }
+
+    pub(super) fn visivel(self, area: Bounds<Pixels>) -> Retangulo {
+        Retangulo {
+            x: self.x,
+            y: self.y,
+            largura: area.size.width.to_f64() / self.zoom,
+            altura: area.size.height.to_f64() / self.zoom,
+        }
+    }
+}
+
+pub(super) struct Arraste {
+    inicio: Point<Pixels>,
+    ultimo: Point<Pixels>,
+    /// Passou da tolerância: não é mais um clique.
+    moveu: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Revelar {
+    Selecao,
+    Cursor,
+}
+
+/// O que um clique faz em um ponto do Diagrama, além de selecionar.
+enum Acao {
+    /// Abrir o próximo Lote do objeto ou array.
+    Lote(usize),
+    /// Recolher ou expandir o Campo do item.
+    Recolher(usize),
+    /// Abrir a lista de chaves.
+    Campos,
+}
+
+impl Visoes {
+    /// Guarda a área do desenho e, na primeira vez, enquadra o Diagrama.
+    fn preparar(&mut self, area: Bounds<Pixels>, diagrama: &Diagrama) -> Vista {
+        self.area = area;
+        *self.vista.get_or_insert_with(|| Vista::enquadrada(diagrama, area, ZOOM_AO_ABRIR))
+    }
+
+    fn acao_em(&self, diagrama: &Diagrama, na_tela: Point<Pixels>) -> Option<Acao> {
+        let vista = self.vista?;
+        let (x, y) = vista.ponto(na_tela, self.area);
+        let (no, campo) = diagrama.em(x, y)?;
+        let campo = campo?;
+        match diagrama.projecao().campos()[campo].linha {
+            Linha::Mais { .. } => diagrama.projecao().nos()[no].item.map(Acao::Lote),
+            Linha::Valor { item, .. } => {
+                // O botão some junto com o texto.
+                let botao = diagrama.botao(no, campo).filter(|_| vista.zoom >= ZOOM_DO_TEXTO)?;
+                botao.contem(x, y).then_some(Acao::Recolher(item))
+            }
+            Linha::Ocultos { .. } => Some(Acao::Campos),
+            Linha::DocumentoVazio => None,
+        }
+    }
+
+    fn mudar_zoom(&mut self, fator: f64, fixo: Point<Pixels>, cx: &mut Context<Self>) {
+        self.vista = self.vista.map(|vista| vista.com_zoom(fator, fixo, self.area));
+        cx.notify();
+    }
+
+    pub(super) fn mover(&mut self, x: f64, y: f64, cx: &mut Context<Self>) {
+        if let Some(vista) = &mut self.vista {
+            vista.mover(x, y);
+            cx.notify();
+        }
+    }
+
+    fn enquadrar_tudo(&mut self, cx: &mut Context<Self>) {
+        if let Some(diagrama) = self.documento.read(cx).diagrama() {
+            self.vista = Some(Vista::enquadrada(diagrama, self.area, (ZOOM_MINIMO, 1.)));
+            cx.notify();
+        }
+    }
+
+    fn rolar(&mut self, evento: &ScrollEvent, cx: &mut Context<Self>) {
+        let delta = evento.delta.pixel_delta(LINHA_DA_RODA);
+        if evento.modifiers.control {
+            let linhas = delta.y.to_f64() / LINHA_DA_RODA.to_f64();
+            self.mudar_zoom((linhas * PASSO_DA_RODA).exp(), evento.position, cx);
+        } else {
+            self.mover(-delta.x.to_f64(), -delta.y.to_f64(), cx);
+        }
+    }
+
+    fn arrastar(&mut self, evento: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(arraste) = &mut self.arraste else { return };
+        if !matches!(evento.pressed_button, Some(MouseButton::Left | MouseButton::Middle)) {
+            self.arraste = None;
+            return;
+        }
+        let total = evento.position - arraste.inicio;
+        arraste.moveu |= total.x.to_f64().hypot(total.y.to_f64()) > TOLERANCIA_DO_CLIQUE;
+        if arraste.moveu {
+            let delta = evento.position - arraste.ultimo;
+            arraste.ultimo = evento.position;
+            self.mover(-delta.x.to_f64(), -delta.y.to_f64(), cx);
+        }
+    }
+
+    fn soltar(&mut self, evento: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(arraste) = self.arraste.take() else { return };
+        cx.notify();
+        if arraste.moveu || evento.button != MouseButton::Left {
+            return;
+        }
+        let Some(diagrama) = self.documento.read(cx).diagrama().cloned() else { return };
+        if let Some(acao) = self.acao_em(&diagrama, evento.position) {
+            let documento = self.documento.clone();
+            return match acao {
+                Acao::Lote(item) => {
+                    documento.update(cx, |documento, cx| documento.abrir_lote(&diagrama, item, cx))
+                }
+                Acao::Recolher(item) => {
+                    documento.update(cx, |documento, cx| documento.recolher(&diagrama, item, cx));
+                }
+                Acao::Campos => self.abrir_campos(window, cx),
+            };
+        }
+        self.selecionar_em(&diagrama, evento.position, evento.modifiers.shift, cx);
+        if evento.click_count == 2 {
+            self.editar_em(&diagrama, evento.position, window, cx);
+        }
+    }
+
+    /// Seleciona o que está sob o botão direito e abre o menu.
+    fn clicar_com_o_direito(
+        &mut self,
+        evento: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.focar_visao(Visao::Diagrama, window, cx);
+        self.arraste = None;
+        let posicao = evento.position;
+        if let Some(diagrama) = self.documento.read(cx).diagrama().cloned() {
+            // Sobre uma Seleção múltipla, o menu é o dela.
+            if !self.selecionado_em(&diagrama, posicao, cx) {
+                self.selecionar_em(&diagrama, posicao, false, cx);
+            }
+        }
+        // O clique ainda leva o foco ao Diagrama, e o menu precisa ficar com ele.
+        cx.defer_in(window, move |visao, window, cx| visao.abrir_menu(posicao, window, cx));
+    }
+
+    pub(super) fn painel_do_diagrama(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let projetado = self.documento.read(cx).diagrama().cloned();
+        let comecar_arraste =
+            cx.listener(|visao: &mut Self, evento: &MouseDownEvent, window, cx| {
+                visao.focar_visao(Visao::Diagrama, window, cx);
+                visao.arraste = Some(Arraste {
+                    inicio: evento.position,
+                    ultimo: evento.position,
+                    moveu: false,
+                });
+            });
+        let comecar_arraste = std::rc::Rc::new(comecar_arraste);
+        let com_o_do_meio = comecar_arraste.clone();
+        let tela = div()
+            .id("diagrama")
+            .role(Role::Canvas)
+            .aria_label(t!("diagrama.nome"))
+            // Na caixa de edição, as teclas são dela.
+            .when(self.edicao.is_none(), |tela| tela.key_context(Visao::Diagrama.contexto()))
+            .track_focus(&self.foco)
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .bg(cx.theme().background)
+            .on_scroll(cx.listener(|visao, evento, _, cx| visao.rolar(evento, cx)))
+            .on_mouse_down(MouseButton::Left, move |evento, window, cx| {
+                comecar_arraste(evento, window, cx);
+            })
+            .on_mouse_down(MouseButton::Middle, move |evento, window, cx| {
+                com_o_do_meio(evento, window, cx);
+            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|visao, evento, window, cx| {
+                    visao.clicar_com_o_direito(evento, window, cx);
+                }),
+            )
+            .on_action(cx.listener(|visao, _: &AumentarZoom, _, cx| {
+                visao.mudar_zoom(PASSO_DA_TECLA, visao.area.center(), cx);
+            }))
+            .on_action(cx.listener(|visao, _: &DiminuirZoom, _, cx| {
+                visao.mudar_zoom(1. / PASSO_DA_TECLA, visao.area.center(), cx);
+            }))
+            .on_action(cx.listener(|visao, _: &ZoomPadrao, _, cx| {
+                let atual = visao.vista.map_or(1., |vista| vista.zoom);
+                visao.mudar_zoom(1. / atual, visao.area.center(), cx);
+            }))
+            .on_action(cx.listener(|visao, _: &EnquadrarTudo, _, cx| visao.enquadrar_tudo(cx)));
+        let tela = Self::com_acoes(tela, cx)
+            .children(projetado.map(|diagrama| self.tela(diagrama, cx)))
+            .children(self.para_o_leitor(cx))
+            .children(self.valor_inteiro(Visao::Diagrama, cx))
+            .children(self.dicas(window, cx))
+            .children(self.botao_dos_campos(cx))
+            .children(self.barra(Visao::Diagrama, false, cx))
+            .children(self.para_comecar(cx))
+            .children(self.linha_provisoria(cx))
+            .children(self.campo_em_edicao(Visao::Diagrama, cx))
+            .children(self.faixa(cx))
+            .children(self.menu_aberto(Visao::Diagrama));
+        // Fora do Diagrama, para as teclas dele não valerem enquanto se digita.
+        let com_a_busca = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(tela)
+            .children(self.painel_da_busca(Visao::Diagrama, cx));
+        div().size_full().flex().child(com_a_busca).children(self.painel_dos_campos(cx))
+    }
+
+    fn tela(&self, diagrama: Arc<Diagrama>, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let desatualizado = self.documento.read(cx).erro().is_some();
+        let cores = CoresDoDiagrama::do_tema(cx);
+        let visao = cx.entity();
+        let destaques = self.destaques(&diagrama, cx);
+        let arrastando = self.arraste.as_ref().is_some_and(|arraste| arraste.moveu);
+        let para_preparar = (visao.clone(), diagrama.clone());
+        canvas(
+            move |area, window, cx| {
+                let (visao, diagrama) = para_preparar;
+                let vista = visao.update(cx, |visao, _| visao.preparar(area, &diagrama));
+                (vista, window.insert_hitbox(area, HitboxBehavior::Normal))
+            },
+            move |area, (vista, hitbox), window, cx| {
+                Desenho { diagrama: &diagrama, vista, area, cores, destaques: &destaques }
+                    .pintar(window, cx);
+                if desatualizado {
+                    window.paint_quad(fill(area, cores.fundo.opacity(0.55)));
+                }
+
+                let sobre_acao =
+                    visao.read(cx).acao_em(&diagrama, window.mouse_position()).is_some();
+                if arrastando {
+                    window.set_cursor_style(CursorStyle::ClosedHand, &hitbox);
+                } else if sobre_acao {
+                    window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
+                }
+                // Na janela toda, porque o arraste pode sair do Diagrama.
+                window.on_mouse_event({
+                    let visao = visao.clone();
+                    move |evento: &MouseMoveEvent, fase, window, cx| {
+                        if !fase.bubble() {
+                            return;
+                        }
+                        visao.update(cx, |visao, cx| {
+                            visao.arrastar(evento, cx);
+                            // Só para trocar o cursor do mouse.
+                            let agora = hitbox.is_hovered(window)
+                                && visao.acao_em(&diagrama, evento.position).is_some();
+                            if agora != sobre_acao {
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+                window.on_mouse_event(move |evento: &MouseUpEvent, fase, window, cx| {
+                    if fase.bubble() {
+                        visao.update(cx, |visao, cx| visao.soltar(evento, window, cx));
+                    }
+                });
+            },
+        )
+        .size_full()
+    }
+
+    pub(super) fn faixa(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let tema = cx.theme();
+        let faixa = div()
+            .key_context(BOTOES)
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .bg(tema.background)
+            .border_b_1()
+            .border_color(tema.border);
+        let documento = self.documento.read(cx);
+        let Some(erro) = documento.erro() else {
+            let limite = documento.limite_ultrapassado()?;
+            let aviso = t!("diagrama.pode_ficar_lento", motivo = motivo_do_limite(limite));
+            return Some(faixa.p_1().text_sm().child(LiveRegion::new("lento", aviso)));
+        };
+        let linha = documento.linha(erro.trecho, cx);
+        let documento = self.documento.clone();
+        Some(
+            faixa.child(
+                Button::new("desatualizado")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::CircleX).text_color(tema.danger))
+                    .label(t!("diagrama.desatualizado", linha = linha))
+                    .tooltip(t!("estado.ir_ate_erro"))
+                    .on_click(move |_, window, cx| {
+                        documento.update(cx, |documento, cx| {
+                            documento.ir_ate(erro.trecho, window, cx);
+                        });
+                    }),
+            ),
+        )
+    }
+
+    /// Explica por que o Diagrama está desligado e, se for possível, oferece gerá-lo.
+    pub(super) fn desligado(&self, limite: Limite) -> impl IntoElement + use<> {
+        let documento = self.documento.clone();
+        let motivo = t!("diagrama.desligado", motivo = motivo_do_limite(limite));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .p_4()
+            .text_center()
+            .child(LiveRegion::new("desligado", motivo))
+            .when(limite != Limite::Profundidade, |aviso| {
+                aviso.child(Button::new("gerar").label(t!("diagrama.gerar_mesmo_assim")).on_click(
+                    move |_, _, cx| {
+                        documento.update(cx, |documento, cx| documento.gerar_mesmo_assim(cx));
+                    },
+                ))
+            })
+    }
+}
+
+fn motivo_do_limite(limite: Limite) -> SharedString {
+    match limite {
+        Limite::Profundidade => t!("limite.profundidade"),
+        Limite::Tamanho => t!("limite.tamanho"),
+        Limite::Nos => t!("limite.nos"),
+    }
+    .into()
+}

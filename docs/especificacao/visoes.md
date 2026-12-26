@@ -23,17 +23,23 @@ tags: [especificacao, marco-2, visoes]
 ## Visões
 
 - Combináveis: Diagrama e **Árvore** lado a lado em cima, **Tabela** embaixo, com divisórias redimensionáveis e pelo menos uma **Visão** ligada. O padrão é só o Diagrama.
-- O arranjo (Visões ligadas e divisórias) é guardado como o Fields.
+- Os botões "Diagrama" e "Árvore", à direita do menu principal, ligam e desligam cada Visão. O da única ligada fica desabilitado. Acima dos [limites de tamanho](./documento.md#limites-de-tamanho), as Visões ficam desligadas juntas.
+- O arranjo (Visões ligadas e divisória entre elas) é guardado como o Fields. A divisória com o **Texto** não é guardada.
+- As ações, a edição no lugar e a barra junto à Seleção valem na última Visão com foco. As dicas do Diagrama somem quando ele está estreito demais para elas.
 - **Uma Seleção por Documento:** selecionar em uma Visão seleciona o mesmo item nas outras, rola até ele e destaca o trecho no **Texto**. O Diagrama abre o **Lote** que contém o item.
 - **Violações** também aparecem na Árvore e nas células da Tabela.
-- Com Erro, Árvore e Tabela congelam como o Diagrama: esmaecidas, com navegação e cópia livres e edição bloqueada.
+- Com Erro, Árvore e Tabela congelam como o Diagrama: esmaecidas, com navegação e cópia livres e edição bloqueada. A faixa "Desatualizado" aparece uma vez, no Diagrama ou, sem ele, na Árvore.
 - A [busca de Campos](./busca.md#marco-2) vale para as três.
 
 ## Árvore
 
-- As mesmas [ações de edição do Diagrama](./edicao-no-diagrama.md), com as mesmas regras e atalhos. `←` e `→` recolhem e expandem.
+- As mesmas [ações de edição do Diagrama](./edicao-no-diagrama.md), com as mesmas regras e atalhos. Inserir e mover contam todos os itens, também os ocultos no Diagrama. Dos objetos de um array, que no Diagrama são Nós, dá para inserir ao lado e trocar a ordem.
+- `↑` e `↓` passam às linhas vizinhas. `→` expande ou, se já está expandido, entra no primeiro item. `←` recolhe ou, se não há o que recolher, vai ao que contém o item. `Espaço` também recolhe e expande, e `Esc` limpa a Seleção.
+- Cada linha mostra a chave ou, em um array, a posição do item. A do topo é `$`. O recuo para de crescer na metade da largura.
+- A barra com as ações fica ao lado da linha selecionada ou, se não cabe, no rodapé, para não cobrir outra linha.
+- O cursor do Texto marca a linha do item em que está ou, se ela não aparece, a do ramo recolhido que o contém. Se a preferência "As Visões seguem o cursor do Texto" está ligada, a Árvore rola até ela, sem expandir nada.
 - Mostra todos os Campos, inclusive os ocultos no Diagrama. Selecionar um deles, na Árvore ou no Texto, leva o Diagrama ao Nó pai e marca a linha "N Campos ocultos".
-- **Recolher** é independente em cada Visão. Selecionar um item recolhido em outra Visão expande, nela, só o caminho até ele.
+- **Recolher** é independente em cada Visão. Selecionar um item recolhido em outra Visão expande, nela, só o caminho até ele. Recolher um ramo que contém a Seleção a passa para ele.
 - Rolagem contínua e virtualizada, sem Lotes.
 - Abre com o primeiro nível expandido. Linha recolhida mostra o resumo (`{3 chaves}`). Valor longo é cortado com reticências.
 

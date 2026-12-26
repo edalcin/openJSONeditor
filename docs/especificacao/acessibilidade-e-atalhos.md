@@ -12,11 +12,12 @@ tags: [especificacao, marco-1, acessibilidade, atalhos]
 - Todo controle tem nome, no idioma da interface. **Avisos** e **Erros** também são anunciados.
 - O **Texto** é lido. Limitação do GPUI Kit: acima de 1 MB, o leitor recebe só um trecho de até 4 KB em volta do cursor.
 - No **Diagrama**, só o item selecionado é anunciado ao navegar por setas: chave, valor, tipo e posição. O Diagrama inteiro não é exposto como árvore.
+- A **Árvore** é exposta como árvore, com nome, valor, tipo, nível e estado de cada linha à vista.
 - A v1 não declara conformidade com norma de acessibilidade. A conferência é feita pela UI Automation, não ouvindo o leitor de tela.
 
 ## Foco
 
-- `F6` e `Shift+F6` percorrem em ciclo o menu, as abas, a faixa de arquivo alterado, o Texto, o Diagrama e a barra de estado, e outros painéis abertos. Uma área sem controles naquele momento é pulada.
+- `F6` e `Shift+F6` percorrem em ciclo o menu, as abas, a faixa de arquivo alterado, o Texto, o Diagrama, a Árvore e a barra de estado, e outros painéis abertos. Uma área sem controles naquele momento é pulada.
 - `Tab` indenta no Texto e, fora dele, passa pelos controles da área, sem sair dela.
 - Com um menu aberto, `F6`, `Shift+F6` e `F10` o fecham. O foco volta ao último painel usado.
 - Se o controle com foco some da tela, o foco vai ao último painel usado.
@@ -46,7 +47,7 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 | Menu de contexto | `Shift+F10` ou tecla Menu |
 | Atalhos de teclado | `F1` |
 
-### No Texto e no Diagrama, conforme o foco
+### No Texto e nas Visões, conforme o foco
 
 | Ação | Atalho |
 |---|---|
@@ -57,30 +58,30 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 | Aumentar; diminuir; voltar ao padrão | `Ctrl++`; `Ctrl+-`; `Ctrl+0` |
 
 - No Texto, os três últimos mudam a preferência de tamanho da letra em 1 px, e `Ctrl+0` volta a 13 px. A mudança fica salva e vale para todas as abas.
-- No Diagrama, mudam o zoom, e `Ctrl+0` volta a 100%.
+- No Diagrama, mudam o zoom, e `Ctrl+0` volta a 100%. Na Árvore, não fazem nada.
 - `Ctrl` com a roda do mouse age no painel sob o ponteiro.
-- Na lista de resultados do Diagrama, `↓` e `↑` também passam ao próximo e ao anterior.
+- Na lista de resultados das Visões, `↓` e `↑` também passam ao próximo e ao anterior.
 
 ### Só no Texto
 
 `Ctrl+H` substitui, `Tab` e `Shift+Tab` indentam, e valem as demais teclas de edição do GPUI Kit.
 
-### Só no Diagrama
+### No Diagrama e na Árvore
 
 | Ação | Atalho |
 |---|---|
-| Navegar | setas |
+| Navegar. Na Árvore, `←` e `→` recolhem e expandem | setas |
 | Sem **Seleção**, selecionar o item do cursor do Texto | `Enter` |
 | Editar chave; editar valor | `F2`; `Enter` |
 | Inserir valor depois do **Campo** | `Insert` |
 | Mover | `Alt+↑` e `Alt+↓` |
 | **Recolher** ou expandir | `Espaço` |
-| Abrir o próximo **Lote**, na linha dele | `Espaço` ou `Enter` |
-| Abrir a lista de chaves, na linha "N **Campos ocultos**" | `Espaço` ou `Enter` |
+| Só no Diagrama: abrir o próximo **Lote**, na linha dele | `Espaço` ou `Enter` |
+| Só no Diagrama: abrir a lista de chaves, na linha "N **Campos ocultos**" | `Espaço` ou `Enter` |
 | Copiar | `Ctrl+C` |
 | Apagar | `Delete` ou `Backspace` |
-| Subir a **Seleção** e limpar | `Esc` |
-| Enquadrar tudo | `Ctrl+9` |
+| Subir a **Seleção** e limpar. Na Árvore, só limpar | `Esc` |
+| Só no Diagrama: enquadrar tudo | `Ctrl+9` |
 
 ### Só no menu
 
@@ -88,7 +89,7 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 
 ### Marco 2
 
-A **Árvore** usa as teclas do Diagrama, com `←` e `→` para recolher e expandir. A Árvore, a **Tabela** e a lista de **Violações** entram no ciclo do `F6`.
+A **Tabela** e a lista de **Violações** entram no ciclo do `F6`.
 
 ## Histórico
 

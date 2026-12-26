@@ -1,6 +1,9 @@
 //! Abas da última sessão e Rascunhos dos Documentos com alterações não salvas.
 
-use super::{gravar_objeto, ignorar_ausente, ler_objeto, ocultos::ler_chaves};
+use super::{
+    gravar_objeto, ignorar_ausente, ler_objeto,
+    por_arquivo::{Arranjo, Lembrado as _, ler_chaves},
+};
 use crate::{
     arquivo::{Codificacao, FalhaAoGravar, Versao, escrever_novo, mesmo_caminho},
     projecao::ChavesOcultas,
@@ -33,6 +36,8 @@ pub struct AbaGuardada {
     ///
     /// [`OcultosPorArquivo`]: super::OcultosPorArquivo
     pub ocultas: ChavesOcultas,
+    /// Também só de um Documento sem arquivo.
+    pub arranjo: Arranjo,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -82,6 +87,7 @@ impl Sessao {
                 "rascunho": aba.rascunho,
                 "vista": aba.vista,
                 "ocultas": *aba.ocultas,
+                "visoes": aba.arranjo.escrever(),
             })
         });
         let mut itens = Map::new();
@@ -107,6 +113,7 @@ fn ler_aba(aba: &Value) -> AbaGuardada {
         rascunho: aba["rascunho"].as_str().map(Into::into),
         vista,
         ocultas: ler_chaves(&aba["ocultas"]),
+        arranjo: Arranjo::ler(&aba["visoes"]),
     }
 }
 

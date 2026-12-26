@@ -1,10 +1,10 @@
 //! Dados do aplicativo no perfil do usuário: preferências, recentes, escolhas da
-//! exportação, chaves ocultas, sessão, Rascunhos e log.
+//! exportação, chaves ocultas, arranjo das Visões, sessão, Rascunhos e log.
 //!
 //! As pastas entram por parâmetro. Todas são criadas na primeira gravação.
 
 mod exportacao;
-mod ocultos;
+mod por_arquivo;
 mod preferencias;
 mod registro;
 mod sessao;
@@ -17,7 +17,9 @@ use std::{
 };
 
 pub use exportacao::EscolhasDaExportacao;
-pub use ocultos::{ARQUIVOS_COM_OCULTOS, OcultosPorArquivo};
+pub use por_arquivo::{
+    ARQUIVOS_LEMBRADOS, Arranjo, ArranjosPorArquivo, Lembrado, OcultosPorArquivo, PorArquivo,
+};
 pub use preferencias::{Leitura, Preferencias, TAMANHOS_DA_LETRA, Tema};
 pub use registro::{Ocorrencia, Registro, TAMANHO_DO_REGISTRO};
 pub use sessao::{AbaGuardada, Rascunho, Rascunhos, Sessao};

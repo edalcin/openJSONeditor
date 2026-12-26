@@ -5,6 +5,7 @@
 
 pub mod analise;
 pub mod arquivo;
+pub mod arvore;
 pub mod atualizacao;
 pub mod barra_de_titulo;
 pub mod busca;

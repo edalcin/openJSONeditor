@@ -3,12 +3,12 @@
 
 mod barra_de_estado;
 mod contorno;
-mod diagrama;
 mod documento;
 mod janela;
 mod perfil;
 mod preferencias;
 mod tema;
+mod visoes;
 
 use gpui_kit::*;
 use janela::Janela;
@@ -58,7 +58,7 @@ fn main() {
         gpui_kit::init(cx);
         tema::instalar(cx);
         let leitura = preferencias::iniciar(cx);
-        diagrama::instalar_teclas(cx);
+        visoes::instalar_teclas(cx);
         janela::instalar_teclas(cx);
 
         let opcoes = WindowOptions {

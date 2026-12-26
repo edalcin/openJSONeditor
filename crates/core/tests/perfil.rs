@@ -6,8 +6,8 @@ use openjsoneditor_core::{
     exportacao::Formato,
     idioma::Idioma,
     perfil::{
-        ARQUIVOS_COM_OCULTOS, EscolhasDaExportacao, Leitura, Ocorrencia, OcultosPorArquivo,
-        Preferencias, RECENTES, Rascunho, Rascunhos, Recentes, Registro, Tema,
+        ARQUIVOS_LEMBRADOS, Arranjo, ArranjosPorArquivo, EscolhasDaExportacao, Leitura, Ocorrencia,
+        OcultosPorArquivo, Preferencias, RECENTES, Rascunho, Rascunhos, Recentes, Registro, Tema,
     },
     projecao::ChavesOcultas,
 };
@@ -140,6 +140,10 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     let mut ocultos = OcultosPorArquivo::default();
     ocultos.lembrar(Path::new(r"C:\a.json"), chaves(&["a"]));
     ocultos.gravar(local, local).unwrap();
+    let mut arranjos = ArranjosPorArquivo::default();
+    let com_a_arvore = Arranjo { arvore: true, ..Default::default() };
+    arranjos.lembrar(Path::new(r"C:\a.json"), com_a_arvore);
+    arranjos.gravar(local, local).unwrap();
     let rascunhos = Rascunhos::em(local);
     for nome in ["um", "dois"] {
         rascunhos.gravar(nome, &Rascunho::default(), ["{}"].into_iter()).unwrap();
@@ -152,6 +156,7 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
         recentes.apagar(local).unwrap();
         escolhas.apagar(local).unwrap();
         ocultos.apagar(local).unwrap();
+        arranjos.apagar(local).unwrap();
         rascunhos.apagar_todos().unwrap();
         registro.apagar().unwrap();
         assert_eq!(recentes, Recentes::default());
@@ -182,11 +187,30 @@ fn as_chaves_ocultas_voltam_com_o_seu_arquivo() {
     lidos.lembrar(um, chaves(&[]));
     assert_eq!(lidos.do_arquivo(um), chaves(&[]));
     // O que mudou há mais tempo dá lugar aos novos.
-    for numero in 0..ARQUIVOS_COM_OCULTOS {
+    for numero in 0..ARQUIVOS_LEMBRADOS {
         lidos.lembrar(Path::new(&format!(r"C:\{numero}.json")), chaves(&["a"]));
     }
     assert_eq!(lidos.do_arquivo(outro), chaves(&[]));
     assert_eq!(lidos.do_arquivo(Path::new(r"C:\0.json")), chaves(&["a"]));
+}
+
+#[test]
+fn o_arranjo_das_visoes_volta_com_o_seu_arquivo_e_nunca_sem_visao() {
+    let pasta = tempfile::tempdir().unwrap();
+    let ler = |arquivo: &str| ArranjosPorArquivo::ler(pasta.path()).do_arquivo(Path::new(arquivo));
+    let so_a_arvore = Arranjo { diagrama: false, arvore: true, divisoria: 0.3 };
+    let mut arranjos = ArranjosPorArquivo::default();
+    assert!(arranjos.lembrar(Path::new(r"C:\a.json"), so_a_arvore));
+    assert!(!arranjos.lembrar(Path::new(r"C:\A.json"), so_a_arvore), "nada a gravar");
+    arranjos.gravar(pasta.path(), pasta.path()).unwrap();
+    assert_eq!(ler(r"C:\a.json"), so_a_arvore);
+    assert_eq!(ler(r"C:\b.json"), Arranjo::default());
+
+    let invalido = r#"{"arquivos": [
+        {"arquivo": "C:\\a.json", "diagrama": false, "arvore": false, "divisoria": 7}
+    ]}"#;
+    fs::write(pasta.path().join("visoes.json"), invalido).unwrap();
+    assert_eq!(ler(r"C:\a.json"), Arranjo::default());
 }
 
 fn outras_escolhas() -> EscolhasDaExportacao {

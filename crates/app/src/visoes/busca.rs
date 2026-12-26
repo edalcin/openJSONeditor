@@ -1,6 +1,6 @@
-//! Busca do Diagrama: a caixa, a lista de resultados e ir de um a outro.
+//! Busca de Campos das Visões: a caixa, a lista de resultados e ir de um a outro.
 
-use super::{Revelar, VisaoDoDiagrama};
+use super::{Visao, Visoes};
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -16,7 +16,6 @@ use gpui_kit::{
 use openjsoneditor_core::{
     busca::{Falha, Resultados, procurar},
     conteudo::Conteudo,
-    selecao::Alvo,
 };
 use rust_i18n::t;
 use std::{
@@ -33,7 +32,7 @@ const ALTURA_DO_RESULTADO: f64 = 26.;
 /// Resultados à vista na lista, que rola.
 const RESULTADOS_A_VISTA: usize = 6;
 /// Espaço entre o painel e o alto do Diagrama, sem e com a faixa de aviso.
-const TOPO: f64 = 8.;
+pub(super) const TOPO: f64 = 8.;
 const TOPO_COM_FAIXA: f64 = 40.;
 /// Cortes do que a lista mostra, em caracteres. O fim do caminho diz mais que o começo.
 const CAMINHO_MOSTRADO: usize = 40;
@@ -74,6 +73,8 @@ struct LinhaDaLista {
 /// Fica na aba depois de fechada, para guardar o termo.
 pub(super) struct Busca {
     aberta: bool,
+    /// A Visão em que foi aberta.
+    visao: Visao,
     caixa: Entity<InputState>,
     achados: Option<Achados>,
     procura: Option<Procura>,
@@ -83,13 +84,14 @@ pub(super) struct Busca {
     _eventos: Subscription,
 }
 
-impl VisaoDoDiagrama {
+impl Visoes {
     /// Abre a busca com o último termo selecionado. Informa se há um Diagrama em que buscar.
     pub fn abrir_busca(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let documento = self.documento.read(cx);
         if documento.diagrama_desligado().is_some() || documento.diagrama().is_none() {
             return false;
         }
+        let visao = self.em_uso();
         let busca = self.busca.get_or_insert_with(|| {
             let caixa = cx.new(|cx| InputState::new(window, cx));
             let eventos = cx.subscribe_in(&caixa, window, |visao, _, evento, _, cx| match evento {
@@ -102,6 +104,7 @@ impl VisaoDoDiagrama {
             });
             Busca {
                 aberta: false,
+                visao,
                 caixa,
                 achados: None,
                 procura: None,
@@ -111,6 +114,7 @@ impl VisaoDoDiagrama {
             }
         });
         let ja_aberta = std::mem::replace(&mut busca.aberta, true);
+        busca.visao = visao;
         busca.caixa.update(cx, |caixa, cx| {
             caixa.focus(window, cx);
             caixa.select_all(window, cx);
@@ -122,20 +126,26 @@ impl VisaoDoDiagrama {
         true
     }
 
-    /// Fecha a busca, se ela está aberta, e leva o foco ao Diagrama. Informa se a fechou.
+    /// Fecha a busca, se ela está aberta, e leva o foco à Visão dela. Informa se a fechou.
     pub(super) fn fechar_busca(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(busca) = self.busca.as_mut().filter(|busca| busca.aberta) else { return false };
         busca.aberta = false;
         busca.achados = None;
         busca.procura = None;
         busca.linhas.clear();
-        window.focus(&self.foco, cx);
+        self.focar(window, cx);
         cx.notify();
         true
     }
 
     fn busca_aberta(&self) -> Option<&Busca> {
         self.busca.as_ref().filter(|busca| busca.aberta)
+    }
+
+    /// A Visão que mostra a busca. Se ela foi desligada, vale a outra.
+    pub(super) fn lugar_da_busca(&self) -> Visao {
+        let visao = self.busca.as_ref().map_or(Visao::Diagrama, |busca| busca.visao);
+        if self.ligada(visao) { visao } else { visao.outra() }
     }
 
     pub(super) fn buscando(&self) -> bool {
@@ -226,7 +236,7 @@ impl VisaoDoDiagrama {
         self.resultados(cx)?.posicao(alvo.item())
     }
 
-    fn rolar_a_lista(&self, cx: &App) {
+    pub(super) fn rolar_a_lista(&self, cx: &App) {
         if let Some(busca) = &self.busca {
             let (posicao, onde) = match self.resultado_atual(cx) {
                 Some(atual) => (atual, ScrollStrategy::Nearest),
@@ -249,20 +259,8 @@ impl VisaoDoDiagrama {
             Passo::Anterior => resultados.antes(selecionado),
         };
         if let Some(alvo) = alvo {
-            self.ir_ate_alvo(alvo, cx);
+            self.selecionar(alvo, cx);
         }
-    }
-
-    /// Seleciona o alvo e o leva para a vista, abrindo o caminho até ele.
-    fn ir_ate_alvo(&mut self, alvo: Alvo, cx: &mut Context<Self>) {
-        self.esquecer_cursor();
-        if self.documento.update(cx, |documento, cx| documento.abrir_caminho(alvo, cx)) {
-            self.a_revelar = Some(Revelar::Selecao);
-        } else {
-            self.revelar(Revelar::Selecao, cx);
-        }
-        self.rolar_a_lista(cx);
-        cx.notify();
     }
 
     fn quantos_a_vista(&self) -> usize {
@@ -271,23 +269,33 @@ impl VisaoDoDiagrama {
         quantos.map_or(0, |resultados| resultados.alvos().len().min(RESULTADOS_A_VISTA))
     }
 
-    fn topo_da_busca(&self, cx: &App) -> f64 {
+    /// A faixa de aviso aparece uma vez só, na primeira Visão ligada.
+    pub(super) fn com_faixa(&self, visao: Visao, cx: &App) -> bool {
         let documento = self.documento.read(cx);
-        let com_faixa = documento.erro().is_some() || documento.limite_ultrapassado().is_some();
-        if com_faixa { TOPO_COM_FAIXA } else { TOPO }
+        let primeira = if self.arranjo.diagrama { Visao::Diagrama } else { Visao::Arvore };
+        visao == primeira
+            && (documento.erro().is_some() || documento.limite_ultrapassado().is_some())
     }
 
-    /// Quanto o painel cobre do alto do Diagrama, em pixels da tela.
-    pub(super) fn coberto(&self, cx: &App) -> f64 {
-        if !self.buscando() {
+    fn topo_da_busca(&self, visao: Visao, cx: &App) -> f64 {
+        if self.com_faixa(visao, cx) { TOPO_COM_FAIXA } else { TOPO }
+    }
+
+    /// Quanto o painel cobre do alto da Visão, em pixels da tela.
+    pub(super) fn coberto(&self, visao: Visao, cx: &App) -> f64 {
+        if !self.buscando() || self.lugar_da_busca() != visao {
             return 0.;
         }
         let lista = self.quantos_a_vista() as f64 * ALTURA_DO_RESULTADO;
-        self.topo_da_busca(cx) + ALTURA_DA_CAIXA + lista
+        self.topo_da_busca(visao, cx) + ALTURA_DA_CAIXA + lista
     }
 
-    pub(super) fn painel_da_busca(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let busca = self.busca_aberta()?;
+    pub(super) fn painel_da_busca(
+        &self,
+        visao: Visao,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let busca = self.busca_aberta().filter(|_| self.lugar_da_busca() == visao)?;
         let tema = cx.theme();
         let resultados = busca.achados.as_ref().map(|achados| &achados.resultados);
         let quantos = resultados
@@ -382,12 +390,12 @@ impl VisaoDoDiagrama {
                 )
                 .child(Scrollbar::vertical(&busca.rolagem))
         });
-        let largura = LARGURA.min(self.area.size.width.to_f64() - 2. * TOPO);
+        let largura = LARGURA.min(self.area_da_visao(visao).size.width.to_f64() - 2. * TOPO);
         Some(
             div()
                 .id("busca")
                 .absolute()
-                .top(px(self.topo_da_busca(cx) as f32))
+                .top(px(self.topo_da_busca(visao, cx) as f32))
                 .right_2()
                 .w(px(largura as f32))
                 .occlude()
@@ -476,7 +484,7 @@ impl VisaoDoDiagrama {
                     // A lista pode ter mudado depois de desenhada.
                     let resultados = visao.resultados(cx);
                     if resultados.is_some_and(|atuais| atuais.alvos().get(posicao) == Some(&alvo)) {
-                        visao.ir_ate_alvo(alvo, cx);
+                        visao.selecionar(alvo, cx);
                     }
                 })),
         )

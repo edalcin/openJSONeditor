@@ -7,8 +7,8 @@ use openjsoneditor_core::{
     analise::Tipo,
     conteudo::{Conteudo, Mudanca, acompanhar, origem},
     edicao::{
-        Lugar, Perda, Recusa, Troca, apagar, apagar_varios, comecar, diferenca, inserir,
-        mover_para_baixo, mover_para_cima, renomear, trocar_tipo, trocar_valor, valor_digitado,
+        Lugar, Perda, Recusa, Troca, apagar, apagar_varios, comecar, diferenca, inserir, renomear,
+        trocar_de_lugar, trocar_tipo, trocar_valor, valor_digitado,
     },
     historico::Historico,
 };
@@ -50,9 +50,10 @@ fn com_novo(texto: &str, lugar: fn(usize) -> Lugar, vizinho: &str) -> String {
     aplicar(texto, &inserir(&conteudo, lugar(item), chave, "9").unwrap().troca)
 }
 
-fn descer(texto: &str, valor: &str) -> String {
-    let (conteudo, item) = achar(texto, valor);
-    aplicar(texto, &mover_para_baixo(&conteudo, item).unwrap())
+/// Troca de lugar os itens com estes valores escritos.
+fn trocados(texto: &str, um: &str, outro: &str) -> String {
+    let (conteudo, item) = achar(texto, um);
+    aplicar(texto, &trocar_de_lugar(&conteudo, item, achar(texto, outro).1).unwrap())
 }
 
 #[test]
@@ -273,7 +274,7 @@ fn o_caminho_e_o_jsonpath_normalizado() {
 fn desfazer_um_mover_devolve_cada_item_ao_seu_lugar() {
     let texto = "[[1], [2]]";
     let (antes, item) = achar(texto, "[1]");
-    let troca = mover_para_baixo(&antes, item).unwrap();
+    let troca = trocar_de_lugar(&antes, item, achar(texto, "[2]").1).unwrap();
     let novo = aplicar(texto, &troca);
     let depois = ler(&novo);
     let mut historico = Historico::default();
@@ -311,14 +312,16 @@ fn mover_leva_os_comentarios_e_deixa_as_virgulas() {
         ("[1, 2 // dois\n]", "1", "[2, // dois\n 1\n]"),
         ("[\n  1, // um\n  2]", "1", "[\n  2,\n  1 // um\n  ]"),
     ] {
-        assert_eq!(descer(texto, valor), esperado, "{texto:?}");
+        assert_eq!(trocados(texto, valor, "2"), esperado, "{texto:?}");
+        assert_eq!(trocados(texto, "2", valor), esperado, "{texto:?}");
     }
-    let (conteudo, item) = achar("[1, 2]", "1");
-    assert_eq!(mover_para_cima(&conteudo, item), None);
-    let (conteudo, item) = achar("[1, 2]", "2");
-    assert_eq!(mover_para_baixo(&conteudo, item), None);
-    let troca = mover_para_cima(&conteudo, item).unwrap();
-    assert_eq!(aplicar("[1, 2]", &troca), "[2, 1]");
+    // O que está entre os dois não sai do lugar.
+    let texto = "[\n  1, // um\n  // tres\n  3,\n  2\n]";
+    assert_eq!(trocados(texto, "1", "2"), "[\n  2,\n  // tres\n  3,\n  1 // um\n]");
+
+    let (conteudo, item) = achar("[1, [2]]", "1");
+    assert_eq!(trocar_de_lugar(&conteudo, item, item), None);
+    assert_eq!(trocar_de_lugar(&conteudo, item, item + 2), None, "não são irmãos");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -328,8 +331,8 @@ enum Acao {
     InserirAntes,
     InserirDepois,
     InserirNoFim,
-    Descer,
-    Subir,
+    /// Com o irmão que está a tantas posições, em ciclo.
+    Trocar(usize),
     Apagar,
 }
 
@@ -353,8 +356,10 @@ fn agir(aberto: &mut Valor, acao: Acao, indice: usize) {
             Acao::InserirAntes => itens.insert(indice, novo),
             Acao::InserirDepois => itens.insert(indice + 1, novo),
             Acao::InserirNoFim => itens.push(novo),
-            Acao::Descer => itens.swap(indice, indice + 1),
-            Acao::Subir => itens.swap(indice, indice - 1),
+            Acao::Trocar(passo) => {
+                let outro = (indice + passo) % itens.len();
+                itens.swap(indice, outro);
+            }
             Acao::Apagar => drop(itens.remove(indice)),
             Acao::TrocarValor | Acao::Renomear => unreachable!(),
         }
@@ -392,7 +397,7 @@ proptest! {
         alvo in any::<Index>(),
         acao in prop::sample::select(vec![
             Acao::TrocarValor, Acao::Renomear, Acao::InserirAntes, Acao::InserirDepois,
-            Acao::InserirNoFim, Acao::Descer, Acao::Subir, Acao::Apagar,
+            Acao::InserirNoFim, Acao::Trocar(1), Acao::Trocar(2), Acao::Trocar(3), Acao::Apagar,
         ]),
     ) {
         let (texto, _) = escrever(&modelo, &separadores, &virgulas_finais);
@@ -418,8 +423,11 @@ proptest! {
             Acao::InserirAntes => colocar(Lugar::Antes(item)),
             Acao::InserirDepois => colocar(Lugar::Depois(item)),
             Acao::InserirNoFim => colocar(Lugar::NoFim(item)),
-            Acao::Descer => mover_para_baixo(&antes, item),
-            Acao::Subir => mover_para_cima(&antes, item),
+            Acao::Trocar(passo) => aberto.and_then(|aberto| {
+                let irmaos: Vec<_> = estrutura.filhos(aberto).collect();
+                let indice = irmaos.iter().position(|&irmao| irmao == item)?;
+                trocar_de_lugar(&antes, item, irmaos[(indice + passo) % irmaos.len()])
+            }),
             Acao::Apagar => apagar(&antes, item),
         };
         // Nem toda ação serve para todo item.

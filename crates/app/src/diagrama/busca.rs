@@ -64,6 +64,13 @@ impl Drop for Procura {
     }
 }
 
+#[derive(Clone)]
+struct LinhaDaLista {
+    caminho: SharedString,
+    valor: SharedString,
+    oculto: bool,
+}
+
 /// Fica na aba depois de fechada, para guardar o termo.
 pub(super) struct Busca {
     aberta: bool,
@@ -71,8 +78,8 @@ pub(super) struct Busca {
     achados: Option<Achados>,
     procura: Option<Procura>,
     rolagem: UniformListScrollHandle,
-    /// Caminho e valor dos resultados que já foram mostrados na lista.
-    linhas: HashMap<usize, (SharedString, SharedString)>,
+    /// Resultados que já foram mostrados na lista.
+    linhas: HashMap<usize, LinhaDaLista>,
     _eventos: Subscription,
 }
 
@@ -418,17 +425,24 @@ impl VisaoDoDiagrama {
         let busca = self.busca.as_mut()?;
         let achados = busca.achados.as_ref()?;
         let alvo = *achados.resultados.as_ref().ok()?.alvos().get(posicao)?;
-        let (caminho, valor) = busca
+        let LinhaDaLista { caminho, valor, oculto } = busca
             .linhas
             .entry(posicao)
             .or_insert_with(|| {
                 let caminho = achados.conteudo.caminho_legivel(alvo.item());
                 let valor = diagrama.em_uma_linha(&achados.conteudo, alvo.item(), VALOR_MOSTRADO);
-                (sem_o_comeco(&caminho).into(), valor.into())
+                LinhaDaLista {
+                    caminho: sem_o_comeco(&caminho).into(),
+                    valor: valor.into(),
+                    oculto: diagrama.projecao().oculto_em(alvo.item()).is_some(),
+                }
             })
             .clone();
         let tema = cx.theme();
-        let nome = t!("busca.resultado", caminho = caminho, valor = valor).to_string();
+        let mut nome = t!("busca.resultado", caminho = caminho, valor = valor).to_string();
+        if oculto {
+            nome = t!("busca.oculto", nome = nome).to_string();
+        }
         Some(
             div()
                 .id(("resultado", posicao))
@@ -445,6 +459,10 @@ impl VisaoDoDiagrama {
                 .cursor_pointer()
                 .hover(|linha| linha.bg(tema.accent))
                 .when(atual, |linha| linha.bg(tema.selection))
+                .when(oculto, |linha| {
+                    let marca = Icon::new(IconName::EyeOff).small();
+                    linha.child(marca.text_color(tema.muted_foreground))
+                })
                 .child(div().flex_none().child(caminho))
                 .child(
                     div()

@@ -198,6 +198,9 @@ atalhos:
   lote:
     pt-BR: "Mostrar mais, na linha dele"
     en: "Show more, on its row"
+  ocultos:
+    pt-BR: "Escolher os Campos, na linha dos ocultos"
+    en: "Choose fields, on the hidden fields row"
   copiar:
     pt-BR: "Copiar"
     en: "Copy"
@@ -326,8 +329,8 @@ configuracoes:
     pt-BR: "Limpar os dados locais?"
     en: "Clear local data?"
   limpar_explicacao:
-    pt-BR: "Apaga os arquivos recentes, as escolhas da exportação, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
-    en: "Erases recent files, export choices, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
+    pt-BR: "Apaga os arquivos recentes, as escolhas da exportação, os Campos ocultos de cada arquivo, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
+    en: "Erases recent files, export choices, the hidden fields of each file, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
   limpar_confirma:
     pt-BR: "Limpar"
     en: "Clear"
@@ -644,6 +647,9 @@ diagrama:
   dicas_do_lote:
     pt-BR: "Espaço ou Enter mostra mais · ↑ ↓ Campos · Esc limpa"
     en: "Space or Enter shows more · ↑ ↓ fields · Esc clears"
+  dicas_dos_ocultos:
+    pt-BR: "Espaço ou Enter abre a lista de Campos · ↑ ↓ Campos · Esc limpa"
+    en: "Space or Enter opens the field list · ↑ ↓ fields · Esc clears"
   dicas_de_varios:
     pt-BR: "%{quantos} selecionados · Shift+clique soma ou tira · Del apaga · Esc limpa"
     en: "%{quantos} selected · Shift+click adds or removes · Del deletes · Esc clears"
@@ -684,6 +690,53 @@ diagrama:
     varios:
       pt-BR: "mais {n} itens ▸"
       en: "{n} more items ▸"
+  campos_ocultos:
+    um:
+      pt-BR: "{n} Campo oculto"
+      en: "{n} hidden field"
+    varios:
+      pt-BR: "{n} Campos ocultos"
+      en: "{n} hidden fields"
+campos:
+  nome:
+    pt-BR: "Campos"
+    en: "Fields"
+  com_ocultas:
+    pt-BR: "Campos (%{quantas})"
+    en: "Fields (%{quantas})"
+  escolher:
+    pt-BR: "Escolher os Campos mostrados"
+    en: "Choose which fields to show"
+  escolher_com_ocultas:
+    pt-BR: "Escolher os Campos mostrados. Chaves ocultas: %{quantas}"
+    en: "Choose which fields to show. Hidden keys: %{quantas}"
+  buscar:
+    pt-BR: "Buscar chave"
+    en: "Find key"
+  marcar_tudo:
+    pt-BR: "Marcar tudo"
+    en: "Check all"
+  desmarcar_tudo:
+    pt-BR: "Desmarcar tudo"
+    en: "Uncheck all"
+  chave:
+    pt-BR: "%{nome}, Campos: %{quantos}"
+    en: "%{nome}, fields: %{quantos}"
+  fechar:
+    pt-BR: "Fechar a lista de Campos"
+    en: "Close the field list"
+  contagem:
+    pt-BR: "Chaves: %{total} · Ocultas: %{ocultas}"
+    en: "Keys: %{total} · Hidden: %{ocultas}"
+  sem_chaves:
+    pt-BR: "O Documento não tem chaves."
+    en: "The document has no keys."
+  nenhuma:
+    pt-BR: "Nenhuma chave encontrada."
+    en: "No keys found."
+  dicas:
+    pt-BR: "↑ ↓ escolhe · Enter mostra ou oculta · Esc fecha"
+    en: "↑ ↓ chooses · Enter shows or hides · Esc closes"
 edicao:
   inserir_antes:
     pt-BR: "Inserir antes"
@@ -921,6 +974,9 @@ busca:
   resultado:
     pt-BR: "%{caminho}: %{valor}"
     en: "%{caminho}: %{valor}"
+  oculto:
+    pt-BR: "%{nome}, Campo oculto"
+    en: "%{nome}, hidden field"
 
 tipo:
   objeto:

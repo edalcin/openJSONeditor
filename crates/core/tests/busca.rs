@@ -7,7 +7,10 @@ use openjsoneditor_core::{
     selecao::Alvo,
 };
 use proptest::prelude::*;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 static NUNCA: AtomicBool = AtomicBool::new(false);
 
@@ -171,7 +174,9 @@ fn projetar(conteudo: &Arc<Conteudo>, dobras: &Dobras) -> Projecao {
 /// Quantos resultados cada linha esconde, sem as que não escondem nada.
 fn escondidos(projecao: &Projecao, resultados: &Resultados) -> Vec<usize> {
     (0..projecao.campos().len())
-        .map(|campo| resultados.quantos_em(projecao.escondidos(campo)))
+        .map(|campo| {
+            projecao.escondidos(campo).into_iter().map(|itens| resultados.quantos_em(itens)).sum()
+        })
         .filter(|&quantos| quantos > 0)
         .collect()
 }
@@ -209,6 +214,27 @@ fn conta_o_que_recolher_e_os_lotes_escondem_e_abre_so_o_caminho() {
     let dentro = do_caminho("$.g.h.x");
     assert!(dobras.abrir_caminho(&conteudo, dentro.item()));
     assert!(dentro.posicao(&projetar(&conteudo, &dobras)).is_some());
+}
+
+#[test]
+fn os_ocultos_e_o_proximo_lote_contam_cada_resultado_uma_vez() {
+    // A cada três, uma chave se repete e está oculta.
+    let campos: Vec<_> =
+        (0..300)
+            .map(|i| {
+                if i % 3 == 0 {
+                    r#""o": {"x": 1}"#.into()
+                } else {
+                    format!(r#""v{i}": {{"x": 1}}"#)
+                }
+            })
+            .collect();
+    let conteudo = conteudo(&format!("{{{}}}", campos.join(",")));
+    let mut dobras = Dobras::default();
+    dobras.ocultar(BTreeSet::from(["o".to_owned()]).into());
+    let resultados = achar(&conteudo, "$..x");
+    // Dos 200 visíveis, 100 estão no próximo Lote.
+    assert_eq!(escondidos(&projetar(&conteudo, &dobras), &resultados), [100, 100]);
 }
 
 fn json() -> impl Strategy<Value = String> {
@@ -254,5 +280,22 @@ proptest! {
         prop_assert_eq!(itens, (1..conteudo.estrutura().quantos_itens()).collect::<Vec<_>>());
         let sem_lotes = projecao.campos().iter().all(|c| !matches!(c.linha, Linha::Mais { .. }));
         prop_assert!(sem_lotes);
+    }
+
+    /// Com chaves ocultas, cada resultado aparece no Diagrama ou é contado em uma só linha.
+    #[test]
+    fn nenhum_resultado_se_perde_ao_ocultar(
+        texto in json(),
+        ocultas in prop::collection::btree_set("[a-c]", 1..3),
+    ) {
+        let conteudo = conteudo(&texto);
+        let mut dobras = Dobras::default();
+        dobras.ocultar(ocultas.into());
+        let projecao = projetar(&conteudo, &dobras);
+        let tudo = achar(&conteudo, "$..*");
+        let aparecem = tudo.alvos().iter().filter(|alvo| alvo.visivel(&projecao) == **alvo);
+        let contados: usize = escondidos(&projecao, &tudo).iter().sum();
+        prop_assert_eq!(aparecem.count() + contados, tudo.alvos().len(), "{}", texto);
+        prop_assert!(tudo.alvos().iter().all(|alvo| alvo.posicao(&projecao).is_some()));
     }
 }

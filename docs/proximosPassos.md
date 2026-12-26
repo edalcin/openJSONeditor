@@ -6,11 +6,11 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-26, ao fim da conferência final do marco 1 pelo agente. A versão do aceite é a `0.1.9`.
+Atualizado em 2026-12-26. O marco 1 foi aceito pelo usuário na versão `0.1.9`, e o marco 2 começou.
 
 ## Onde estamos
 
-Marco 1 em implementação. Já existe:
+Marco 1 aceito e marco 2 em implementação. Já existe:
 
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
 - a janela com abas, cada uma com um Documento, que abre com `{}`;
@@ -28,6 +28,7 @@ Marco 1 em implementação. Já existe:
 - as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
 - o `Enter` do Texto: onde a linha vizinha termina em CRLF, `Documento::quebrar_linha` o faz no lugar do editor do GPUI Kit, que só insere LF. As regras de recuo são as dele, em `digitacao` na `core`;
 - a busca: a do Texto usa a procura do GPUI Kit com uma barra própria (`janela/busca_do_texto.rs` na `app`), porque a dele tem controles sem nome. A do Diagrama procura por trecho ou caminho em segundo plano (`busca` na `core`), com o painel, a lista e os destaques (`diagrama/busca.rs` e `diagrama/desenho.rs` na `app`). `VisaoDoDiagrama::coberto` diz quanto do alto da vista o painel esconde;
+- ocultar Campos pelo nome da chave: `Dobras` guarda as chaves ocultas, a `projecao` põe a linha "N Campos ocultos" no Nó, e `Alvo::posicao` leva um Campo oculto a essa linha. O painel e o botão estão em `diagrama/campos.rs` na `app`, a listagem, em `chaves` na `core`, e a lista por arquivo, em `perfil/ocultos.rs`. Em um Documento sem arquivo, ela fica na sessão;
 - a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`diagrama/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
 - o foco por teclado (`janela/foco.rs` na `app`), com as áreas do `F6`, e o contorno da área em foco (`contorno.rs`);
 - a lista de atalhos (`janela/atalhos.rs` na `app`), aberta por `F1`. Um atalho novo entra nela, na [especificação](./especificacao/acessibilidade-e-atalhos.md#atalhos) e no README;
@@ -42,7 +43,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 resta a [43](https://github.com/edalcin/openJSONeditor/issues/43): a parte do agente está feita, e falta o usuário seguir o roteiro da issue e aceitar a versão.
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima do marco 2 é a [45](https://github.com/edalcin/openJSONeditor/issues/45), a Visão em Árvore.
 
 Para listar as que estão livres, em ordem:
 
@@ -56,7 +57,7 @@ Em cada sessão:
 2. Implementar e conferir os critérios de aceite, conforme [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#quando-uma-fatia-está-pronta).
 3. Fechar a issue e atualizar este documento.
 
-Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o usuário instala por "Procurar atualizações". Ele testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal continua no fim de cada marco. O marco 2 começa depois do aceite do marco 1.
+Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o usuário instala por "Procurar atualizações". Ele testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal continua no fim de cada marco.
 
 ## Provisório
 

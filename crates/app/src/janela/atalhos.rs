@@ -62,6 +62,7 @@ const NO_DIAGRAMA: &[Atalho] = &[
     ("mover", &["Alt+↑", "Alt+↓"]),
     ("recolher", &["espaco"]),
     ("lote", &["espaco", "Enter"]),
+    ("ocultos", &["espaco", "Enter"]),
     ("copiar", &["Ctrl+C"]),
     ("apagar", &["Delete", "Backspace"]),
     ("subir", &["Esc"]),

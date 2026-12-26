@@ -1,6 +1,10 @@
 //! Guardar e restaurar as abas e as alterações não salvas.
 
-use super::{Janela, aba::Aba, nome_de};
+use super::{
+    Janela,
+    aba::{Aba, Vista},
+    nome_de,
+};
 use crate::{
     documento::{Documento, Origem},
     perfil::{gravar_sessao, pasta_local, rascunhos, registrar_falha},
@@ -41,7 +45,7 @@ pub(super) struct Guardada {
     fase: Fase,
     ultima: Option<Sessao>,
     gravando: bool,
-    /// Rascunhos de abas fechadas, que ainda estão sendo apagados.
+    /// O que abas fechadas ainda têm a apagar ou a gravar.
     apagando: Vec<Task<()>>,
     /// O usuário já sabe que os Rascunhos não estão sendo gravados.
     avisou: bool,
@@ -87,12 +91,12 @@ impl Guardada {
 struct Lida {
     texto: Option<String>,
     origem: Origem,
-    vista: Option<[f64; 3]>,
+    vista: Vista,
 }
 
 /// Lê o Rascunho ou, sem ele, o arquivo. Devolve o caminho se nada pôde ser lido.
 fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
-    let vista = aba.vista;
+    let vista = Vista { lugar: aba.vista, ocultas: aba.ocultas };
     let com_identidade = |caminho: PathBuf| {
         let identidade = arquivo::identidade(&caminho);
         (caminho, identidade)
@@ -199,7 +203,10 @@ impl Janela {
         let mut a_ativar = 0;
         for (indice, lida) in lidas.into_iter().enumerate() {
             match lida {
-                Ok(Lida { texto, origem, vista }) => {
+                Ok(Lida { texto, origem, mut vista }) => {
+                    if let Some((caminho, _)) = &origem.arquivo {
+                        vista.ocultas = self.perfil.ocultos().do_arquivo(caminho);
+                    }
                     abas.push(match texto {
                         Some(texto) => Aba::com(texto, origem, vista, window, cx),
                         None => Aba::nova(origem.numero, window, cx),
@@ -239,6 +246,11 @@ impl Janela {
                 numero: documento.numero().unwrap_or(1),
                 rascunho: Some(documento.nome_do_rascunho().to_owned()),
                 vista: aba.diagrama.read(cx).vista(),
+                // As dos arquivos ficam no perfil, e valem também sem a sessão.
+                ocultas: match documento.caminho() {
+                    None => documento.ocultas().clone(),
+                    Some(_) => Default::default(),
+                },
             }
         });
         Sessao { abas: abas.collect(), ativa: self.ativa }
@@ -270,6 +282,30 @@ impl Janela {
                 janela.guardada.ultima = Some(sessao);
             });
         }))
+    }
+
+    /// Põe no perfil as chaves ocultas dos arquivos em que elas mudaram.
+    fn guardar_ocultas(&self, cx: &mut Context<Self>) -> Option<Task<()>> {
+        if !self.lembrar_ocultas(cx) {
+            return None;
+        }
+        let perfil = self.perfil.clone();
+        Some(cx.background_spawn(async move { perfil.gravar_ocultos() }))
+    }
+
+    /// Informa se há o que gravar.
+    fn lembrar_ocultas(&self, cx: &mut Context<Self>) -> bool {
+        let mut mudou = false;
+        for aba in &self.abas {
+            let a_lembrar = aba.documento.update(cx, |documento, _| documento.ocultas_a_lembrar());
+            let Some((caminho, chaves)) = a_lembrar else { continue };
+            let mut ocultos = self.perfil.ocultos();
+            if ocultos.do_arquivo(&caminho) != chaves {
+                ocultos.lembrar(&caminho, chaves);
+                mudou = true;
+            }
+        }
+        mudou
     }
 
     /// Guarda as abas mesmo que o usuário as tenha apagado do disco e nada tenha mudado desde então.
@@ -305,8 +341,11 @@ impl Janela {
                             .abas
                             .iter()
                             .filter_map(|aba| {
-                                aba.documento
-                                    .update(cx, |documento, cx| documento.esquecer_rascunho(cx))
+                                aba.documento.update(cx, |documento, cx| {
+                                    // As que ainda iriam para o disco são apagadas com as outras.
+                                    let _ = documento.ocultas_a_lembrar();
+                                    documento.esquecer_rascunho(cx)
+                                })
                             })
                             .collect();
                         let perfil = janela.perfil.clone();
@@ -362,6 +401,9 @@ impl Janela {
 
     fn guardar_em_dia(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.atualizar_vigias(cx);
+        if let Some(gravacao) = self.guardar_ocultas(cx) {
+            gravacao.detach();
+        }
         if let Some(gravacao) = self.guardar_sessao(cx) {
             gravacao.detach();
         }
@@ -381,14 +423,20 @@ impl Janela {
         }
     }
 
+    /// Antes de fechar uma aba, guarda o que só ela sabe.
+    pub(super) fn guardar_antes_de_fechar_aba(&mut self, cx: &mut Context<Self>) {
+        let gravacao = self.guardar_ocultas(cx);
+        self.guardada.apagando.extend(gravacao);
+    }
+
     pub(super) fn apagar_rascunho(
         &mut self,
         documento: &Entity<Documento>,
         cx: &mut Context<Self>,
     ) {
+        self.guardada.apagando.retain(|tarefa| !tarefa.is_ready());
         let pedido = documento.update(cx, |documento, cx| documento.descartar_rascunho(cx));
         let Some(pedido) = pedido else { return };
-        self.guardada.apagando.retain(|tarefa| !tarefa.is_ready());
         self.guardada.apagando.push(cx.background_spawn(async move {
             if let Err(motivo) = pedido.atender() {
                 registrar_falha("apagar um Rascunho", motivo);
@@ -444,6 +492,9 @@ impl Janela {
                     break;
                 }
             }
+            if let Ok(Some(gravacao)) = janela.update(cx, |janela, cx| janela.guardar_ocultas(cx)) {
+                gravacao.await;
+            }
             // Sem as abas de antes, a sessão em disco continua valendo.
             if !restaurando
                 && let Ok(Some(gravacao)) =
@@ -464,9 +515,10 @@ impl Janela {
             self.apagar_rascunho(&documento, cx);
         }
         let apagando = std::mem::take(&mut self.guardada.apagando);
+        let ocultas = self.guardar_ocultas(cx);
         let sessao = self.guardar_sessao_ao_fechar(cx);
         cx.spawn_in(window, async move |janela, cx| {
-            for tarefa in apagando.into_iter().chain(sessao) {
+            for tarefa in apagando.into_iter().chain(ocultas).chain(sessao) {
                 tarefa.await;
             }
             let _ = janela.update_in(cx, |janela, window, cx| janela.encerrar(window, cx));
@@ -487,6 +539,9 @@ impl Janela {
 
     /// Guarda tudo antes de voltar: o Windows encerra o processo em seguida.
     pub(super) fn guardar_ao_sair(&mut self, cx: &mut Context<Self>) {
+        if self.lembrar_ocultas(cx) {
+            self.perfil.gravar_ocultos();
+        }
         if !self.guardada.restaura || self.guardada.fase == Fase::Encerrada {
             return;
         }

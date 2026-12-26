@@ -61,6 +61,7 @@ pub struct Rotulos {
     pub itens: Contagem,
     pub mais_campos: Contagem,
     pub mais_itens: Contagem,
+    pub campos_ocultos: Contagem,
 }
 
 /// Texto com um número no lugar de `{n}`.
@@ -114,7 +115,7 @@ pub enum Estilo {
     Booleano,
     Nulo,
     Resumo,
-    /// Linha que mostra o próximo Lote.
+    /// Linha que mostra o próximo Lote, ou que abre a lista de chaves ocultas.
     Mais,
     DocumentoVazio,
 }
@@ -477,6 +478,9 @@ impl Diagrama {
                     _ => &self.rotulos.mais_campos,
                 };
                 return sem_chave(rotulo.de(quantos), Estilo::Mais);
+            }
+            Linha::Ocultos { quantos } => {
+                return sem_chave(self.rotulos.campos_ocultos.de(quantos), Estilo::Mais);
             }
             Linha::DocumentoVazio => {
                 return sem_chave(self.rotulos.documento_vazio.clone(), Estilo::DocumentoVazio);

@@ -207,7 +207,9 @@ impl VisaoDoDiagrama {
         let item = alvo.item();
         let da_linha = projecao.campo_do_item(item);
         match (alvo, onde) {
-            (Alvo::Mais(_), _) | (Alvo::No(_), Onde::Antes | Onde::Depois) => None,
+            (Alvo::Mais(_) | Alvo::Ocultos(_), _) | (Alvo::No(_), Onde::Antes | Onde::Depois) => {
+                None
+            }
             (_, Onde::Dentro) => {
                 let tipo = projecao.conteudo().item(item).tipo;
                 if !matches!(tipo, Tipo::Objeto | Tipo::Array) {
@@ -215,7 +217,15 @@ impl VisaoDoDiagrama {
                 }
                 // Sem Nó próprio, a linha fica logo abaixo do Campo.
                 let (no, antes_de) = match projecao.no_do_item(item) {
-                    Some(no) => (no, projecao.nos()[no].campos.end),
+                    // A linha dos Campos ocultos continua no fim.
+                    Some(no) => {
+                        let campos = projecao.nos()[no].campos.clone();
+                        let ultima = campos.clone().next_back();
+                        let dos_ocultos = ultima.filter(|&campo| {
+                            matches!(projecao.campos()[campo].linha, Linha::Ocultos { .. })
+                        });
+                        (no, dos_ocultos.unwrap_or(campos.end))
+                    }
                     None => da_linha.map(|(no, campo)| (no, campo + 1))?,
                 };
                 Some((Lugar::NoFim(item), no, antes_de))

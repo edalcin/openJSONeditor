@@ -7,6 +7,7 @@ use crate::{
     documento::{Documento, NoDisco, Origem, TAMANHO_GRANDE},
 };
 use gpui_kit::{component::input::EditorState, *};
+use openjsoneditor_core::projecao::ChavesOcultas;
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -21,6 +22,14 @@ pub(super) struct Aba {
     _assinaturas: [Subscription; 3],
 }
 
+/// Como o Diagrama estava da última vez.
+#[derive(Default)]
+pub(super) struct Vista {
+    /// No formato de [`VisaoDoDiagrama::vista`].
+    pub(super) lugar: Option<[f64; 3]>,
+    pub(super) ocultas: ChavesOcultas,
+}
+
 impl Aba {
     /// Documento sem arquivo, com o número que aparece no nome.
     pub(super) fn nova(numero: usize, window: &mut Window, cx: &mut Context<Janela>) -> Self {
@@ -31,17 +40,17 @@ impl Aba {
             base: None,
             rascunho: None,
         };
-        Self::com(DOCUMENTO_NOVO.into(), origem, None, window, cx)
+        Self::com(DOCUMENTO_NOVO.into(), origem, Vista::default(), window, cx)
     }
 
-    /// `vista` é a que o Diagrama tinha na última sessão.
     pub(super) fn com(
         conteudo: String,
         origem: Origem,
-        vista: Option<[f64; 3]>,
+        vista: Vista,
         window: &mut Window,
         cx: &mut Context<Janela>,
     ) -> Self {
+        let Vista { lugar, ocultas } = vista;
         // A árvore de sintaxe ocuparia gigabytes.
         let sem_cores = conteudo.len() > TAMANHO_GRANDE;
         let texto = cx.new(|cx| {
@@ -59,11 +68,11 @@ impl Aba {
             texto.update(cx, |texto, cx| texto.set_highlighter_factory(Rc::new(|_| None), cx));
         }
         let busca_do_texto = cx.new(|cx| BuscaDoTexto::nova(texto.clone(), window, cx));
-        let documento = cx.new(|cx| Documento::novo(texto, origem, cx));
+        let documento = cx.new(|cx| Documento::novo(texto, origem, ocultas, cx));
         let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
             janela.atualizar_titulo(window, cx);
         });
-        let diagrama = cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), vista, window, cx));
+        let diagrama = cx.new(|cx| VisaoDoDiagrama::nova(documento.clone(), lugar, window, cx));
         let foco = documento.read(cx).texto().focus_handle(cx);
         let no_texto = cx.on_focus_in(&foco, window, |janela, _, cx| {
             janela.no_diagrama = false;

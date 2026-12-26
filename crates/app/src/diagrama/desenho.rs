@@ -102,7 +102,9 @@ impl Desenho<'_> {
             if linha.y > visivel.baixo() {
                 break;
             }
-            let quantos = self.destaques.resultados.quantos_em(projecao.escondidos(campo));
+            let resultados = &self.destaques.resultados;
+            let escondidos = projecao.escondidos(campo).into_iter();
+            let quantos: usize = escondidos.map(|itens| resultados.quantos_em(itens)).sum();
             if quantos == 0 || linha.baixo() < visivel.y {
                 continue;
             }

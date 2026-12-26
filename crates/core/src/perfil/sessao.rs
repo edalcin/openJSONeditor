@@ -1,7 +1,10 @@
 //! Abas da última sessão e Rascunhos dos Documentos com alterações não salvas.
 
-use super::{gravar_objeto, ignorar_ausente, ler_objeto};
-use crate::arquivo::{Codificacao, FalhaAoGravar, Versao, escrever_novo, mesmo_caminho};
+use super::{gravar_objeto, ignorar_ausente, ler_objeto, ocultos::ler_chaves};
+use crate::{
+    arquivo::{Codificacao, FalhaAoGravar, Versao, escrever_novo, mesmo_caminho},
+    projecao::ChavesOcultas,
+};
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeSet,
@@ -26,6 +29,10 @@ pub struct AbaGuardada {
     pub rascunho: Option<String>,
     /// Canto superior esquerdo e zoom da vista do Diagrama.
     pub vista: Option<[f64; 3]>,
+    /// Chaves ocultas de um Documento sem arquivo. As dos outros ficam em [`OcultosPorArquivo`].
+    ///
+    /// [`OcultosPorArquivo`]: super::OcultosPorArquivo
+    pub ocultas: ChavesOcultas,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -59,7 +66,7 @@ impl Sessao {
                     arquivo: rascunho.arquivo,
                     numero: rascunho.numero,
                     rascunho: Some(nome),
-                    vista: None,
+                    ..Default::default()
                 }),
             }
         }
@@ -74,6 +81,7 @@ impl Sessao {
                 "numero": aba.numero,
                 "rascunho": aba.rascunho,
                 "vista": aba.vista,
+                "ocultas": *aba.ocultas,
             })
         });
         let mut itens = Map::new();
@@ -98,6 +106,7 @@ fn ler_aba(aba: &Value) -> AbaGuardada {
         numero: ler_numero(&aba["numero"]),
         rascunho: aba["rascunho"].as_str().map(Into::into),
         vista,
+        ocultas: ler_chaves(&aba["ocultas"]),
     }
 }
 

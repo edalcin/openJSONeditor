@@ -97,6 +97,7 @@ impl VisaoDoDiagrama {
         let dentro = cabe(Onde::Dentro);
         match alvo {
             Alvo::Mais(_) => Possiveis { lote: true, ..Possiveis::default() },
+            Alvo::Ocultos(_) => Possiveis::default(),
             Alvo::No(_) => Possiveis { tipo, dentro, apaga, ..Possiveis::default() },
             Alvo::Campo(_) => Possiveis {
                 chave: conteudo.chave_editavel(item).is_some(),
@@ -119,10 +120,14 @@ impl VisaoDoDiagrama {
     /// Os itens que apagar tiraria. Ausente se não há nenhum, ou se um deles é o valor do topo.
     fn a_apagar(&self, cx: &App) -> Option<Vec<usize>> {
         let documento = self.documento.read(cx);
-        let conteudo = documento.diagrama()?.projecao().conteudo();
-        // A linha "mais" não é o objeto ou array que ela continua.
-        let itens = documento.selecao().iter().filter(|alvo| !matches!(alvo, Alvo::Mais(_)));
-        let itens: Vec<usize> = itens.map(|alvo| alvo.item()).collect();
+        let projecao = documento.diagrama()?.projecao();
+        let conteudo = projecao.conteudo();
+        // A linha "mais" não é o objeto ou array que ela continua, e o que está oculto não se vê.
+        let itens = documento.selecao().iter().filter_map(|alvo| match alvo.visivel(projecao) {
+            Alvo::No(item) | Alvo::Campo(item) => Some(item),
+            Alvo::Mais(_) | Alvo::Ocultos(_) => None,
+        });
+        let itens: Vec<usize> = itens.collect();
         let itens = edicao::mais_externos(conteudo, &itens);
         (!itens.is_empty() && conteudo.estrutura().raiz() != itens.first().copied())
             .then_some(itens)
@@ -169,7 +174,7 @@ impl VisaoDoDiagrama {
         }
     }
 
-    /// Troca o Campo selecionado de lugar com o vizinho do mesmo Nó.
+    /// Troca o Campo selecionado de lugar com o vizinho do mesmo Nó. Os ocultos ficam onde estão.
     pub(super) fn mover_campo(
         &mut self,
         sentido: Sentido,
@@ -185,16 +190,10 @@ impl VisaoDoDiagrama {
             return;
         }
         let Some((diagrama, Alvo::Campo(item))) = self.alvo(cx) else { return };
-        if vizinho(&diagrama, item, sentido).is_none() {
-            return;
-        }
+        let Some(outro) = vizinho(&diagrama, item, sentido) else { return };
         let resultado = self.documento.update(cx, |documento, cx| {
             let calcular = |conteudo: &Conteudo| {
-                let troca = match sentido {
-                    Sentido::Cima => edicao::mover_para_cima(conteudo, item),
-                    Sentido::Baixo => edicao::mover_para_baixo(conteudo, item),
-                };
-                troca.ok_or(Recusa::NaoSeAplica)
+                edicao::trocar_de_lugar(conteudo, item, outro).ok_or(Recusa::NaoSeAplica)
             };
             documento.editar(calcular, window, cx)
         });
@@ -442,7 +441,9 @@ impl VisaoDoDiagrama {
             if possiveis.lote {
                 menu = menu.menu(t!("diagrama.mostrar_mais"), Box::new(Alternar));
             }
-            menu.menu(t!("diagrama.enquadrar"), Box::new(EnquadrarTudo))
+            let abrir_campos = na_visao(&visao, |visao, window, cx| visao.abrir_campos(window, cx));
+            menu.item(PopupMenuItem::new(t!("campos.escolher")).on_click(abrir_campos))
+                .menu(t!("diagrama.enquadrar"), Box::new(EnquadrarTudo))
                 .menu(t!("diagrama.zoom_padrao"), Box::new(ZoomPadrao))
         });
         let fechado = cx.subscribe(&menu, |visao, _, _: &DismissEvent, cx| {

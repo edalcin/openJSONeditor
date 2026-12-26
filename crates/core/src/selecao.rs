@@ -14,6 +14,8 @@ pub enum Alvo {
     Campo(usize),
     /// Linha que mostra o próximo Lote do objeto ou array.
     Mais(usize),
+    /// Linha "N Campos ocultos" do objeto.
+    Ocultos(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +33,7 @@ impl Alvo {
         match campo.map(|campo| projecao.campos()[campo].linha) {
             Some(Linha::Valor { item, .. }) => Some(Self::Campo(item)),
             Some(Linha::Mais { .. }) => item.map(Self::Mais),
+            Some(Linha::Ocultos { .. }) => item.map(Self::Ocultos),
             None if tipo == TipoDeNo::Mais => item.map(Self::Mais),
             None | Some(Linha::DocumentoVazio) => item.map(Self::No),
         }
@@ -38,20 +41,34 @@ impl Alvo {
 
     pub fn item(self) -> usize {
         match self {
-            Self::No(item) | Self::Campo(item) | Self::Mais(item) => item,
+            Self::No(item) | Self::Campo(item) | Self::Mais(item) | Self::Ocultos(item) => item,
         }
     }
 
-    /// Nó e linha em que o alvo aparece. Ausente se ele está recolhido ou além do Lote.
+    /// O próprio alvo ou, se ele está oculto, a linha que o conta.
+    pub fn visivel(self, projecao: &Projecao) -> Self {
+        projecao.oculto_em(self.item()).map_or(self, Self::Ocultos)
+    }
+
+    /// Nó e linha em que o alvo aparece ou, se ele está oculto, a linha que o conta. Ausente se isso
+    /// está recolhido ou além do Lote.
     pub fn posicao(self, projecao: &Projecao) -> Option<(usize, Option<usize>)> {
-        match self {
+        match self.visivel(projecao) {
             Self::No(item) => Some((projecao.no_do_item(item)?, None)),
             Self::Campo(item) => projecao.campo_do_item(item).map(|(no, campo)| (no, Some(campo))),
             Self::Mais(item) => projecao.nos().iter().enumerate().find_map(|(indice, no)| {
-                let ultimo = no.campos.clone().next_back().filter(|_| no.item == Some(item))?;
-                matches!(projecao.campos()[ultimo].linha, Linha::Mais { .. })
-                    .then_some((indice, Some(ultimo)))
+                // Só a linha dos Campos ocultos pode vir depois dela.
+                let mut do_fim = no.campos.clone().rev().take(2).filter(|_| no.item == Some(item));
+                let campo = do_fim
+                    .find(|&campo| matches!(projecao.campos()[campo].linha, Linha::Mais { .. }))?;
+                Some((indice, Some(campo)))
             }),
+            Self::Ocultos(item) => {
+                let no = projecao.no_do_item(item)?;
+                let ultimo = projecao.nos()[no].campos.clone().next_back()?;
+                matches!(projecao.campos()[ultimo].linha, Linha::Ocultos { .. })
+                    .then_some((no, Some(ultimo)))
+            }
         }
     }
 
@@ -67,14 +84,16 @@ impl Alvo {
             Self::No(_) => Self::No(item),
             Self::Campo(_) => Self::Campo(item),
             Self::Mais(_) => Self::Mais(item),
+            Self::Ocultos(_) => Self::Ocultos(item),
         })
     }
 
-    /// O alvo que mostra o mesmo item, se uma edição fez o seu Nó virar Campo ou o contrário.
+    /// O alvo que mostra o mesmo item, se o seu Nó virou Campo, ou o contrário, ou se o Nó já não tem
+    /// Campos ocultos.
     pub fn no_lugar(self, projecao: &Projecao) -> Self {
         let outro = match self {
             Self::No(item) => Self::Campo(item),
-            Self::Campo(item) => Self::No(item),
+            Self::Campo(item) | Self::Ocultos(item) => Self::No(item),
             Self::Mais(_) => return self,
         };
         let trocou = self.posicao(projecao).is_none() && outro.posicao(projecao).is_some();

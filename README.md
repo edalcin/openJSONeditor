@@ -95,6 +95,7 @@ Com o texto incompleto, o diagrama congela na última versão válida e aponta a
 | **Um só desfazer** | <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz mudanças do texto e do diagrama, na ordem em que foram feitas. |
 | **Avisos** | Chave repetida, número que perderia precisão, comentários e vírgulas finais, aninhamento profundo. Clique no aviso para ir até ele. |
 | **Diagrama** | Zoom de 2% a 400%, cores por ramo, amostra de cores como `#F2C230` e listas longas abertas de 100 em 100 itens. |
+| **Campos** | O botão **Campos** oculta do diagrama as chaves que você desmarcar, sem mudar o texto. A escolha volta ao reabrir o arquivo. |
 | **Imagem** | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> exporta o diagrama inteiro em PNG ou SVG, com fundo opcional, ou o copia para colar em outro programa. |
 | **Texto** | Cores por tipo de valor, números de linha, buscar e substituir. |
 | **Abas** | Vários arquivos em uma janela só: pelo menu, arrastando ou pelo Explorer. Os 10 últimos ficam em **Abrir recente**. |
@@ -152,6 +153,7 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Selecionar o item do cursor do texto, sem seleção | <kbd>Enter</kbd> |
 | | Entrar no ramo; voltar | <kbd>→</kbd>; <kbd>←</kbd> |
 | | Recolher ou expandir | <kbd>Espaço</kbd> |
+| | Escolher os campos, na linha dos ocultos | <kbd>Espaço</kbd> ou <kbd>Enter</kbd> |
 | | Editar a chave | <kbd>F2</kbd> ou duplo clique |
 | | Editar o valor | <kbd>Enter</kbd> ou duplo clique |
 | | Inserir um valor | <kbd>Insert</kbd> |
@@ -244,7 +246,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 
 **Marco 2: Paridade (`1.0.0`)**
 
-- [ ] [Ocultar campos](https://github.com/edalcin/openJSONeditor/issues/44)
+- [x] [Ocultar campos](https://github.com/edalcin/openJSONeditor/issues/44)
 - [ ] Visões em [árvore](https://github.com/edalcin/openJSONeditor/issues/45) e em [tabela](https://github.com/edalcin/openJSONeditor/issues/46)
 - [ ] [Validação](https://github.com/edalcin/openJSONeditor/issues/47) e [geração](https://github.com/edalcin/openJSONeditor/issues/48) de JSON Schema
 

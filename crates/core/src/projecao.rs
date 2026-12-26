@@ -5,7 +5,7 @@ use crate::{
     conteudo::{Conteudo, Mudanca, acompanhar},
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     ops::Range,
     sync::{
         Arc,
@@ -15,6 +15,9 @@ use std::{
 
 /// Campos de um Nó, ou Nós de um array de objetos, que cada Lote acrescenta.
 pub const LOTE: usize = 100;
+
+/// Nomes de chave que o Diagrama não mostra, sem escapes.
+pub type ChavesOcultas = Arc<BTreeSet<String>>;
 
 /// Quantos Nós são criados entre duas consultas ao sinal de cancelamento.
 const NOS_POR_CONSULTA: usize = 1024;
@@ -56,6 +59,8 @@ pub struct No {
     pub filhos: Range<usize>,
     /// Posição na paleta de cores, sem limite. Ausente no Nó raiz.
     pub cor: Option<usize>,
+    /// Itens dos seus Campos ocultos, como índices em `Projecao::ocultos`.
+    ocultos: Range<usize>,
     base: Base,
     /// Índice do objeto, que acompanha o nome: `orders[0]`.
     indice: Option<u32>,
@@ -72,6 +77,10 @@ pub enum Linha {
     },
     /// Mostra o próximo Lote. Faltam `quantos`.
     Mais {
+        quantos: usize,
+    },
+    /// Fica no fim do Nó que tem `quantos` Campos ocultos.
+    Ocultos {
         quantos: usize,
     },
     DocumentoVazio,
@@ -150,15 +159,27 @@ pub struct Projecao {
     conteudo: Arc<Conteudo>,
     nos: Vec<No>,
     campos: Vec<Campo>,
+    ocultas: ChavesOcultas,
+    /// Itens dos Campos ocultos dos Nós, em sequência para cada um.
+    ocultos: Vec<usize>,
 }
 
-/// O que o usuário abriu e escondeu no Diagrama, por item do Documento.
+/// Informa se a chave do item é uma das ocultas.
+fn oculto(conteudo: &Conteudo, ocultas: &BTreeSet<String>, item: usize) -> bool {
+    !ocultas.is_empty()
+        && conteudo.item(item).chave.is_some()
+        && ocultas.contains(&conteudo.chave(item).collect::<String>())
+}
+
+/// O que o usuário abriu e escondeu no Diagrama, por item do Documento ou por
+/// nome de chave.
 #[derive(Clone, Debug, Default)]
 pub struct Dobras {
     /// Lotes abertos além do primeiro.
     lotes: HashMap<usize, usize>,
     /// Itens cujo Campo está recolhido.
     recolhidos: HashSet<usize>,
+    ocultas: ChavesOcultas,
 }
 
 impl Dobras {
@@ -174,19 +195,43 @@ impl Dobras {
         }
     }
 
+    /// Troca as chaves ocultas.
+    pub fn ocultar(&mut self, chaves: ChavesOcultas) {
+        self.ocultas = chaves;
+    }
+
+    pub fn ocultas(&self) -> &ChavesOcultas {
+        &self.ocultas
+    }
+
+    /// O último filho antes do limite, e a sua posição entre os que não estão ocultos. Ausente se
+    /// ele está oculto.
+    fn ultimo_filho(
+        &self,
+        conteudo: &Conteudo,
+        aberto: usize,
+        antes: impl Fn(usize) -> bool,
+    ) -> Option<(usize, usize)> {
+        let mut quantos = 0;
+        let mut ultimo = None;
+        for filho in conteudo.estrutura().filhos(aberto).take_while(|&filho| antes(filho)) {
+            let visivel = !oculto(conteudo, &self.ocultas, filho);
+            ultimo = visivel.then_some((quantos, filho));
+            quantos += usize::from(visivel);
+        }
+        ultimo
+    }
+
     /// Abre os Lotes que faltam para a posição do Texto aparecer, até `maximo` ao todo. Para em um
-    /// Campo recolhido. Informa se abriu algum.
+    /// Campo recolhido ou oculto. Informa se abriu algum.
     pub fn abrir_ate(&mut self, conteudo: &Conteudo, posicao: usize, maximo: usize) -> bool {
         let mut novos = Vec::new();
         let mut quantos = 0;
         let mut atual = conteudo.estrutura().raiz();
         while let Some(aberto) = atual.filter(|item| !self.recolhidos.contains(item)) {
             // Os itens estão em ordem: o que contém a posição é o último que começa antes dela.
-            let antes = conteudo
-                .estrutura()
-                .filhos(aberto)
-                .take_while(|&filho| conteudo.item(filho).trecho().start <= posicao);
-            let Some((indice, filho)) = antes.enumerate().last() else { break };
+            let antes = |filho| conteudo.item(filho).trecho().start <= posicao;
+            let Some((indice, filho)) = self.ultimo_filho(conteudo, aberto, antes) else { break };
             if posicao > conteudo.item(filho).trecho().end {
                 break;
             }
@@ -205,14 +250,15 @@ impl Dobras {
         true
     }
 
-    /// Expande os Campos e abre os Lotes no caminho até o item, e nada mais. Informa se mudou algo.
+    /// Expande os Campos e abre os Lotes no caminho até o item, ou até o Campo oculto que o contém,
+    /// e nada mais. Informa se mudou algo.
     pub fn abrir_caminho(&mut self, conteudo: &Conteudo, item: usize) -> bool {
         let mut mudou = false;
         let mut atual = conteudo.estrutura().raiz();
         while let Some(aberto) = atual.filter(|&aberto| aberto != item) {
-            let antes = conteudo.estrutura().filhos(aberto).take_while(|&filho| filho <= item);
-            let Some((indice, filho)) = antes.enumerate().last() else { break };
             mudou |= self.recolhidos.remove(&aberto);
+            let antes = |filho| filho <= item;
+            let Some((indice, filho)) = self.ultimo_filho(conteudo, aberto, antes) else { break };
             let abertos = self.lotes.get(&aberto).copied().unwrap_or(0);
             if indice / LOTE > abertos {
                 self.lotes.insert(aberto, indice / LOTE);
@@ -233,6 +279,7 @@ impl Dobras {
                 .filter_map(|(item, &abertos)| Some((achar(item)?, abertos)))
                 .collect(),
             recolhidos: self.recolhidos.iter().filter_map(achar).collect(),
+            ocultas: self.ocultas.clone(),
         }
     }
 
@@ -254,7 +301,13 @@ impl Projecao {
         cores: &mut Cores,
         cancelar: &AtomicBool,
     ) -> Option<Self> {
-        let mut projecao = Self { conteudo, nos: Vec::new(), campos: Vec::new() };
+        let mut projecao = Self {
+            conteudo,
+            nos: Vec::new(),
+            campos: Vec::new(),
+            ocultas: dobras.ocultas.clone(),
+            ocultos: Vec::new(),
+        };
         projecao.criar_raiz();
         // Cada Nó acrescenta os seus filhos no fim, e por isso eles ficam em sequência.
         let mut atual = 0;
@@ -271,7 +324,13 @@ impl Projecao {
 
     /// Só o Nó raiz, sem linhas: um Documento que ainda não teve uma versão sem Erro.
     pub fn sem_conteudo() -> Self {
-        let mut projecao = Self { conteudo: Arc::default(), nos: Vec::new(), campos: Vec::new() };
+        let mut projecao = Self {
+            conteudo: Arc::default(),
+            nos: Vec::new(),
+            campos: Vec::new(),
+            ocultas: Arc::default(),
+            ocultos: Vec::new(),
+        };
         projecao.criar_raiz();
         projecao
     }
@@ -335,23 +394,59 @@ impl Projecao {
         self.nos.partition_point(|no| no.campos.end <= campo)
     }
 
-    /// Campo do Nó que contém a posição do Texto.
+    /// Campo do Nó que contém a posição do Texto. Em um Campo oculto, a linha que o conta.
     pub fn campo_da_posicao(&self, no: usize, posicao: usize) -> Option<usize> {
-        self.nos[no].campos.clone().find(|&campo| match self.campos[campo].linha {
-            Linha::Valor { item, .. } => {
-                let trecho = self.conteudo.item(item).trecho();
-                trecho.start <= posicao && posicao <= trecho.end
-            }
+        let contem = |item: usize| {
+            let trecho = self.conteudo.item(item).trecho();
+            trecho.start <= posicao && posicao <= trecho.end
+        };
+        let No { campos, ocultos, .. } = &self.nos[no];
+        let mostrado = campos.clone().find(|&campo| match self.campos[campo].linha {
+            Linha::Valor { item, .. } => contem(item),
             _ => false,
+        });
+        mostrado.or_else(|| {
+            let oculto = self.ocultos[ocultos.clone()].iter().any(|&item| contem(item));
+            oculto.then(|| campos.end - 1)
         })
     }
 
-    /// Itens que não aparecem por causa deste Campo: os que ele recolhe ou os dos próximos Lotes.
-    pub fn escondidos(&self, campo: usize) -> Range<usize> {
+    /// Objeto do Nó cuja linha "N Campos ocultos" conta o item, por ele ou por algo que o contém.
+    /// Ausente se nada disso está oculto.
+    pub fn oculto_em(&self, item: usize) -> Option<usize> {
+        if self.ocultas.is_empty() {
+            return None;
+        }
         let estrutura = self.conteudo.estrutura();
+        let mut aberto = estrutura.raiz()?;
+        while aberto != item {
+            let filho = estrutura.filhos(aberto).take_while(|&filho| filho <= item).last()?;
+            if oculto(&self.conteudo, &self.ocultas, filho) {
+                return Some(aberto);
+            }
+            aberto = filho;
+        }
+        None
+    }
+
+    /// O filho nesta posição entre os que não estão ocultos.
+    pub fn filho_visivel(&self, item: usize, posicao: usize) -> Option<usize> {
+        let filhos = self.conteudo.estrutura().filhos(item);
+        filhos.filter(|&filho| !oculto(&self.conteudo, &self.ocultas, filho)).nth(posicao)
+    }
+
+    /// Itens que não aparecem por causa deste Campo: os que ele recolhe, os ocultos que ele conta ou
+    /// os dos próximos Lotes.
+    pub fn escondidos(&self, campo: usize) -> Vec<Range<usize>> {
+        let estrutura = self.conteudo.estrutura();
+        let inteiro = |item: usize| item..estrutura.dentro(item).end;
         let Campo { linha, recolhido, .. } = &self.campos[campo];
         match *linha {
-            Linha::Valor { item, .. } if *recolhido => estrutura.dentro(item),
+            Linha::Valor { item, .. } if *recolhido => vec![estrutura.dentro(item)],
+            Linha::Ocultos { .. } => {
+                let no = &self.nos[self.no_do_campo(campo)];
+                self.ocultos[no.ocultos.clone()].iter().map(|&item| inteiro(item)).collect()
+            }
             Linha::Mais { .. } => {
                 let no = self.no_do_campo(campo);
                 let ultimo = match self.nos[no].tipo {
@@ -362,10 +457,22 @@ impl Projecao {
                         _ => None,
                     },
                 };
-                let (Some(tudo), Some(ultimo)) = (self.nos[no].item, ultimo) else { return 0..0 };
-                estrutura.dentro(ultimo).end..estrutura.dentro(tudo).end
+                let (Some(tudo), Some(ultimo)) = (self.nos[no].item, ultimo) else {
+                    return Vec::new();
+                };
+                // Os ocultos já são contados na linha deles.
+                let mut inicio = estrutura.dentro(ultimo).end;
+                let mut trechos = Vec::new();
+                for &item in &self.ocultos[self.nos[no].ocultos.clone()] {
+                    if item >= inicio {
+                        trechos.push(inicio..item);
+                        inicio = inteiro(item).end;
+                    }
+                }
+                trechos.push(inicio..estrutura.dentro(tudo).end);
+                trechos
             }
-            _ => 0..0,
+            _ => Vec::new(),
         }
     }
 
@@ -411,6 +518,7 @@ impl Projecao {
             campos: 0..0,
             filhos: 0..0,
             cor: None,
+            ocultos: 0..0,
             base: Base::Raiz,
             indice: None,
             origem: None,
@@ -431,25 +539,30 @@ impl Projecao {
         let No { tipo, item, base, origem, .. } = self.nos[no];
         let primeiro_campo = self.campos.len();
         let primeiro_filho = self.nos.len();
+        let primeiro_oculto = self.ocultos.len();
         match (tipo, item) {
             (TipoDeNo::Mais, Some(array)) => {
                 let quantos = self.quantos(array);
                 self.linha_mais(quantos - dobras.limite(array, quantos));
             }
-            (_, None) => self.campos.push(Campo {
-                linha: Linha::DocumentoVazio,
-                filhos: 0..0,
-                recolhido: false,
-            }),
+            (_, None) => self.sem_filhos(Linha::DocumentoVazio),
             (TipoDeNo::Raiz, Some(item)) => self.campo(no, item, Base::Raiz, None, None, dobras),
             (TipoDeNo::Objeto, Some(objeto)) => {
-                let quantos = self.quantos(objeto);
+                let (ocultos, visiveis): (Vec<usize>, Vec<usize>) = conteudo
+                    .estrutura()
+                    .filhos(objeto)
+                    .partition(|&item| oculto(&conteudo, &dobras.ocultas, item));
+                let quantos = visiveis.len();
                 let limite = dobras.limite(objeto, quantos);
-                for item in conteudo.estrutura().filhos(objeto).take(limite) {
+                for &item in &visiveis[..limite] {
                     let chave = item as u32;
                     self.campo(no, item, Base::Chave(chave), None, Some(chave), dobras);
                 }
                 self.linha_mais(quantos - limite);
+                if !ocultos.is_empty() {
+                    self.sem_filhos(Linha::Ocultos { quantos: ocultos.len() });
+                    self.ocultos.extend(ocultos);
+                }
             }
             (TipoDeNo::Lista, Some(lista)) => {
                 let quantos = self.quantos(lista);
@@ -468,15 +581,16 @@ impl Projecao {
         }
         self.nos[no].campos = primeiro_campo..self.campos.len();
         self.nos[no].filhos = primeiro_filho..self.nos.len();
+        self.nos[no].ocultos = primeiro_oculto..self.ocultos.len();
+    }
+
+    fn sem_filhos(&mut self, linha: Linha) {
+        self.campos.push(Campo { linha, filhos: 0..0, recolhido: false });
     }
 
     fn linha_mais(&mut self, quantos: usize) {
         if quantos > 0 {
-            self.campos.push(Campo {
-                linha: Linha::Mais { quantos },
-                filhos: 0..0,
-                recolhido: false,
-            });
+            self.sem_filhos(Linha::Mais { quantos });
         }
     }
 
@@ -502,6 +616,7 @@ impl Projecao {
             campos: 0..0,
             filhos: 0..0,
             cor: None,
+            ocultos: 0..0,
             base,
             indice,
             origem,

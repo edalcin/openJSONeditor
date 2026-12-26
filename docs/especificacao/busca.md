@@ -33,7 +33,8 @@ tags: [especificacao, marco-1, busca]
 - Lista rolável com contagem ("3 de 27"), caminho e valor, na ordem do **Documento**. O caminho aparece com pontos (`$.itens[1].nome`), e o longo perde o começo. Clicar vai direto ao resultado.
 - No Diagrama, o resultado tem fundo amarelo e uma faixa na borda esquerda. De longe, quando o texto não é desenhado, sobra uma marca.
 - Digitar só destaca, com a procura em segundo plano. A vista se move no primeiro `Enter`, para o primeiro resultado depois da **Seleção**. No fim, dá a volta.
-- O Campo recolhido ou a linha do **Lote** mostra quantos resultados esconde. Ir até um resultado abre só o caminho até ele, que continua aberto depois.
+- O Campo recolhido, a linha do **Lote** ou a dos **Campos ocultos** mostra quantos resultados esconde. Ir até um resultado abre só o caminho até ele, que continua aberto depois.
+- Um **Campo oculto** aparece na lista com uma marca. Ir até ele o destaca no Texto e leva ao **Nó** pai, à linha "N Campos ocultos".
 - Ir até um resultado o seleciona, e o Texto acompanha. Com a busca aberta, nada esmaece. `Esc`, na caixa ou no Diagrama, fecha a busca e mantém o Campo selecionado.
 - Se o Documento muda com a busca aberta, os resultados se atualizam, e o atual é mantido se ainda existir.
 - O termo é guardado por aba até fechá-la e vem selecionado ao reabrir a caixa. Não vai para o perfil.
@@ -45,7 +46,7 @@ tags: [especificacao, marco-1, busca]
 
 ## Marco 2
 
-A mesma busca de Campos vale para a **Árvore** e a **Tabela**. Um **Campo oculto** aparece na lista com uma marca; ir até ele leva ao **Nó** pai e à linha "N Campos ocultos".
+A mesma busca de Campos vale para a **Árvore** e a **Tabela**.
 
 ## Histórico
 

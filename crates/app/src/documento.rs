@@ -25,7 +25,10 @@ use openjsoneditor_core::{
     historico::Historico,
     layout::{Contagem, Diagrama, Rotulos},
     perfil::Preferencias,
-    projecao::{Cores, Dobras, Limite, Projecao, TAMANHO_FLUIDO, TipoDeNo},
+    projecao::{
+        ChavesOcultas, Cores, Dobras, Limite, Linha as LinhaDoNo, Projecao, TAMANHO_FLUIDO,
+        TipoDeNo,
+    },
     selecao::Alvo,
 };
 use rascunho::Guarda;
@@ -102,8 +105,10 @@ pub struct Documento {
     ligado: bool,
     /// O usuário pediu o Diagrama apesar do limite.
     forcado: bool,
-    /// Lotes abertos e Campos recolhidos, na versão mostrada no Diagrama.
+    /// Lotes abertos, Campos recolhidos e chaves ocultas, na versão mostrada no Diagrama.
     dobras: Dobras,
+    /// O perfil ainda não tem as chaves ocultas deste arquivo como estão.
+    lembrar_ocultas: bool,
     cores: Cores,
     /// O que está selecionado, na versão mostrada no Diagrama.
     selecao: Vec<Alvo>,
@@ -139,7 +144,7 @@ impl EventEmitter<DiagramaTrocado> for Documento {}
 enum Trabalho {
     /// Analisar o Texto e refazer o Diagrama.
     Texto,
-    /// Refazer o Diagrama da mesma versão, com outros Lotes ou Campos recolhidos.
+    /// Refazer o Diagrama da mesma versão, com outros Lotes, Campos recolhidos ou chaves ocultas.
     Dobras,
 }
 
@@ -203,7 +208,12 @@ impl Pedido {
 }
 
 impl Documento {
-    pub fn novo(texto: Entity<EditorState>, origem: Origem, cx: &mut Context<Self>) -> Self {
+    pub fn novo(
+        texto: Entity<EditorState>,
+        origem: Origem,
+        ocultas: ChavesOcultas,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mudancas = cx.subscribe(&texto, |documento, _, evento: &InputEditsEvent, cx| {
             let edicao = documento.edicao.take();
             documento.mudancas.extend(evento.edits().iter().map(|(troca, texto)| {
@@ -223,6 +233,8 @@ impl Documento {
             texto.update(cx, |texto, cx| texto.create_range_decorations_collection(Vec::new(), cx));
         // O que veio de um Rascunho ainda não está no arquivo.
         let versao = u64::from(origem.rascunho.is_some());
+        let mut dobras = Dobras::default();
+        dobras.ocultar(ocultas);
         let mut documento = Self {
             texto,
             versao,
@@ -245,7 +257,8 @@ impl Documento {
             limite: None,
             ligado: false,
             forcado: false,
-            dobras: Dobras::default(),
+            dobras,
+            lembrar_ocultas: false,
             cores: Cores::default(),
             selecao: Vec::new(),
             destaque,
@@ -549,6 +562,28 @@ impl Documento {
         self.redobrar(cx);
     }
 
+    /// Chaves que o Diagrama não mostra.
+    pub fn ocultas(&self) -> &ChavesOcultas {
+        self.dobras.ocultas()
+    }
+
+    /// Troca as chaves que o Diagrama não mostra.
+    pub fn ocultar(&mut self, chaves: ChavesOcultas, cx: &mut Context<Self>) {
+        if chaves == *self.ocultas() {
+            return;
+        }
+        self.dobras.ocultar(chaves);
+        self.lembrar_ocultas = true;
+        self.redobrar(cx);
+        cx.notify();
+    }
+
+    /// O arquivo e as suas chaves ocultas, se elas ainda não foram para o perfil.
+    pub fn ocultas_a_lembrar(&mut self) -> Option<(PathBuf, ChavesOcultas)> {
+        let caminho = self.caminho()?.to_owned();
+        std::mem::take(&mut self.lembrar_ocultas).then(|| (caminho, self.ocultas().clone()))
+    }
+
     /// Abre os Lotes que faltam para a posição do Texto aparecer. Informa se abriu algum.
     pub fn abrir_ate(&mut self, posicao: usize, cx: &mut Context<Self>) -> bool {
         let Some(diagrama) = &self.diagrama else { return false };
@@ -605,7 +640,7 @@ impl Documento {
         let item = self.diagrama.as_ref()?.projecao().conteudo().item(alvo.item());
         let trecho = match alvo {
             Alvo::Campo(_) => item.trecho(),
-            Alvo::No(_) | Alvo::Mais(_) => item.valor.intervalo(),
+            Alvo::No(_) | Alvo::Mais(_) | Alvo::Ocultos(_) => item.valor.intervalo(),
         };
         let inicio = avancar(trecho.start, &self.mudancas)?;
         let ultimo = avancar(trecho.end - 1, &self.mudancas)?;
@@ -696,6 +731,7 @@ impl Documento {
         let resultado = match (trabalho, &self.diagrama) {
             (Trabalho::Dobras, Some(diagrama)) => {
                 // Abrir um Lote ou Recolher só muda o que está abaixo e à direita: nada a compensar.
+                // Ao ocultar chaves, quem compensa é a vista.
                 pedido.anterior = None;
                 let conteudo = diagrama.projecao().conteudo().clone();
                 let cancelar = cancelar.clone();
@@ -771,11 +807,11 @@ impl Documento {
                 self.selecao = vec![Alvo::Campo(item)];
                 self.pendente.dobras |= self.dobras.abrir_ate(&conteudo, inicio, LOTES_PELO_CURSOR);
             }
-            if let Some(diagrama) = &self.diagrama {
-                let no_lugar = |alvo: &mut Alvo| *alvo = alvo.no_lugar(diagrama.projecao());
-                self.selecao.iter_mut().for_each(no_lugar);
-            }
             self.mostrar_analise(Ok(conteudo));
+        }
+        if let Some(diagrama) = &self.diagrama {
+            let no_lugar = |alvo: &mut Alvo| *alvo = alvo.no_lugar(diagrama.projecao());
+            self.selecao.iter_mut().for_each(no_lugar);
         }
         // Antes do destaque, que notifica o editor de Texto: quem observa os dois guarda itens do
         // Diagrama anterior até este aviso.
@@ -849,13 +885,14 @@ fn fim_de_linha(texto: &Rope, posicao: usize) -> &'static str {
 fn primeiro_do_lote(projecao: &Projecao, item: usize) -> Option<Alvo> {
     let (no, _) = Alvo::Mais(item).posicao(projecao)?;
     let nos_a_mais = projecao.nos()[no].tipo == TipoDeNo::Mais;
-    // A própria linha, ou o próprio Nó, vem no lugar dele.
     let mostrados = if nos_a_mais {
+        // O próprio Nó vem no lugar dele.
         projecao.campos()[projecao.campo_pai(no)?].filhos.len() - 1
     } else {
-        projecao.nos()[no].campos.len() - 1
+        let campos = &projecao.campos()[projecao.nos()[no].campos.clone()];
+        campos.iter().filter(|campo| matches!(campo.linha, LinhaDoNo::Valor { .. })).count()
     };
-    let novo = projecao.conteudo().estrutura().filhos(item).nth(mostrados)?;
+    let novo = projecao.filho_visivel(item, mostrados)?;
     Some(if nos_a_mais { Alvo::No(novo) } else { Alvo::Campo(novo) })
 }
 
@@ -876,5 +913,6 @@ fn rotulos(documento: String) -> Rotulos {
         itens: contagem!("diagrama.itens"),
         mais_campos: contagem!("diagrama.mais_campos"),
         mais_itens: contagem!("diagrama.mais_itens"),
+        campos_ocultos: contagem!("diagrama.campos_ocultos"),
     }
 }

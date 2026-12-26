@@ -10,9 +10,13 @@ tags: [especificacao, marco-2, visoes]
 ## Fields
 
 - Ocultar vale pelo nome da chave, em todo o **Documento**. Um **Campo oculto** com objeto ou array leva junto a linha e os **Nós** abaixo dela. Vale só para o **Diagrama**.
-- **Painel não modal** com busca, marcar e desmarcar tudo e contagem por chave. Traz todos os nomes de chave do Documento, em ordem alfabética. Cada marcação vale na hora.
-- **Sinalização:** o botão Fields mostra a contagem de chaves ocultas, e cada Nó afetado ganha no fim a linha "N Campos ocultos", que abre o painel.
-- A lista fica guardada por arquivo no perfil e volta ao reabrir. Documento sem arquivo a guarda com a aba restaurada.
+- **Painel não modal** ao lado do Diagrama, que fica mais estreito enquanto ele está aberto. Tem busca, marcar e desmarcar tudo e contagem por chave. Traz todos os nomes de chave do Documento, em ordem alfabética, sem diferenciar maiúsculas nem acentos. Cada marcação vale na hora: a chave marcada aparece, e a desmarcada fica oculta.
+- Com uma busca, marcar e desmarcar tudo vale só para as chaves achadas. Na caixa da busca, `↑` e `↓` escolhem uma chave, `Enter` a marca ou desmarca, e `Esc` fecha o painel.
+- Uma chave oculta que o Documento já não tem continua na lista, com contagem zero, para poder ser marcada.
+- **Sinalização:** o botão Fields ("Campos", em português), no canto do Diagrama, mostra a contagem de chaves ocultas, e cada Nó afetado ganha no fim a linha "N Campos ocultos", que abre o painel com um clique, `Espaço` ou `Enter`. O painel também abre pelo menu do Diagrama.
+- Ao ocultar ou mostrar chaves, o Nó que estava à vista fica no mesmo lugar da tela. Se ele sumiu, vale o que o contém.
+- A **Seleção** que ficou oculta passa à linha "N Campos ocultos", em que nenhuma ação edita o Documento. O **Lote** conta só os Campos que aparecem.
+- A lista fica guardada por arquivo no perfil e volta ao reabrir. São lembrados os 200 arquivos em que ela mudou por último. "Salvar como" leva a lista para o novo arquivo. Documento sem arquivo a guarda com a aba restaurada.
 - Com **Erro**, continua funcionando, com as chaves da última versão válida.
 - Na [exportação](./exportacao.md), os Campos ocultos ficam fora da imagem, e a linha "N Campos ocultos" aparece.
 

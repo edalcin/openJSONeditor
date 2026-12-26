@@ -76,6 +76,7 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 | Mover | `Alt+↑` e `Alt+↓` |
 | **Recolher** ou expandir | `Espaço` |
 | Abrir o próximo **Lote**, na linha dele | `Espaço` ou `Enter` |
+| Abrir a lista de chaves, na linha "N **Campos ocultos**" | `Espaço` ou `Enter` |
 | Copiar | `Ctrl+C` |
 | Apagar | `Delete` ou `Backspace` |
 | Subir a **Seleção** e limpar | `Esc` |

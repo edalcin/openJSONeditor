@@ -2,7 +2,7 @@
 
 use super::{
     Acao, Janela,
-    aba::Aba,
+    aba::{Aba, Vista},
     nome_de,
     pergunta::{Botao, motivo_de_nao_abrir, motivo_do_acesso},
 };
@@ -112,6 +112,7 @@ impl Janela {
                         Ok(_) if janela.ativar_arquivo(&identidade, window, cx) => {}
                         Ok((lido, versao)) => {
                             janela.registrar_recente(&caminho, cx);
+                            let ocultas = janela.perfil.ocultos().do_arquivo(&caminho);
                             let origem = Origem {
                                 arquivo: Some((caminho, identidade)),
                                 numero: 1,
@@ -119,7 +120,13 @@ impl Janela {
                                 base: Some(versao),
                                 rascunho: None,
                             };
-                            let aba = Aba::com(lido.texto, origem, None, window, cx);
+                            let aba = Aba::com(
+                                lido.texto,
+                                origem,
+                                Vista { lugar: None, ocultas },
+                                window,
+                                cx,
+                            );
                             janela.mostrar(aba, window, cx);
                         }
                         Err(falha) => {

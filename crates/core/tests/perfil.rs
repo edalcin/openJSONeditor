@@ -6,11 +6,12 @@ use openjsoneditor_core::{
     exportacao::Formato,
     idioma::Idioma,
     perfil::{
-        EscolhasDaExportacao, Leitura, Ocorrencia, Preferencias, RECENTES, Rascunho, Rascunhos,
-        Recentes, Registro, Tema,
+        ARQUIVOS_COM_OCULTOS, EscolhasDaExportacao, Leitura, Ocorrencia, OcultosPorArquivo,
+        Preferencias, RECENTES, Rascunho, Rascunhos, Recentes, Registro, Tema,
     },
+    projecao::ChavesOcultas,
 };
-use std::{fs, path::Path, sync::atomic::AtomicBool};
+use std::{collections::BTreeSet, fs, path::Path, sync::atomic::AtomicBool};
 
 /// Preferências em que nenhum item tem o valor padrão.
 fn outras() -> Preferencias {
@@ -136,6 +137,9 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     recentes.gravar(local, local).unwrap();
     let mut escolhas = outras_escolhas();
     escolhas.gravar(local, local).unwrap();
+    let mut ocultos = OcultosPorArquivo::default();
+    ocultos.lembrar(Path::new(r"C:\a.json"), chaves(&["a"]));
+    ocultos.gravar(local, local).unwrap();
     let rascunhos = Rascunhos::em(local);
     for nome in ["um", "dois"] {
         rascunhos.gravar(nome, &Rascunho::default(), ["{}"].into_iter()).unwrap();
@@ -147,6 +151,7 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     for _ in 0..2 {
         recentes.apagar(local).unwrap();
         escolhas.apagar(local).unwrap();
+        ocultos.apagar(local).unwrap();
         rascunhos.apagar_todos().unwrap();
         registro.apagar().unwrap();
         assert_eq!(recentes, Recentes::default());
@@ -155,6 +160,33 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
         assert!(arquivos.is_empty(), "{arquivos:?}");
         assert_eq!(fs::read_dir(local.join("rascunhos")).unwrap().count(), 0);
     }
+}
+
+fn chaves(nomes: &[&str]) -> ChavesOcultas {
+    nomes.iter().map(|&nome| nome.to_owned()).collect::<BTreeSet<_>>().into()
+}
+
+#[test]
+fn as_chaves_ocultas_voltam_com_o_seu_arquivo() {
+    let pasta = tempfile::tempdir().unwrap();
+    let (um, outro) = (Path::new(r"C:\Dados\ação.json"), Path::new(r"C:\Dados\b.json"));
+    let mut ocultos = OcultosPorArquivo::default();
+    ocultos.lembrar(um, chaves(&["antiga"]));
+    ocultos.lembrar(outro, chaves(&["b"]));
+    ocultos.lembrar(um, chaves(&["é", "\"\n"]));
+    ocultos.gravar(pasta.path(), pasta.path()).unwrap();
+    let mut lidos = OcultosPorArquivo::ler(pasta.path());
+    assert_eq!(lidos, ocultos);
+    assert_eq!(lidos.do_arquivo(Path::new(r"c:\dados\AÇÃO.json")), chaves(&["é", "\"\n"]));
+
+    lidos.lembrar(um, chaves(&[]));
+    assert_eq!(lidos.do_arquivo(um), chaves(&[]));
+    // O que mudou há mais tempo dá lugar aos novos.
+    for numero in 0..ARQUIVOS_COM_OCULTOS {
+        lidos.lembrar(Path::new(&format!(r"C:\{numero}.json")), chaves(&["a"]));
+    }
+    assert_eq!(lidos.do_arquivo(outro), chaves(&[]));
+    assert_eq!(lidos.do_arquivo(Path::new(r"C:\0.json")), chaves(&["a"]));
 }
 
 fn outras_escolhas() -> EscolhasDaExportacao {

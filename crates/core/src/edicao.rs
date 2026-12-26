@@ -298,16 +298,13 @@ pub fn inserir(
     Ok(Insercao { valor: troca.trecho.start + fim - valor.len(), troca })
 }
 
-/// Troca o item de lugar com o seguinte do mesmo objeto ou array. Ausente se ele é o último.
-pub fn mover_para_baixo(conteudo: &Conteudo, item: usize) -> Option<Troca> {
-    let (membros, indice) = Membros::do_item(conteudo, item)?;
-    (indice + 1 < membros.itens.len()).then(|| membros.trocar_com_o_seguinte(indice))
-}
-
-/// Troca o item de lugar com o anterior do mesmo objeto ou array. Ausente se ele é o primeiro.
-pub fn mover_para_cima(conteudo: &Conteudo, item: usize) -> Option<Troca> {
-    let (membros, indice) = Membros::do_item(conteudo, item)?;
-    Some(membros.trocar_com_o_seguinte(indice.checked_sub(1)?))
+/// Troca dois itens de lugar. Os que estão entre eles ficam onde estão.
+///
+/// Ausente se não são dois itens do mesmo objeto ou array.
+pub fn trocar_de_lugar(conteudo: &Conteudo, um: usize, outro: usize) -> Option<Troca> {
+    let (membros, indice) = Membros::do_item(conteudo, um.min(outro))?;
+    let seguinte = membros.itens.binary_search(&um.max(outro)).ok()?;
+    (indice < seguinte).then(|| membros.trocar(indice, seguinte))
 }
 
 /// Apaga o item com os seus comentários. Ausente se ele é o valor do topo.
@@ -785,8 +782,8 @@ impl<'a> Membros<'a> {
         format!("{antes}{depois}").trim_start_matches(ESPACOS).to_owned()
     }
 
-    fn trocar_com_o_seguinte(&self, indice: usize) -> Troca {
-        let (de_cima, de_baixo) = (self.parte(indice), self.parte(indice + 1));
+    fn trocar(&self, indice: usize, seguinte: usize) -> Troca {
+        let (de_cima, de_baixo) = (self.parte(indice), self.parte(seguinte));
         let entre = &self.texto[de_cima.fim..de_baixo.inicio];
         let depois = &self.texto[de_baixo.fim..];
         let mut novo = String::with_capacity(de_baixo.fim - de_cima.inicio);
@@ -818,7 +815,10 @@ impl<'a> Membros<'a> {
             }
             novo.push_str(copiar);
         }
-        Troca { trecho: de_cima.inicio..de_baixo.fim, novo, blocos: blocos.into() }
+        let depois = blocos[1].depois - entre.len();
+        let do_meio = Bloco { antes: de_cima.fim, depois, tamanho: entre.len() };
+        let blocos = Arc::new([blocos[0], do_meio, blocos[1]]);
+        Troca { trecho: de_cima.inicio..de_baixo.fim, novo, blocos }
     }
 
     /// Comentários do fim da linha, dos dois lados da vírgula, e onde terminava o último.

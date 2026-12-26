@@ -1,6 +1,9 @@
 //! Seleção no Diagrama, navegação por teclado e o cursor do Texto.
 
-use super::{PASSO_DA_SETA, Revelar, VisaoDoDiagrama, desenho::Destaques, edicao::Parte};
+use super::{
+    PASSO_DA_SETA, Revelar, VisaoDoDiagrama, campos::LARGURA_DO_BOTAO, desenho::Destaques,
+    edicao::Parte,
+};
 use crate::documento::DiagramaTrocado;
 use crate::preferencias::em_uso;
 use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
@@ -64,11 +67,14 @@ impl VisaoDoDiagrama {
         });
     }
 
-    /// A única coisa selecionada, com o Diagrama em que ela está.
+    /// A única coisa selecionada, com o Diagrama em que ela está. Se ela está oculta, a linha que a
+    /// conta.
     pub(super) fn alvo(&self, cx: &App) -> Option<(Arc<Diagrama>, Alvo)> {
         let documento = self.documento.read(cx);
         let &[alvo] = documento.selecao() else { return None };
-        Some((documento.diagrama()?.clone(), alvo))
+        let diagrama = documento.diagrama()?.clone();
+        let alvo = alvo.visivel(diagrama.projecao());
+        Some((diagrama, alvo))
     }
 
     /// Selecionar no Diagrama leva o cursor do Texto junto, e a marca dele perde o sentido.
@@ -84,7 +90,7 @@ impl VisaoDoDiagrama {
     }
 
     /// Passa ao vizinho ou, sem Seleção, move o canvas.
-    pub(super) fn seta(&mut self, direcao: Direcao, cx: &mut Context<Self>) {
+    pub(super) fn seta(&mut self, direcao: Direcao, window: &mut Window, cx: &mut Context<Self>) {
         if self.documento.read(cx).selecao().is_empty() {
             let (x, y) = match direcao {
                 Direcao::Acima => (0., -PASSO_DA_SETA),
@@ -102,13 +108,17 @@ impl VisaoDoDiagrama {
             && let Some((_, Some(campo))) = alvo.posicao(projecao)
             && projecao.campos()[campo].recolhido
         {
-            self.alternar(cx);
+            self.alternar(window, cx);
         }
     }
 
-    /// Recolhe ou expande o Campo selecionado, ou abre o Lote da linha selecionada.
-    pub(super) fn alternar(&mut self, cx: &mut Context<Self>) {
+    /// Recolhe ou expande o Campo selecionado, ou abre o Lote ou a lista de chaves da linha
+    /// selecionada.
+    pub(super) fn alternar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((diagrama, alvo)) = self.alvo(cx) else { return };
+        if let Alvo::Ocultos(_) = alvo {
+            return self.abrir_campos(window, cx);
+        }
         let Some((no, campo)) = alvo.posicao(diagrama.projecao()) else { return };
         self.documento.update(cx, |documento, cx| match (alvo, campo) {
             (Alvo::Mais(item), _) => {
@@ -130,22 +140,18 @@ impl VisaoDoDiagrama {
         let posicao = documento.cursor(cx).unwrap_or_default();
         let no = projecao.no_da_posicao(posicao);
         let campo = projecao.campo_da_posicao(no, posicao);
-        let do_campo = campo.and_then(|campo| match projecao.campos()[campo].linha {
-            Linha::Valor { item, .. } => Some(Alvo::Campo(item)),
-            _ => None,
-        });
-        if let Some(alvo) = do_campo.or(projecao.nos()[no].item.map(Alvo::No)) {
+        if let Some(alvo) = Alvo::em(projecao, no, campo) {
             self.selecionar(alvo, cx);
         }
     }
 
-    /// Edita o valor selecionado, ou abre o Lote da linha selecionada. Sem Seleção, começa uma.
+    /// Edita o valor selecionado, ou abre o Lote ou a lista de chaves da linha selecionada. Sem Seleção, começa uma.
     pub(super) fn entrar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.documento.read(cx).selecao().is_empty() {
             return self.selecionar_no_cursor(cx);
         }
         match self.alvo(cx) {
-            Some((_, Alvo::Mais(_))) => self.alternar(cx),
+            Some((_, Alvo::Mais(_) | Alvo::Ocultos(_))) => self.alternar(window, cx),
             Some((diagrama, Alvo::Campo(item))) => {
                 self.revelar_se_preciso(cx);
                 self.editar(&diagrama, item, Parte::Valor, window, cx);
@@ -329,7 +335,9 @@ impl VisaoDoDiagrama {
                 t!("diagrama.campo", valor = valor, tipo = tipo, posicao = posicao, total = total)
                     .to_string()
             }
-            (Alvo::Mais(_), Some(campo)) => diagrama.exibido(no, campo).valor.join(" "),
+            (Alvo::Mais(_) | Alvo::Ocultos(_), Some(campo)) => {
+                diagrama.exibido(no, campo).valor.join(" ")
+            }
             _ => {
                 let nome = diagrama.cabecalho(no).unwrap_or_default();
                 t!("diagrama.no", nome = nome, campos = campos.len()).to_string()
@@ -401,15 +409,18 @@ impl VisaoDoDiagrama {
     pub(super) fn dicas(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let selecao = self.documento.read(cx).selecao();
         let alvo = self.alvo(cx);
-        let editavel = !selecao.is_empty() && !matches!(alvo, Some((_, Alvo::Mais(_))));
+        let editavel =
+            !selecao.is_empty() && !matches!(alvo, Some((_, Alvo::Mais(_) | Alvo::Ocultos(_))));
         let bloqueio = self.bloqueio(cx).filter(|_| editavel);
         let dica = match alvo {
             _ if self.digitando_a_busca(window, cx) => t!("diagrama.dicas_da_busca"),
+            _ if self.escolhendo_campos(window, cx) => t!("campos.dicas"),
             _ if bloqueio.is_some() => bloqueio.unwrap_or_default().to_string().into(),
             None if selecao.is_empty() => t!("diagrama.dicas_sem_selecao"),
             None => t!("diagrama.dicas_de_varios", quantos = selecao.len()),
             Some((_, Alvo::No(_))) => t!("diagrama.dicas_do_no"),
             Some((_, Alvo::Mais(_))) => t!("diagrama.dicas_do_lote"),
+            Some((_, Alvo::Ocultos(_))) => t!("diagrama.dicas_dos_ocultos"),
             Some((diagrama, Alvo::Campo(item))) => {
                 let projecao = diagrama.projecao();
                 let com_botao = projecao.campo_do_item(item).is_some_and(|(_, campo)| {
@@ -423,16 +434,22 @@ impl VisaoDoDiagrama {
             }
         };
         let tema = cx.theme();
-        div()
-            .absolute()
-            .bottom_2()
-            .left_2()
+        let dica = div()
+            .min_w_0()
             .px_2()
             .rounded_md()
             .bg(tema.background.opacity(0.85))
             .text_xs()
             .text_color(tema.muted_foreground)
-            .child(dica.to_string())
+            .child(dica.to_string());
+        div()
+            .absolute()
+            .bottom_2()
+            .left_2()
+            // O canto é do botão dos Campos.
+            .right(LARGURA_DO_BOTAO)
+            .flex()
+            .child(dica)
     }
 }
 

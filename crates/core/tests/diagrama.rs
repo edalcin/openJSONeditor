@@ -7,7 +7,10 @@ use openjsoneditor_core::{
     selecao::{Alvo, Direcao},
 };
 use proptest::prelude::*;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 static NUNCA: AtomicBool = AtomicBool::new(false);
 
@@ -24,6 +27,7 @@ fn rotulos() -> Rotulos {
         itens: contagem("[{n} item]", "[{n} items]"),
         mais_campos: contagem("mais {n} campo", "mais {n} campos"),
         mais_itens: contagem("mais {n} item", "mais {n} itens"),
+        campos_ocultos: contagem("{n} oculto", "{n} ocultos"),
     }
 }
 
@@ -383,6 +387,88 @@ fn a_selecao_passa_de_no_a_campo_quando_o_item_muda_de_tipo() {
     // Todos os itens viraram objetos, e cada um tem o seu Nó, sem linha.
     assert_eq!(no_lugar(r#"{"l": [{}, {}]}"#, Alvo::Campo(2)), Alvo::No(2));
     assert_eq!(no_lugar(r#"{"a": {"b": 1}}"#, Alvo::No(1)), Alvo::No(1));
+}
+
+fn ocultando(chaves: &[&str]) -> Dobras {
+    let mut dobras = Dobras::default();
+    dobras.ocultar(chaves.iter().map(|&chave| chave.to_owned()).collect::<BTreeSet<_>>().into());
+    dobras
+}
+
+#[test]
+fn ocultar_uma_chave_tira_os_seus_campos_e_o_que_parte_deles() {
+    let conteudo = conteudo(
+        r#"{"a": {"\u0062": 1, "c": 2}, "b": [{"a": 1}], "l": [{"b": {"x": 1}, "c": 3}, "b"]}"#,
+    );
+    let com = |chaves: &[&str]| nos(&com_dobras(&conteudo, &ocultando(chaves)));
+    // Um valor igual à chave continua, e a chave é comparada sem os escapes.
+    let sem_b = [
+        "doc.json: a={2 keys} | l=[2 items] | 1 oculto",
+        "doc.json > a: c=2 | 1 oculto",
+        "doc.json > l: 0={2 keys} | 1=b",
+        "l > l[0]: c=3 | 1 oculto",
+    ];
+    assert_eq!(com(&["b"]), sem_b);
+    assert_eq!(com(&["a", "b", "l", "não existe"]), ["doc.json: 3 ocultos"]);
+}
+
+#[test]
+fn os_lotes_so_contam_os_campos_que_aparecem() {
+    let chaves = (0..100).map(|i| format!("o{i}")).chain((0..150).map(|i| format!("v{i}")));
+    let chaves: Vec<_> = chaves.collect();
+    let campos: Vec<_> = chaves.iter().map(|chave| format!(r#""{chave}": 1"#)).collect();
+    let conteudo = conteudo(&format!("{{{}}}", campos.join(",")));
+    let mut dobras = ocultando(&chaves[..100].iter().map(String::as_str).collect::<Vec<_>>());
+    let do_fim = |dobras: &Dobras| {
+        let diagrama = com_dobras(&conteudo, dobras);
+        let campos = diagrama.projecao().campos();
+        (campos.len(), campos[campos.len() - 2..].iter().map(|c| c.linha).collect::<Vec<_>>())
+    };
+    let ocultos = Linha::Ocultos { quantos: 100 };
+    assert_eq!(do_fim(&dobras), (102, vec![Linha::Mais { quantos: 50 }, ocultos]));
+    // O item 0 é o objeto. O 160 é `v59`, que já aparece, e o 210, `v109`.
+    assert!(!dobras.abrir_caminho(&conteudo, 160));
+    let mais = Alvo::Mais(0).posicao(com_dobras(&conteudo, &dobras).projecao());
+    assert_eq!(mais, Some((0, Some(100))));
+    let posicao = |item| conteudo.item(item).trecho().start;
+    assert!(!dobras.abrir_ate(&conteudo, posicao(50), 9), "está oculto");
+    assert!(dobras.abrir_ate(&conteudo, posicao(210), 9));
+    let (quantos, linhas) = do_fim(&dobras);
+    assert_eq!((quantos, linhas[1]), (151, ocultos));
+}
+
+#[test]
+fn o_que_esta_oculto_leva_a_linha_que_o_conta() {
+    use Direcao::*;
+    let texto = r#"{"a": {"b": {"x": [7]}, "c": 2}, "d": 3}"#;
+    let conteudo = conteudo(texto);
+    let item = |valor: &str| {
+        (0..conteudo.estrutura().quantos_itens()).find(|&i| conteudo.valor(i) == valor).unwrap()
+    };
+    let (a, sete) = (item(r#"{"b": {"x": [7]}, "c": 2}"#), Alvo::Campo(item("7")));
+    let mut dobras = ocultando(&["b", "x"]);
+    dobras.alternar(a);
+    assert_eq!(sete.posicao(com_dobras(&conteudo, &dobras).projecao()), None);
+    // Abre o Campo recolhido que contém a linha.
+    assert!(dobras.abrir_caminho(&conteudo, sete.item()));
+
+    let diagrama = com_dobras(&conteudo, &dobras);
+    let projecao = diagrama.projecao();
+    let linha = sete.posicao(projecao).unwrap();
+    assert_eq!(diagrama.exibido(linha.0, linha.1.unwrap()).valor, ["1 oculto"]);
+    assert_eq!(sete.visivel(projecao), Alvo::Ocultos(a));
+    assert_eq!(Alvo::Campo(item("2")).visivel(projecao), Alvo::Campo(item("2")));
+    // O cursor do Texto marca a mesma linha.
+    let cursor = texto.find('7').unwrap();
+    let no = projecao.no_da_posicao(cursor);
+    assert_eq!((no, projecao.campo_da_posicao(no, cursor)), linha);
+
+    assert_eq!(Alvo::Campo(item("2")).vizinho(projecao, Abaixo), Some(Alvo::Ocultos(a)));
+    assert_eq!(sete.vizinho(projecao, Acima), Some(Alvo::Campo(item("2"))));
+    assert_eq!(sete.vizinho(projecao, Fora), Some(Alvo::Campo(a)));
+    // Sem nada oculto, a linha some, e fica o Nó.
+    let sem_ocultos = com_dobras(&conteudo, &Dobras::default());
+    assert_eq!(Alvo::Ocultos(a).no_lugar(sem_ocultos.projecao()), Alvo::No(a));
 }
 
 #[test]

@@ -323,6 +323,7 @@ impl Janela {
         let Some(indice) = self.abas.iter().position(|aba| aba.documento == *documento) else {
             return;
         };
+        self.guardar_antes_de_fechar_aba(cx);
         let aba = self.abas.remove(indice);
         aba.diagrama.update(cx, |diagrama, cx| diagrama.tirar_aviso(window, cx));
         self.apagar_rascunho(&aba.documento, cx);

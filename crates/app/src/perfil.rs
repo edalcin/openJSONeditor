@@ -4,8 +4,8 @@ use openjsoneditor_core::{
     arquivo::{self, Motivo, mesmo_caminho},
     dialogo,
     perfil::{
-        EscolhasDaExportacao, Leitura, Ocorrencia, Preferencias, Rascunhos, Recentes, Registro,
-        Sessao,
+        EscolhasDaExportacao, Leitura, Ocorrencia, OcultosPorArquivo, Preferencias, Rascunhos,
+        Recentes, Registro, Sessao,
     },
 };
 use std::{
@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-/// Recentes, escolhas da exportação, sessão, Rascunhos e log.
+/// Recentes, escolhas da exportação, chaves ocultas, sessão, Rascunhos e log.
 pub fn pasta_local() -> PathBuf {
     pasta_em("LOCALAPPDATA")
 }
@@ -106,6 +106,7 @@ pub fn gravar_preferencias() -> Result<(), Motivo> {
 pub struct Perfil {
     recentes: Arc<Mutex<Recentes>>,
     exportacao: Arc<Mutex<EscolhasDaExportacao>>,
+    ocultos: Arc<Mutex<OcultosPorArquivo>>,
 }
 
 impl Perfil {
@@ -114,6 +115,7 @@ impl Perfil {
         Self {
             recentes: Arc::new(Mutex::new(Recentes::ler(&local))),
             exportacao: Arc::new(Mutex::new(EscolhasDaExportacao::ler(&local))),
+            ocultos: Arc::new(Mutex::new(OcultosPorArquivo::ler(&local))),
         }
     }
 
@@ -143,6 +145,18 @@ impl Perfil {
         }
     }
 
+    pub fn ocultos(&self) -> MutexGuard<'_, OcultosPorArquivo> {
+        self.ocultos.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Como [`Self::gravar_recentes`].
+    pub fn gravar_ocultos(&self) {
+        let gravacao = self.ocultos().gravar(&pasta_local(), &pasta_de_recuperacao());
+        if let Err(falha) = gravacao {
+            registrar_falha("gravar as chaves ocultas", falha.motivo);
+        }
+    }
+
     /// Pasta em que "Abrir" e "Salvar como" começam. Acessa o disco.
     pub fn pasta_inicial(
         &self,
@@ -154,12 +168,14 @@ impl Perfil {
         candidatas.into_iter().flatten().find(|pasta| pasta.is_dir()).or_else(dialogo::documentos)
     }
 
-    /// Apaga recentes, escolhas da exportação, sessão, Rascunhos e log. Tenta cada um, e devolve a primeira falha.
+    /// Apaga recentes, escolhas da exportação, chaves ocultas, sessão, Rascunhos e log. Tenta cada
+    /// um, e devolve a primeira falha.
     pub fn apagar_dados_locais(&self) -> Result<(), Motivo> {
         let local = pasta_local();
         let resultados = [
             self.recentes().apagar(&local),
             self.exportacao().apagar(&local),
+            self.ocultos().apagar(&local),
             Sessao::apagar(&local),
             rascunhos().apagar_todos(),
             REGISTRO.apagar(),

@@ -2,6 +2,7 @@
 
 mod acoes;
 mod busca;
+mod campos;
 mod desenho;
 mod edicao;
 mod selecao;
@@ -14,6 +15,7 @@ use crate::{
 };
 use acoes::{Menu, OQue, Sentido};
 use busca::Busca;
+use campos::PainelDeCampos;
 use desenho::{Desenho, ZOOM_DO_TEXTO};
 use edicao::Edicao;
 use gpui_kit::{
@@ -206,6 +208,8 @@ enum Acao {
     Lote(usize),
     /// Recolher ou expandir o Campo do item.
     Recolher(usize),
+    /// Abrir a lista de chaves.
+    Campos,
 }
 
 pub struct VisaoDoDiagrama {
@@ -221,6 +225,10 @@ pub struct VisaoDoDiagrama {
     /// Do painel inteiro, que além do Diagrama tem a busca.
     foco_do_painel: FocusHandle,
     busca: Option<Busca>,
+    /// Lista de chaves aberta.
+    campos: Option<PainelDeCampos>,
+    /// Item do Nó que fica parado na tela ao ocultar chaves.
+    ancora: Option<usize>,
     /// Chave ou valor em edição no próprio Diagrama.
     edicao: Option<Edicao>,
     menu: Option<Menu>,
@@ -250,12 +258,14 @@ impl VisaoDoDiagrama {
             cx.subscribe_in(&documento, window, |visao, _, troca: &DiagramaTrocado, window, cx| {
                 visao.acompanhar_edicao(troca, cx);
                 visao.acompanhar_busca(cx);
+                visao.acompanhar_campos(cx);
                 visao.conferir_aviso(window, cx);
                 // O Nó que está sendo editado continua no mesmo lugar da tela.
                 if let Some(vista) = &mut visao.vista {
                     vista.x += troca.deslocamento.0;
                     vista.y += troca.deslocamento.1;
                 }
+                visao.manter_ancora(troca, cx);
                 visao.acompanhar_cursor(troca, window, cx);
                 if let Some(sentido) = visao.a_mover.take() {
                     visao.mover_campo(sentido, window, cx);
@@ -282,6 +292,8 @@ impl VisaoDoDiagrama {
             foco: cx.focus_handle().tab_stop(true),
             foco_do_painel: cx.focus_handle(),
             busca: None,
+            campos: None,
+            ancora: None,
             edicao: None,
             menu: None,
             a_mover: None,
@@ -326,6 +338,7 @@ impl VisaoDoDiagrama {
                 let botao = diagrama.botao(no, campo).filter(|_| vista.zoom >= ZOOM_DO_TEXTO)?;
                 botao.contem(x, y).then_some(Acao::Recolher(item))
             }
+            Linha::Ocultos { .. } => Some(Acao::Campos),
             Linha::DocumentoVazio => None,
         }
     }
@@ -391,11 +404,16 @@ impl VisaoDoDiagrama {
         }
         let Some(diagrama) = self.documento.read(cx).diagrama().cloned() else { return };
         if let Some(acao) = self.acao_em(&diagrama, evento.position) {
-            self.documento.update(cx, |documento, cx| match acao {
-                Acao::Lote(item) => documento.abrir_lote(&diagrama, item, cx),
-                Acao::Recolher(item) => documento.recolher(&diagrama, item, cx),
-            });
-            return;
+            let documento = self.documento.clone();
+            return match acao {
+                Acao::Lote(item) => {
+                    documento.update(cx, |documento, cx| documento.abrir_lote(&diagrama, item, cx))
+                }
+                Acao::Recolher(item) => {
+                    documento.update(cx, |documento, cx| documento.recolher(&diagrama, item, cx));
+                }
+                Acao::Campos => self.abrir_campos(window, cx),
+            };
         }
         self.selecionar_em(&diagrama, evento.position, evento.modifiers.shift, cx);
         if evento.click_count == 2 {
@@ -619,23 +637,23 @@ impl Render for VisaoDoDiagrama {
                 visao.mudar_zoom(1. / atual, visao.area.center(), cx);
             }))
             .on_action(cx.listener(|visao, _: &EnquadrarTudo, _, cx| visao.enquadrar_tudo(cx)))
-            .on_action(cx.listener(|visao, _: &MoverParaCima, _, cx| {
-                visao.seta(Direcao::Acima, cx);
+            .on_action(cx.listener(|visao, _: &MoverParaCima, window, cx| {
+                visao.seta(Direcao::Acima, window, cx);
             }))
-            .on_action(cx.listener(|visao, _: &MoverParaBaixo, _, cx| {
-                visao.seta(Direcao::Abaixo, cx);
+            .on_action(cx.listener(|visao, _: &MoverParaBaixo, window, cx| {
+                visao.seta(Direcao::Abaixo, window, cx);
             }))
             .on_action(cx.listener(|visao, _: &MoverParaEsquerda, window, cx| {
                 if !com_menu_aberto(window) {
-                    visao.seta(Direcao::Fora, cx);
+                    visao.seta(Direcao::Fora, window, cx);
                 }
             }))
             .on_action(cx.listener(|visao, _: &MoverParaDireita, window, cx| {
                 if !com_menu_aberto(window) {
-                    visao.seta(Direcao::Dentro, cx);
+                    visao.seta(Direcao::Dentro, window, cx);
                 }
             }))
-            .on_action(cx.listener(|visao, _: &Alternar, _, cx| visao.alternar(cx)))
+            .on_action(cx.listener(|visao, _: &Alternar, window, cx| visao.alternar(window, cx)))
             .on_action(cx.listener(|visao, _: &Entrar, window, cx| visao.entrar(window, cx)))
             .on_action(cx.listener(|visao, _: &EditarChave, window, cx| {
                 visao.editar_chave(window, cx);
@@ -656,6 +674,7 @@ impl Render for VisaoDoDiagrama {
             .children(self.para_o_leitor(cx))
             .children(self.valor_inteiro(cx))
             .child(self.dicas(window, cx))
+            .children(self.botao_dos_campos(cx))
             .children(self.barra(cx))
             .children(self.para_comecar(cx))
             .children(self.linha_provisoria(cx))
@@ -663,7 +682,15 @@ impl Render for VisaoDoDiagrama {
             .children(self.faixa(cx))
             .children(self.menu_aberto());
         // Fora do Diagrama, para as teclas dele não valerem enquanto se digita.
-        let painel = div().size_full().child(diagrama).children(self.painel_da_busca(cx));
+        let com_a_busca = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(diagrama)
+            .children(self.painel_da_busca(cx));
+        let painel =
+            div().size_full().flex().child(com_a_busca).children(self.painel_dos_campos(cx));
         com_contorno("painel-do-diagrama".into(), painel, &self.foco_do_painel, window, cx)
             .into_any_element()
     }

@@ -15,7 +15,10 @@ use resvg::{
     tiny_skia::{Pixmap, Transform},
     usvg::{self, roxmltree::Document},
 };
-use std::sync::{Arc, atomic::AtomicBool};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 static NUNCA: AtomicBool = AtomicBool::new(false);
 const FUNDO: [u8; 3] = [250, 251, 252];
@@ -34,6 +37,7 @@ fn com_dobras(texto: &str, dobrar: impl FnOnce(&Conteudo, &mut Dobras)) -> Diagr
         itens: contagem("[{n}]"),
         mais_campos: contagem("mais {n} campos"),
         mais_itens: contagem("mais {n} itens"),
+        campos_ocultos: contagem("{n} ocultos"),
     };
     Diagrama::novo(projecao, rotulos, &NUNCA).unwrap()
 }
@@ -137,15 +141,18 @@ fn so_o_que_falta_na_consolas_troca_de_fonte() {
 #[test]
 fn recolhidos_e_lotes_saem_como_estao() {
     let itens: Vec<String> = (0..150).map(|n| format!(r#"{{"id": {n}}}"#)).collect();
-    let texto = format!(r#"{{"dobrado": {{"segredo": 1}}, "itens": [{}]}}"#, itens.join(","));
+    let texto =
+        format!(r#"{{"dobrado": {{"segredo": 1}}, "itens": [{}], "senha": 1}}"#, itens.join(","));
     let diagrama = com_dobras(&texto, |conteudo, dobras| {
         let raiz = conteudo.estrutura().raiz().unwrap();
         dobras.alternar(conteudo.estrutura().filhos(raiz).next().unwrap());
+        dobras.ocultar(BTreeSet::from(["senha".to_owned()]).into());
     });
     let textos = textos(&svg(&diagrama));
     let tem = |texto: &str| textos.iter().any(|outro| outro == texto);
     assert!(tem("dobrado") && !tem("segredo"));
     assert!(tem("itens[99]") && !tem("itens[100]") && tem("mais 50 itens"));
+    assert!(!tem("senha") && tem("1 ocultos"));
 }
 
 /// Um Diagrama mais alto que uma faixa do PNG, com Conexões, cores e fontes substitutas.

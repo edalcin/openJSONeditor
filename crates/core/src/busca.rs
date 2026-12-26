@@ -121,7 +121,7 @@ fn consultar(contagem: usize, cancelar: &AtomicBool) -> Result<(), Falha> {
 }
 
 /// Tira o que a comparação ignora: maiúsculas, acentos e o tipo de espaço, que não se vê.
-fn simplificar(texto: impl Iterator<Item = char>, saida: &mut String) {
+pub(crate) fn simplificar(texto: impl Iterator<Item = char>, saida: &mut String) {
     let acento = |letra: &char| ('\u{300}'..='\u{36f}').contains(letra);
     for letra in DECOMPOR.normalize_iter(texto).filter(|letra| !acento(letra)) {
         match letra {

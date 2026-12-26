@@ -183,6 +183,7 @@ impl Documento {
                 } else {
                     documento.versao_salva = versao;
                     documento.origem.arquivo = Some((caminho, identidade));
+                    documento.lembrar_ocultas = true;
                     // O Nó raiz mostra o nome do arquivo.
                     documento.pendente.dobras = documento.diagrama.is_some();
                     // Só o arquivo de preferências tem os Avisos dele.

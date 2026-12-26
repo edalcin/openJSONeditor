@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-26, ao fim da sessão que criou a correção de Erros a pedido, para a `0.1.8`.
+Atualizado em 2026-12-26, ao fim da conferência final do marco 1 pelo agente. A versão do aceite é a `0.1.9`.
 
 ## Onde estamos
 
@@ -42,7 +42,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 resta a [43](https://github.com/edalcin/openJSONeditor/issues/43), a conferência final.
+Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 resta a [43](https://github.com/edalcin/openJSONeditor/issues/43): a parte do agente está feita, e falta o usuário seguir o roteiro da issue e aceitar a versão.
 
 Para listar as que estão livres, em ordem:
 
@@ -98,6 +98,7 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O gpui só avisa a perda de foco em janela ativa. Para conferir o clique fora de uma edição, enviar antes `WM_NCACTIVATE` e `WM_ACTIVATE` à janela, o que não tira o foco do usuário.
 - O que recebe digitação sobre o Diagrama fica fora do `div` com o contexto de teclas dele, como o painel da busca. Dentro, `Espaço` e outras teclas acionariam o Diagrama.
 - Um botão sobre o Diagrama fica em um elemento com o contexto `BOTOES` (`diagrama.rs`). Sem ele, `Enter` e `Espaço` acionariam o Diagrama, não o botão.
+- Um menu aberto sobre o Diagrama herda as teclas dele. Uma tecla nova do Diagrama entra também em `caladas` (`diagrama.rs`), para não agir por trás do menu.
 - O GPUI Kit não permite dar nome ao grupo das abas. As abas têm.
 - Uma ação nova do Diagrama entra em `abrir_menu` (`diagrama/acoes.rs`) e, se for das mais usadas, em `barra`. As duas já tratam o bloqueio por Erro.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.

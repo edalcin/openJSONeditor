@@ -18,7 +18,7 @@ Teclas em [Acessibilidade e atalhos](./acessibilidade-e-atalhos.md#atalhos).
 
 ## Ações
 
-Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho fixo em qualquer zoom. Ela fica à direita do Nó, na altura da linha selecionada; sem espaço ali, acima ou abaixo da linha. Só mostra os botões que servem para a Seleção, e some com vários selecionados. O botão direito abre um menu com todas as ações e seus atalhos. Ele seleciona o que está sob o ponteiro, mas mantém uma Seleção múltipla que já o contém.
+Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho fixo em qualquer zoom. Ela fica à direita do Nó, na altura da linha selecionada; sem espaço ali, acima ou abaixo da linha. Só mostra os botões que servem para a Seleção, e some com vários selecionados. O botão direito abre um menu com todas as ações e seus atalhos. Ele seleciona o que está sob o ponteiro, mas mantém uma Seleção múltipla que já o contém. Com um menu aberto, só valem as teclas do próprio menu: nenhuma age no Diagrama por trás dele.
 
 ## Edição no lugar
 

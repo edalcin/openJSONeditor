@@ -62,6 +62,8 @@ actions!(
 const CONTEXTO: &str = "Diagrama";
 /// Contexto dos botões que aparecem sobre o Diagrama.
 const BOTOES: &str = "BotoesDoDiagrama";
+/// Menu aberto sobre o Diagrama, de contexto ou da barra.
+const MENU: &str = "Diagrama > PopupMenu";
 
 const ZOOM_MINIMO: f64 = 0.02;
 const ZOOM_MAXIMO: f64 = 4.;
@@ -109,6 +111,32 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("enter", NoAction, Some(BOTOES)),
         KeyBinding::new("space", NoAction, Some(BOTOES)),
     ]);
+    // Com um menu aberto, as teclas que ele não usa não podem agir no Diagrama, por trás dele.
+    let caladas = [
+        "ctrl-+",
+        "ctrl-shift-+",
+        "ctrl-=",
+        "ctrl--",
+        "ctrl-0",
+        "ctrl-9",
+        "space",
+        "f2",
+        "insert",
+        "alt-up",
+        "alt-down",
+        "ctrl-c",
+        "backspace",
+        "delete",
+        "ctrl-z",
+        "ctrl-y",
+        "ctrl-shift-z",
+    ];
+    cx.bind_keys(caladas.map(|tecla| KeyBinding::new(tecla, NoAction, Some(MENU))));
+}
+
+/// O menu do GPUI Kit repassa `←` e `→` quando o item não tem submenu.
+fn com_menu_aberto(window: &Window) -> bool {
+    window.context_stack().iter().any(|contexto| contexto.contains("PopupMenu"))
 }
 
 /// Parte do Diagrama que aparece na tela.
@@ -597,11 +625,15 @@ impl Render for VisaoDoDiagrama {
             .on_action(cx.listener(|visao, _: &MoverParaBaixo, _, cx| {
                 visao.seta(Direcao::Abaixo, cx);
             }))
-            .on_action(cx.listener(|visao, _: &MoverParaEsquerda, _, cx| {
-                visao.seta(Direcao::Fora, cx);
+            .on_action(cx.listener(|visao, _: &MoverParaEsquerda, window, cx| {
+                if !com_menu_aberto(window) {
+                    visao.seta(Direcao::Fora, cx);
+                }
             }))
-            .on_action(cx.listener(|visao, _: &MoverParaDireita, _, cx| {
-                visao.seta(Direcao::Dentro, cx);
+            .on_action(cx.listener(|visao, _: &MoverParaDireita, window, cx| {
+                if !com_menu_aberto(window) {
+                    visao.seta(Direcao::Dentro, cx);
+                }
             }))
             .on_action(cx.listener(|visao, _: &Alternar, _, cx| visao.alternar(cx)))
             .on_action(cx.listener(|visao, _: &Entrar, window, cx| visao.entrar(window, cx)))

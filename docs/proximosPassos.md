@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-25, ao fim da sessão que criou a acessibilidade e a lista de atalhos, para a `0.1.5`.
+Atualizado em 2026-12-26, ao fim da sessão que fez o `Enter` seguir o fim de linha do arquivo, para a `0.1.6`.
 
 ## Onde estamos
 
@@ -24,6 +24,7 @@ Marco 1 em implementação. Já existe:
 - a projeção e o layout na `core` (`conteudo`, `projecao` e `layout`), e o Diagrama ao lado do Texto, com zoom, Lotes, Recolher e congelamento com Erro;
 - a Seleção (`selecao` na `core`), sincronizada com o Texto, com navegação por setas e `Shift+clique`. O cursor do Texto leva a vista ao Nó;
 - as regras de edição na `core` (`edicao`): trocar valor, renomear, inserir, mover e apagar por troca de um trecho, no estilo dos vizinhos. Na interface (`diagrama/edicao.rs` e `diagrama/acoes.rs` na `app`), editar chaves e valores simples no lugar, trocar o tipo, inserir, mover, copiar e apagar, com a barra junto à Seleção, o menu do botão direito e os avisos com "Desfazer". O `historico` da `core` reconhece um desfazer ou refazer de uma ação do Diagrama, para a Seleção e o Recolher seguirem o mesmo item;
+- o `Enter` do Texto: onde a linha vizinha termina em CRLF, `Documento::quebrar_linha` o faz no lugar do editor do GPUI Kit, que só insere LF. As regras de recuo são as dele, em `digitacao` na `core`;
 - a busca: a do Texto usa a procura do GPUI Kit com uma barra própria (`janela/busca_do_texto.rs` na `app`), porque a dele tem controles sem nome. A do Diagrama procura por trecho ou caminho em segundo plano (`busca` na `core`), com o painel, a lista e os destaques (`diagrama/busca.rs` e `diagrama/desenho.rs` na `app`). `VisaoDoDiagrama::coberto` diz quanto do alto da vista o painel esconde;
 - a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`diagrama/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
 - o foco por teclado (`janela/foco.rs` na `app`), com as áreas do `F6`, e o contorno da área em foco (`contorno.rs`);
@@ -39,7 +40,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 estão livres a [51](https://github.com/edalcin/openJSONeditor/issues/51), a [53](https://github.com/edalcin/openJSONeditor/issues/53) e a [58](https://github.com/edalcin/openJSONeditor/issues/58), que traz também o atalho `Ctrl+.` para a lista. Depois delas, a [43](https://github.com/edalcin/openJSONeditor/issues/43).
+Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 estão livres a [53](https://github.com/edalcin/openJSONeditor/issues/53) e a [58](https://github.com/edalcin/openJSONeditor/issues/58), que traz também o atalho `Ctrl+.` para a lista e parte de `Documento::quebrar_linha` para a vírgula do `Enter`. Depois delas, a [43](https://github.com/edalcin/openJSONeditor/issues/43).
 
 Para listar as que estão livres, em ordem:
 
@@ -59,7 +60,6 @@ Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o 
 
 - Com a restauração desligada, reiniciar o Windows ainda fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento.
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
-- `Enter` insere sempre LF, mesmo em arquivo com CRLF, porque o editor do GPUI Kit o fixa. A especificação pede o estilo vizinho.
 
 ## Riscos a comprovar cedo
 
@@ -102,6 +102,7 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
 - O destaque da Seleção notifica o editor de Texto antes de o Documento anunciar o Diagrama novo: quem observa os dois recebe os avisos nessa ordem.
 - O fim da sessão do Windows pode ser simulado com `WM_ENDSESSION` para as janelas do processo, inclusive as só de mensagens.
+- O `Alt+clique` do GPUI Kit no fim de uma linha com CRLF deixa o cursor entre o CR e o LF. O `Enter` já trata isso; digitar ali ainda separa os dois.
 - O instalador precisa ser conferido como o usuário o usa, por `Invoke-Item`, além do modo silencioso.
 - O "Salvar" do Windows, aberto por `dialogo::escolher_destino`, não aparece bem na UI Automation: conferir com `EnumChildWindows`, `WM_SETTEXT` e `WM_COMMAND`.
 - Em testes de teclado em paralelo, as janelas disputam a ativação e a UI Automation pode não informar o foco. Repetir sozinho o cenário que falhar.

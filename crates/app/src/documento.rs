@@ -11,7 +11,7 @@ use gpui_kit::{
         ActiveTheme as _, Theme,
         input::{
             EditorState, InputEditsEvent, RangeDecoration, RangeDecorationCollection,
-            RangeDecorationStyle, RopeExt as _,
+            RangeDecorationStyle, Rope, RopeExt as _,
         },
     },
     *,
@@ -20,6 +20,7 @@ use openjsoneditor_core::{
     analise::{Erro, Falha, Trecho},
     arquivo::{Codificacao, Versao},
     conteudo::{Conteudo, Mudanca, avancar, recuar},
+    digitacao::{self, Linha},
     edicao::{Insercao, Recusa, Troca},
     historico::Historico,
     layout::{Contagem, Diagrama, Rotulos},
@@ -389,6 +390,70 @@ impl Documento {
         Ok(())
     }
 
+    /// Faz o `Enter` onde a linha vizinha termina em CRLF, porque o editor só insere LF. Informa
+    /// se o fez.
+    ///
+    /// Com vários cursores, uma só troca vai do primeiro ao último, para ser um passo do desfazer.
+    pub fn quebrar_linha(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.texto.update(cx, |texto, cx| {
+            if !texto.is_editable() || texto.is_composing() {
+                return false;
+            }
+            let mut selecoes = texto.selections();
+            let ativa = selecoes[0].0.clone();
+            selecoes.sort_by_key(|(trecho, _)| trecho.start);
+            let atual = texto.text().clone();
+            if !selecoes.iter().any(|(trecho, _)| fim_de_linha(&atual, trecho.start) == "\r\n") {
+                return false;
+            }
+
+            let abrir_par = selecoes.len() == 1 && ativa.is_empty();
+            let (mut inicio, mut fim) = (0, 0);
+            let mut novo = String::new();
+            let mut cursores = Vec::new();
+            for (selecao, invertida) in selecoes {
+                // Um cursor a mais pode ficar entre o CR e o LF, que não são separados.
+                let antes_do_cr = |posicao: usize| {
+                    let no_meio = atual.char_at(posicao) == Some('\n')
+                        && atual.slice(..posicao).chars_at(posicao).prev() == Some('\r');
+                    posicao - usize::from(no_meio)
+                };
+                let trecho = antes_do_cr(selecao.start)..antes_do_cr(selecao.end);
+                if cursores.is_empty() {
+                    inicio = trecho.start;
+                    fim = inicio;
+                } else if trecho == (fim..fim) {
+                    // O mesmo lugar do cursor anterior.
+                    continue;
+                }
+                novo.extend(atual.slice(fim..trecho.start).chunks());
+                let cursor = if invertida { trecho.start } else { trecho.end };
+                let linha = atual.offset_to_point(cursor).row;
+                let comeco = atual.line_start_offset(linha);
+                let escrita = atual.slice_line(linha).to_string();
+                let (antes, depois) = escrita.split_at(cursor - comeco);
+                let seguinte = atual.slice_line(linha + 1).to_string();
+                let linha = Linha { antes, depois, seguinte: &seguinte };
+                // Como o do editor, não procura o começo de um texto ou comentário em um Texto
+                // grande, o que atrasaria a tecla.
+                let no_codigo = || {
+                    cursor > TAMANHO_FLUIDO || digitacao::no_codigo(atual.slice(..cursor).chunks())
+                };
+                let fim_de_linha = fim_de_linha(&atual, trecho.start);
+                let quebra = digitacao::quebrar(linha, fim_de_linha, abrir_par, no_codigo);
+                let cursor = inicio + novo.len() + quebra.cursor;
+                let lugar = if selecao == ativa { 0 } else { cursores.len() };
+                cursores.insert(lugar, (cursor..cursor, false));
+                novo.push_str(&quebra.novo);
+                fim = trecho.end;
+            }
+            let trecho = atual.offset_to_offset_utf16(inicio)..atual.offset_to_offset_utf16(fim);
+            texto.replace_text_in_range(Some(trecho), &novo, window, cx);
+            texto.set_selections(cursores, cx);
+            true
+        })
+    }
+
     /// Insere um item e, quando o Diagrama o mostrar, o seleciona.
     pub fn inserir(
         &mut self,
@@ -741,6 +806,15 @@ impl Drop for Documento {
     fn drop(&mut self) {
         self.cancelar();
     }
+}
+
+/// Como termina a linha de cima ou, na primeira, a própria. Sem nenhuma, LF.
+fn fim_de_linha(texto: &Rope, posicao: usize) -> &'static str {
+    let linha = texto.offset_to_point(posicao).row.saturating_sub(1);
+    // A linha vem com o CR, mas sem o LF.
+    let escrita = texto.slice_line(linha);
+    let com_lf = texto.line_start_offset(linha) + escrita.len() < texto.len();
+    if com_lf && escrita.chars_at(escrita.len()).prev() == Some('\r') { "\r\n" } else { "\n" }
 }
 
 /// Primeiro alvo que o próximo Lote do objeto ou array vai mostrar.

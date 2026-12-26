@@ -29,7 +29,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
-        input::{Editor, Redo, Replace, default_context_menu},
+        input::{Editor, Enter, Redo, Replace, default_context_menu},
         live_region::LiveRegion,
         menu::{DropdownMenu as _, PopupMenuItem, ShowContextMenu},
         native_menu::NativeMenu,
@@ -442,12 +442,24 @@ impl Janela {
             .flex_col()
             .child(self.abas[self.ativa].busca_do_texto.clone())
             .child(
-                div().flex_1().min_h_0().child(
-                    Editor::new(self.documento().read(cx).texto())
-                        .size_full()
-                        .bordered(false)
-                        .aria_label(t!("texto.nome")),
-                ),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .capture_action(cx.listener(|janela, tecla: &Enter, window, cx| {
+                        let documento = janela.documento().clone();
+                        let quebrou = !tecla.secondary
+                            && documento
+                                .update(cx, |documento, cx| documento.quebrar_linha(window, cx));
+                        if quebrou {
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(
+                        Editor::new(self.documento().read(cx).texto())
+                            .size_full()
+                            .bordered(false)
+                            .aria_label(t!("texto.nome")),
+                    ),
             )
             .child(roda.absolute().inset_0())
     }

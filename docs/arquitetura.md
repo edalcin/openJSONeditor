@@ -71,6 +71,7 @@ C4Component
 | análise | lógica pura | Texto para estrutura com posições, **Erros** e **Avisos** |
 | conteúdo | lógica pura | Última versão sem Erro do Texto, e o reconhecimento dos seus itens depois de uma edição |
 | edição | lógica pura | Ação do usuário para troca de um trecho do Texto |
+| digitação | lógica pura | O que `Enter` insere no Texto: fim de linha e recuo |
 | projeção | lógica pura | Estrutura para **Nós**, **Campos** e **Conexões** |
 | layout | lógica pura | Tamanho e posição dos Nós, traçado das Conexões e texto exibido em cada Campo |
 | busca | lógica pura | Busca do Diagrama |

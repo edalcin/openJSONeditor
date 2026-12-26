@@ -11,6 +11,7 @@ pub mod busca;
 pub mod conteudo;
 pub mod cor;
 pub mod dialogo;
+pub mod digitacao;
 pub mod edicao;
 pub mod exportacao;
 pub mod historico;

@@ -753,9 +753,13 @@ impl Documento {
                 self.selecao.iter_mut().for_each(no_lugar);
             }
             self.mostrar_analise(Ok(conteudo));
+        }
+        // Antes do destaque, que notifica o editor de Texto: quem observa os dois guarda itens do
+        // Diagrama anterior até este aviso.
+        cx.emit(DiagramaTrocado { anterior, mudancas, deslocamento });
+        if trabalho == Trabalho::Texto {
             self.destacar(cx);
         }
-        cx.emit(DiagramaTrocado { anterior, mudancas, deslocamento });
         cx.notify();
     }
 

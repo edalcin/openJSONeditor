@@ -4,7 +4,7 @@ mod comum;
 
 use comum::{escrever, reconstruir, separador, valor};
 use openjsoneditor_core::analise::{
-    self, Estrutura, Falha, PROFUNDIDADE_MAXIMA, TipoDeAviso, TipoDeErro,
+    self, Estrutura, Falha, PROFUNDIDADE_MAXIMA, TipoDeAviso, TipoDeErro, e_json_lines,
 };
 use proptest::prelude::*;
 use std::{fs, path::Path, sync::atomic::AtomicBool, thread};
@@ -220,5 +220,31 @@ proptest! {
         });
         let aceito = serde_json::from_str::<serde::de::IgnoredAny>(&texto).is_ok();
         prop_assert_eq!(estrito, aceito, "{}", texto);
+    }
+}
+
+#[test]
+fn json_lines_e_reconhecido_pelo_conteudo() {
+    for (texto, esperado) in [
+        ("{\"a\": 1}\n{\"a\": 2}\n", true),
+        ("[1, 2]\r\n[3, 4]", true),
+        ("\n{\"a\": 1}\n\n  {\"b\": 2}\n", true),
+        // Uma linha com Erro mais adiante.
+        ("{}\n{}\n{\"a\":\n", true),
+        // Um só JSON, em uma ou em várias linhas.
+        ("", false),
+        ("{\"a\": 1}\n", false),
+        ("[\n{\"a\": 1},\n{\"a\": 2}\n]", false),
+        ("[\n[1]\n]", false),
+        // JSON comum com Erro depois do fim ou entre itens.
+        ("{\"a\": 1}\n}", false),
+        ("{\"a\": 1}\nresto", false),
+        ("{\"a\": 1}\n{", false),
+        ("{\n\"a\": 1\n}\n{\n\"a\": 2\n}", false),
+        ("{\"a\": 1},\n{\"a\": 2}", false),
+        ("{\"a\": 1}\n// fim", false),
+        ("1\n2", false),
+    ] {
+        assert_eq!(e_json_lines(texto), esperado, "{texto:?}");
     }
 }

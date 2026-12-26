@@ -17,6 +17,7 @@ tags: [especificacao, marco-1, arquivos]
   - lista dos 10 recentes, que pode ser limpa;
   - aba nova (`Ctrl+N`), para colar ou digitar.
 - Há sempre ao menos uma aba. Fechar a última deixa um **Documento** novo no lugar, e abrir um arquivo com um Documento novo e sem alterações na aba ativa ocupa essa aba.
+- **JSON Lines:** ao abrir um arquivo com um JSON completo por linha, o aplicativo diz qual é o formato, que ele só abre como Texto, com Erro e sem Diagrama, e oferece "Abrir" e "Cancelar". Cancelar não muda as abas e segue para os outros arquivos pedidos. O formato é reconhecido pelo conteúdo: as duas primeiras linhas com algo escrito são, cada uma, um objeto ou array inteiro. As abas que voltam da última sessão e as recargas do disco não perguntam.
 - "Abrir" e "Salvar como" começam na pasta do arquivo da aba ativa. Se a aba não tem arquivo, na última pasta usada, inclusive em sessões anteriores. Se nunca houve, na [pasta padrão](./configuracoes.md#pasta-padrão).
 
 ## Salvar

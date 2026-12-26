@@ -443,6 +443,15 @@ arquivo:
   nao_abriu:
     pt-BR: "Não foi possível abrir “%{nome}”"
     en: "Could not open “%{nome}”"
+  json_lines:
+    pt-BR: "“%{nome}” está no formato JSON Lines"
+    en: "“%{nome}” is in the JSON Lines format"
+  json_lines_limites:
+    pt-BR: "Cada linha é um JSON separado, e o openJSONeditor ainda não trabalha com esse formato. O arquivo abre só como Texto, com Erro e sem Diagrama."
+    en: "Each line is a separate JSON value, and openJSONeditor does not support this format yet. The file opens as text only, with an error and without the diagram."
+  abrir:
+    pt-BR: "Abrir"
+    en: "Open"
   nao_salvou:
     pt-BR: "Não foi possível salvar “%{nome}”"
     en: "Could not save “%{nome}”"

@@ -196,3 +196,18 @@ pub fn analisar(texto: &str, cancelar: &AtomicBool) -> Result<Estrutura, Falha> 
     }
     leitor::Leitor::novo(texto, cancelar).ler()
 }
+
+/// O Texto parece JSON Lines: um JSON completo por linha, sem nada que os junte.
+///
+/// Decide pelas duas primeiras linhas com conteúdo, que precisam ser um objeto ou array inteiro.
+/// Uma linha com Erro mais adiante não muda o formato do arquivo.
+pub fn e_json_lines(texto: &str) -> bool {
+    let mut linhas = texto.lines().map(str::trim).filter(|linha| !linha.is_empty());
+    let (Some(primeira), Some(segunda)) = (linhas.next(), linhas.next()) else { return false };
+    [segunda, primeira].into_iter().all(|linha| {
+        linha.starts_with(['{', '['])
+            && analisar(linha, &AtomicBool::new(false)).is_ok_and(|estrutura| {
+                !estrutura.avisos.iter().any(|aviso| aviso.tipo == TipoDeAviso::NaoEstrito)
+            })
+    })
+}

@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-26, ao fim da sessão que fez o `Enter` seguir o fim de linha do arquivo, para a `0.1.6`.
+Atualizado em 2026-12-26, ao fim da sessão que criou o aviso ao abrir um arquivo JSON Lines, para a `0.1.7`.
 
 ## Onde estamos
 
@@ -16,6 +16,7 @@ Marco 1 em implementação. Já existe:
 - a janela com abas, cada uma com um Documento, que abre com `{}`;
 - as Configurações (`janela/configuracoes.rs` na `app`), com tema, idioma, pasta padrão, preferências de edição e dados locais. As preferências em uso ficam em um só lugar (`preferencias.rs` na `app`), e uma nova entra na tabela `CAMPOS` da `core`;
 - abrir, salvar e "Salvar como", com codificações, gravação segura e limites de tamanho (`arquivo` na `core`), pelo menu, por atalho, por arrastar e soltar ou com caminhos na linha de comando;
+- o aviso ao abrir um arquivo JSON Lines, reconhecido pelo conteúdo (`e_json_lines` em `analise` na `core`, `janela/arquivos.rs` na `app`). O suporte ao formato é a [52](https://github.com/edalcin/openJSONeditor/issues/52), fora dos marcos;
 - a instância única (`instancia` na `core`): a segunda execução entrega os caminhos à primeira;
 - os 10 recentes, a última pasta e o arquivo de preferências (`perfil` na `core`), que pode ser editado à mão, com Avisos no que não vale;
 - a sessão, os Rascunhos e o log (`perfil` na `core`): fechar não pergunta nada, e as abas voltam com as alterações e a vista do Diagrama, também após falha ou reinício do Windows;
@@ -40,7 +41,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 estão livres a [53](https://github.com/edalcin/openJSONeditor/issues/53) e a [58](https://github.com/edalcin/openJSONeditor/issues/58), que traz também o atalho `Ctrl+.` para a lista e parte de `Documento::quebrar_linha` para a vírgula do `Enter`. Depois delas, a [43](https://github.com/edalcin/openJSONeditor/issues/43).
+Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 está livre a [58](https://github.com/edalcin/openJSONeditor/issues/58), que traz também o atalho `Ctrl+.` para a lista e parte de `Documento::quebrar_linha` para a vírgula do `Enter`. Depois dela, a [43](https://github.com/edalcin/openJSONeditor/issues/43).
 
 Para listar as que estão livres, em ordem:
 

@@ -11,11 +11,13 @@ use crate::{
     perfil::{e_das_preferencias, registrar_falha},
     preferencias::{em_uso, identificador},
 };
+use async_channel::Receiver;
 use gpui_kit::{
     component::{WindowExt as _, notification::Notification},
     *,
 };
 use openjsoneditor_core::{
+    analise::e_json_lines,
     arquivo::{self, FalhaAoAbrir, FalhaAoGravar, mesmo_caminho},
     dialogo,
 };
@@ -76,7 +78,7 @@ impl Janela {
                     Ok(true) => continue,
                     Err(_) => return,
                 }
-                let leitura = cx
+                let (leitura, json_lines) = cx
                     .background_spawn({
                         let caminho = caminho.clone();
                         async move {
@@ -84,18 +86,29 @@ impl Janela {
                             if let Err(FalhaAoAbrir::Acesso(motivo)) = leitura {
                                 registrar_falha("abrir", motivo);
                             }
-                            leitura
+                            let json_lines =
+                                leitura.as_ref().is_ok_and(|(lido, _)| e_json_lines(&lido.texto));
+                            (leitura, json_lines)
                         }
                     })
                     .await;
-                let mostrado = janela.update_in(cx, |janela, window, cx| {
-                    let nome = nome_de(&caminho);
+                let nome = nome_de(&caminho);
+                let resposta = janela.update_in(cx, |janela, window, cx| {
                     if let Some(indice) = janela.abrindo.iter().position(|outro| *outro == nome) {
                         janela.abrindo.remove(indice);
                     }
                     cx.notify();
+                    json_lines.then(|| janela.perguntar_json_lines(&nome, window, cx))
+                });
+                match resposta {
+                    // Sem resposta, o diálogo foi fechado: os outros arquivos ainda abrem.
+                    Ok(Some(resposta)) if resposta.recv().await.is_err() => continue,
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+                let mostrado = janela.update_in(cx, |janela, window, cx| {
                     match leitura {
-                        // Outro pedido pode tê-lo aberto durante a leitura.
+                        // Outro pedido pode tê-lo aberto durante a leitura ou a pergunta.
                         Ok(_) if janela.ativar_arquivo(&identidade, window, cx) => {}
                         Ok((lido, versao)) => {
                             janela.registrar_recente(&caminho, cx);
@@ -121,6 +134,28 @@ impl Janela {
             }
         })
         .detach();
+    }
+
+    /// Pergunta se um arquivo JSON Lines deve ser aberto. Só "Abrir" envia uma resposta: sem ela,
+    /// o canal é fechado junto com o diálogo.
+    fn perguntar_json_lines(
+        &self,
+        nome: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Receiver<()> {
+        let (responder, resposta) = async_channel::bounded(1);
+        let abrir: Acao = Box::new(move |_, _, _| {
+            let _ = responder.try_send(());
+        });
+        let botoes = vec![
+            Botao::novo(t!("dialogo.cancelar"), None),
+            Botao::novo(t!("arquivo.abrir"), Some(abrir)).principal(),
+        ];
+        let titulo = t!("arquivo.json_lines", nome = nome);
+        let explicacao = t!("arquivo.json_lines_limites").into();
+        self.perguntar(titulo.into(), explicacao, botoes, window, cx);
+        resposta
     }
 
     /// Ativa a aba do arquivo. Informa se ele está aberto.

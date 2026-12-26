@@ -78,6 +78,15 @@ O botão **Árvore** mostra o documento também em linhas que se expandem e reco
   <img src="docs/imagens/arvore-claro.png" alt="Texto, diagrama e árvore lado a lado, com o mesmo campo selecionado nos três">
 </picture>
 
+### Tabela para arrays de objetos
+
+O botão **Tabela** mostra embaixo o array de objetos que contém a seleção, com uma linha por objeto e uma coluna por chave. Edite as células e insira, mova e apague linhas. Uma chave que falta aparece vazia, diferente de `null`, e digitar nela a cria.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/tabela-escuro.png">
+  <img src="docs/imagens/tabela-claro.png" alt="Tabela com as espécies abaixo do diagrama, com uma célula selecionada">
+</picture>
+
 ### Busca por texto ou por caminho
 
 <kbd>Ctrl</kbd>+<kbd>F</kbd> no diagrama procura em chaves e valores, sem diferenciar maiúsculas nem acentos. Um termo começado por `$` é um caminho, como `$.especies[*].nome` ou `$..lat`. Ramos recolhidos mostram quantos resultados escondem.
@@ -93,7 +102,7 @@ Com o texto incompleto, o diagrama congela na última versão válida e aponta a
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/erro-escuro.png">
-  <img src="docs/imagens/erro-claro.png" alt="Diagrama esmaecido com a faixa Desatualizado, e a barra de estado com o motivo do erro na linha 3">
+  <img src="docs/imagens/erro-claro.png" alt="Diagrama esmaecido com a faixa Desatualizado, e a barra de estado com o motivo do erro na linha 4">
 </picture>
 
 ### E mais
@@ -178,6 +187,9 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Zoom de 100%; enquadrar tudo | <kbd>Ctrl</kbd>+<kbd>0</kbd>; <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Árvore | Recolher ou ir ao item de cima; expandir ou entrar | <kbd>←</kbd>; <kbd>→</kbd> |
 | | Editar, inserir, mover, copiar e apagar | os mesmos do diagrama |
+| Tabela | Passar às células vizinhas | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> |
+| | Editar a célula; inserir uma linha depois | <kbd>Enter</kbd>; <kbd>Insert</kbd> |
+| | Mover a linha | <kbd>Alt</kbd>+<kbd>↑</kbd>; <kbd>Alt</kbd>+<kbd>↓</kbd> |
 
 ## Como funciona por dentro
 
@@ -259,7 +271,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 
 - [x] [Ocultar campos](https://github.com/edalcin/openJSONeditor/issues/44)
 - [x] [Visão em árvore](https://github.com/edalcin/openJSONeditor/issues/45)
-- [ ] [Visão em tabela](https://github.com/edalcin/openJSONeditor/issues/46)
+- [x] [Visão em tabela](https://github.com/edalcin/openJSONeditor/issues/46)
 - [ ] [Validação](https://github.com/edalcin/openJSONeditor/issues/47) e [geração](https://github.com/edalcin/openJSONeditor/issues/48) de JSON Schema
 
 Fora da primeira versão: outros formatos, recursos de nuvem, Linux e macOS.

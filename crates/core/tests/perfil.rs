@@ -198,12 +198,18 @@ fn as_chaves_ocultas_voltam_com_o_seu_arquivo() {
 fn o_arranjo_das_visoes_volta_com_o_seu_arquivo_e_nunca_sem_visao() {
     let pasta = tempfile::tempdir().unwrap();
     let ler = |arquivo: &str| ArranjosPorArquivo::ler(pasta.path()).do_arquivo(Path::new(arquivo));
-    let so_a_arvore = Arranjo { diagrama: false, arvore: true, divisoria: 0.3 };
+    let sem_diagrama = Arranjo {
+        diagrama: false,
+        tabela: true,
+        divisoria: 0.3,
+        divisoria_da_tabela: 0.7,
+        ..Default::default()
+    };
     let mut arranjos = ArranjosPorArquivo::default();
-    assert!(arranjos.lembrar(Path::new(r"C:\a.json"), so_a_arvore));
-    assert!(!arranjos.lembrar(Path::new(r"C:\A.json"), so_a_arvore), "nada a gravar");
+    assert!(arranjos.lembrar(Path::new(r"C:\a.json"), sem_diagrama));
+    assert!(!arranjos.lembrar(Path::new(r"C:\A.json"), sem_diagrama), "nada a gravar");
     arranjos.gravar(pasta.path(), pasta.path()).unwrap();
-    assert_eq!(ler(r"C:\a.json"), so_a_arvore);
+    assert_eq!(ler(r"C:\a.json"), sem_diagrama);
     assert_eq!(ler(r"C:\b.json"), Arranjo::default());
 
     let invalido = r#"{"arquivos": [

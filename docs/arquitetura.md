@@ -76,6 +76,7 @@ C4Component
 | layout | lógica pura | Tamanho e posição dos Nós, traçado das Conexões e texto exibido em cada Campo |
 | busca | lógica pura | Busca do Diagrama |
 | arvore | lógica pura | Linhas da **Árvore**: os ramos expandidos, a linha de um item ou de uma posição do Texto, e como acompanham uma versão nova |
+| tabela | lógica pura | Linhas, colunas e células da **Tabela**, o tipo de um valor novo em cada coluna e o array que ela mostra para uma Seleção |
 | chaves | lógica pura | Nomes de chave do Documento, com a contagem, para escolher os **Campos ocultos** |
 | exportação | lógica pura | SVG próprio, e PNG pelo `resvg`, que lê as fontes instaladas no Windows |
 | JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |

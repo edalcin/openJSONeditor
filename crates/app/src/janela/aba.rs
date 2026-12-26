@@ -19,7 +19,7 @@ pub(super) struct Aba {
     pub(super) visoes: Entity<Visoes>,
     pub(super) barra_de_estado: Entity<BarraDeEstado>,
     pub(super) busca_do_texto: Entity<BuscaDoTexto>,
-    _assinaturas: [Subscription; 4],
+    _assinaturas: [Subscription; 5],
 }
 
 /// Como as Visões estavam da última vez.
@@ -80,7 +80,7 @@ impl Aba {
             // Em uma aba nova, só agora o contorno da área pode aparecer.
             cx.notify();
         });
-        let [no_diagrama, na_arvore] = [Visao::Diagrama, Visao::Arvore].map(|visao| {
+        let [no_diagrama, na_arvore, na_tabela] = Visao::TODAS.map(|visao| {
             let foco = visoes.read(cx).foco_do_painel(visao).clone();
             cx.on_focus_in(&foco, window, |janela, _, _| janela.nas_visoes = true)
         });
@@ -89,7 +89,7 @@ impl Aba {
             barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
             busca_do_texto,
             documento,
-            _assinaturas: [mudancas, no_texto, no_diagrama, na_arvore],
+            _assinaturas: [mudancas, no_texto, no_diagrama, na_arvore, na_tabela],
         }
     }
 }

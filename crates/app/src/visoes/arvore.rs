@@ -672,7 +672,7 @@ impl Visoes {
             .child(div().flex_none().h(px(coberto as f32)))
             .child(tela)
             .children(self.barra(Visao::Arvore, true, cx))
-            .child(self.rodape_da_arvore(window, cx))
+            .child(self.rodape(Visao::Arvore, window, cx))
             .children(com_faixa.then(|| self.faixa(cx)).flatten())
             .children(self.painel_da_busca(Visao::Arvore, cx))
     }
@@ -681,5 +681,6 @@ impl Visoes {
     pub(super) fn mostrar_selecao(&mut self, cx: &mut Context<Self>) {
         self.revelar(Revelar::Selecao, cx);
         self.mostrar_na_arvore(cx);
+        self.mostrar_na_tabela(cx);
     }
 }

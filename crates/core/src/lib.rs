@@ -25,3 +25,4 @@ pub mod projecao;
 mod quebra;
 pub mod selecao;
 pub mod sistema;
+pub mod tabela;

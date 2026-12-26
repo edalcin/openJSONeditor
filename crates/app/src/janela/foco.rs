@@ -21,18 +21,28 @@ pub(super) enum Area {
     Texto,
     Diagrama,
     Arvore,
+    Tabela,
     /// Barra de estado e andamento da exportação.
     Estado,
 }
 
-const AREAS: [Area; 7] =
-    [Area::Menu, Area::Abas, Area::Faixa, Area::Texto, Area::Diagrama, Area::Arvore, Area::Estado];
+const AREAS: [Area; 8] = [
+    Area::Menu,
+    Area::Abas,
+    Area::Faixa,
+    Area::Texto,
+    Area::Diagrama,
+    Area::Arvore,
+    Area::Tabela,
+    Area::Estado,
+];
 
 impl Area {
     fn visao(self) -> Option<Visao> {
         match self {
             Self::Diagrama => Some(Visao::Diagrama),
             Self::Arvore => Some(Visao::Arvore),
+            Self::Tabela => Some(Visao::Tabela),
             _ => None,
         }
     }
@@ -71,6 +81,7 @@ impl Janela {
             Area::Texto => &self.focos.do_texto,
             Area::Diagrama => self.visoes().read(cx).foco_do_painel(Visao::Diagrama),
             Area::Arvore => self.visoes().read(cx).foco_do_painel(Visao::Arvore),
+            Area::Tabela => self.visoes().read(cx).foco_do_painel(Visao::Tabela),
             Area::Estado => &self.focos.do_estado,
         }
         .clone()
@@ -137,6 +148,7 @@ impl Janela {
             _ if !self.nas_visoes => Area::Texto,
             Visao::Diagrama => Area::Diagrama,
             Visao::Arvore => Area::Arvore,
+            Visao::Tabela => Area::Tabela,
         };
         if !self.focar_area(area, window, cx) {
             self.focar_area(Area::Texto, window, cx);

@@ -29,6 +29,8 @@ use std::sync::Arc;
 /// Menor largura da caixa de edição, em pixels do Diagrama.
 const LARGURA_MINIMA: f64 = 90.;
 const LARGURA_MINIMA_DA_CHAVE: f64 = 140.;
+/// Até onde a caixa passa da célula da Tabela para mostrar um texto longo.
+const LARGURA_DE_UM_TEXTO: f64 = 420.;
 /// Até quantas linhas a caixa cresce antes de rolar.
 const LINHAS_DA_CAIXA: usize = 10;
 /// Quanto da chave de um Campo novo aparece enquanto se digita o valor, em caracteres.
@@ -69,6 +71,8 @@ struct Novo {
     novidade: Novidade,
     /// Chave já confirmada, enquanto se digita o valor.
     chave: Option<String>,
+    /// Tipo do valor, em uma célula da Tabela. Ausente se ele vem do que se digita.
+    tipo: Option<Tipo>,
 }
 
 #[derive(Clone)]
@@ -148,6 +152,7 @@ impl Visoes {
         let Some(original) = original else { return };
         let abertura = match self.em_uso() {
             Visao::Arvore => self.abertura_na_arvore(item),
+            Visao::Tabela => self.topo_na_tabela(item).map(em_uma_linha),
             Visao::Diagrama => diagrama.projecao().campo_do_item(item).map(|(no, campo)| {
                 let exibidas = match parte {
                     Parte::Chave => 1,
@@ -171,7 +176,7 @@ impl Visoes {
 
     fn abertura_na_arvore(&self, item: usize) -> Option<Abertura> {
         let lugar = self.lugar_na_arvore(item)?;
-        Some(Abertura { topo: lugar.y, altura_da_linha: ALTURA_DA_LINHA, exibidas: 1 })
+        Some(em_uma_linha(lugar.y))
     }
 
     /// Abre a caixa sobre as linhas já exibidas.
@@ -242,6 +247,15 @@ impl Visoes {
     ) -> Option<Lugar> {
         let conteudo = diagrama.projecao().conteudo();
         let item = alvo.item();
+        if self.em_uso() == Visao::Tabela {
+            // Nela só se inserem linhas.
+            let objeto = self.tabela.objeto_do_item(item)?;
+            return match onde {
+                Onde::Antes => Some(Lugar::Antes(objeto)),
+                Onde::Depois => Some(Lugar::Depois(objeto)),
+                Onde::Dentro => None,
+            };
+        }
         let lugar = match (alvo, onde) {
             (Alvo::Mais(_) | Alvo::Ocultos(_), _) | (Alvo::No(_), Onde::Antes | Onde::Depois) => {
                 return None;
@@ -254,7 +268,7 @@ impl Visoes {
             }
         };
         let cabe = match self.em_uso() {
-            Visao::Arvore => true,
+            Visao::Arvore | Visao::Tabela => true,
             Visao::Diagrama => vaga_no_diagrama(diagrama, lugar).is_some(),
         };
         cabe.then_some(lugar)
@@ -274,7 +288,9 @@ impl Visoes {
         }
         let Some((diagrama, alvo)) = self.alvo(cx) else { return };
         let Some(lugar) = self.lugar_do_novo(&diagrama, alvo, onde) else { return };
-        let novo = Novo { lugar, novidade, chave: None };
+        let na_tabela = self.em_uso() == Visao::Tabela;
+        let novidade = if na_tabela { Novidade::Objeto } else { novidade };
+        let novo = Novo { lugar, novidade, chave: None, tipo: None };
         let em_objeto = em_objeto(diagrama.projecao().conteudo(), lugar);
         if !em_objeto && novidade != Novidade::Valor {
             // Nada há para digitar.
@@ -285,6 +301,8 @@ impl Visoes {
         }
         match self.em_uso() {
             Visao::Arvore => self.abrir_vaga_na_arvore(lugar, cx),
+            // Uma linha da Tabela é inserida de uma vez.
+            Visao::Tabela => return,
             Visao::Diagrama => {
                 let Some((no, antes_de)) = vaga_no_diagrama(&diagrama, lugar) else { return };
                 self.documento.update(cx, |documento, cx| documento.abrir_vaga(no, antes_de, cx));
@@ -303,7 +321,7 @@ impl Visoes {
     ) {
         if self.em_uso() == Visao::Arvore {
             let Some(topo) = self.mostrar_vaga_na_arvore(cx) else { return };
-            let abertura = Abertura { topo, altura_da_linha: ALTURA_DA_LINHA, exibidas: 1 };
+            let abertura = em_uma_linha(topo);
             let editado = Editado::Novo(novo);
             return self.abrir_caixa(editado, parte, String::new(), abertura, window, cx);
         }
@@ -319,6 +337,27 @@ impl Visoes {
         self.abrir_caixa(Editado::Novo(novo), parte, String::new(), abertura, window, cx);
     }
 
+    /// Abre a caixa na célula selecionada da Tabela, cujo objeto não tem a chave.
+    pub(super) fn criar_na_celula(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let documento = self.documento.read(cx);
+        if documento.erro().is_some() || !documento.mudancas().is_empty() {
+            return;
+        }
+        let Some((objeto, coluna)) = self.celula_ausente(cx) else { return };
+        if !coluna.criavel {
+            return;
+        }
+        let novo = Novo {
+            lugar: Lugar::NoFim(objeto),
+            novidade: Novidade::Valor,
+            chave: Some(coluna.nome.clone()),
+            tipo: Some(coluna.tipo),
+        };
+        let Some(topo) = self.topo_na_tabela(objeto) else { return };
+        let abertura = em_uma_linha(topo);
+        self.abrir_caixa(Editado::Novo(novo), Parte::Valor, String::new(), abertura, window, cx);
+    }
+
     /// Escreve o Campo novo no Texto, em um passo do desfazer.
     fn gravar_novo(
         &mut self,
@@ -328,10 +367,13 @@ impl Visoes {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), FalhaAoEditar> {
-        let valor = match novo.novidade {
-            Novidade::Valor => edicao::valor_digitado(digitado),
-            Novidade::Objeto => "{}".to_owned(),
-            Novidade::Array => "[]".to_owned(),
+        let valor = match (novo.novidade, novo.tipo) {
+            (Novidade::Valor, Some(tipo)) => {
+                edicao::valor_do_tipo(tipo, digitado).map_err(FalhaAoEditar::Recusada)?
+            }
+            (Novidade::Valor, None) => edicao::valor_digitado(digitado),
+            (Novidade::Objeto, _) => "{}".to_owned(),
+            (Novidade::Array, _) => "[]".to_owned(),
         };
         self.documento.update(cx, |documento, cx| {
             let calcular = |conteudo: &_| edicao::inserir(conteudo, novo.lugar, chave, &valor);
@@ -418,7 +460,7 @@ impl Visoes {
             (Editado::Novo(novo), parte) => {
                 let digitado = edicao.caixa.read(cx).value();
                 let no_texto = self.documento.read(cx).texto().focus_handle(cx).is_focused(window);
-                let intocado = digitado.is_empty() && novo.chave.is_none();
+                let intocado = digitado.is_empty() && (novo.chave.is_none() || novo.tipo.is_some());
                 if !no_texto && !intocado {
                     let (chave, valor) = match parte {
                         Parte::Chave => (Some(&*digitado), ""),
@@ -580,6 +622,29 @@ impl Visoes {
         Some(Medidas { esquerda, topo, largura, zoom: 1., linhas: 1 })
     }
 
+    /// Onde a caixa fica na Tabela.
+    fn medidas_na_tabela(&self, edicao: &Edicao) -> Option<Medidas> {
+        let (item, chave) = match &edicao.editado {
+            Editado::Item(item) => (*item, None),
+            Editado::Novo(Novo { lugar: Lugar::NoFim(objeto), chave, .. }) => {
+                (*objeto, chave.as_deref())
+            }
+            Editado::Novo(_) => return None,
+        };
+        let celula = self.celula_na_tabela(item, chave)?;
+        // Um texto maior que a célula usa o espaço à direita dela.
+        let escrito = edicao.original.chars().count() as f64 * COLUNA + 8. * RECUO_DA_CAIXA;
+        let livre = self.tabela.area.size.width.to_f64() - celula.x;
+        let largura = celula.largura.max(escrito.min(LARGURA_DE_UM_TEXTO)).max(LARGURA_MINIMA);
+        Some(Medidas {
+            esquerda: celula.x + 8.,
+            topo: celula.y,
+            largura: largura.min(livre.max(LARGURA_MINIMA)) - 8.,
+            zoom: 1.,
+            linhas: 1,
+        })
+    }
+
     pub(super) fn campo_em_edicao(
         &self,
         visao: Visao,
@@ -589,6 +654,7 @@ impl Visoes {
         let Medidas { esquerda, topo, largura, zoom, linhas } = match visao {
             Visao::Diagrama => self.medidas_no_diagrama(edicao, cx)?,
             Visao::Arvore => self.medidas_na_arvore(edicao)?,
+            Visao::Tabela => self.medidas_na_tabela(edicao)?,
         };
         let altura = self.area_da_visao(visao).size.height;
         let nome = match (edicao.parte, &edicao.editado) {
@@ -659,6 +725,11 @@ impl Visoes {
                 })),
         )
     }
+}
+
+/// Na Árvore e na Tabela, sem zoom.
+fn em_uma_linha(topo: f64) -> Abertura {
+    Abertura { topo, altura_da_linha: ALTURA_DA_LINHA, exibidas: 1 }
 }
 
 /// O Nó e o Campo antes do qual a linha de um item novo aparece no Diagrama.

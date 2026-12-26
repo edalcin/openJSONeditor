@@ -31,6 +31,7 @@ const ALTURA_DA_CAIXA: f64 = 44.;
 const ALTURA_DO_RESULTADO: f64 = 26.;
 /// Resultados à vista na lista, que rola.
 const RESULTADOS_A_VISTA: usize = 6;
+const RESULTADOS_NA_TABELA: usize = 2;
 /// Espaço entre o painel e o alto do Diagrama, sem e com a faixa de aviso.
 pub(super) const TOPO: f64 = 8.;
 const TOPO_COM_FAIXA: f64 = 40.;
@@ -142,10 +143,10 @@ impl Visoes {
         self.busca.as_ref().filter(|busca| busca.aberta)
     }
 
-    /// A Visão que mostra a busca. Se ela foi desligada, vale a outra.
+    /// A Visão que mostra a busca. Se ela foi desligada, vale a primeira ligada.
     pub(super) fn lugar_da_busca(&self) -> Visao {
         let visao = self.busca.as_ref().map_or(Visao::Diagrama, |busca| busca.visao);
-        if self.ligada(visao) { visao } else { visao.outra() }
+        if self.ligada(visao) { visao } else { self.primeira_ligada() }
     }
 
     pub(super) fn buscando(&self) -> bool {
@@ -264,16 +265,20 @@ impl Visoes {
     }
 
     fn quantos_a_vista(&self) -> usize {
+        // A Tabela costuma ser baixa, e a lista não pode tomar o lugar das linhas.
+        let maximo = match self.lugar_da_busca() {
+            Visao::Tabela => RESULTADOS_NA_TABELA,
+            Visao::Diagrama | Visao::Arvore => RESULTADOS_A_VISTA,
+        };
         let achados = self.busca_aberta().and_then(|busca| busca.achados.as_ref());
         let quantos = achados.and_then(|achados| achados.resultados.as_ref().ok());
-        quantos.map_or(0, |resultados| resultados.alvos().len().min(RESULTADOS_A_VISTA))
+        quantos.map_or(0, |resultados| resultados.alvos().len().min(maximo))
     }
 
     /// A faixa de aviso aparece uma vez só, na primeira Visão ligada.
     pub(super) fn com_faixa(&self, visao: Visao, cx: &App) -> bool {
         let documento = self.documento.read(cx);
-        let primeira = if self.arranjo.diagrama { Visao::Diagrama } else { Visao::Arvore };
-        visao == primeira
+        visao == self.primeira_ligada()
             && (documento.erro().is_some() || documento.limite_ultrapassado().is_some())
     }
 

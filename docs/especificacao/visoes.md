@@ -23,13 +23,13 @@ tags: [especificacao, marco-2, visoes]
 ## Visões
 
 - Combináveis: Diagrama e **Árvore** lado a lado em cima, **Tabela** embaixo, com divisórias redimensionáveis e pelo menos uma **Visão** ligada. O padrão é só o Diagrama.
-- Os botões "Diagrama" e "Árvore", à direita do menu principal, ligam e desligam cada Visão. O da única ligada fica desabilitado. Acima dos [limites de tamanho](./documento.md#limites-de-tamanho), as Visões ficam desligadas juntas.
-- O arranjo (Visões ligadas e divisória entre elas) é guardado como o Fields. A divisória com o **Texto** não é guardada.
+- Os botões "Diagrama", "Árvore" e "Tabela", à direita do menu principal, ligam e desligam cada Visão. O da única ligada fica desabilitado. Acima dos [limites de tamanho](./documento.md#limites-de-tamanho), as Visões ficam desligadas juntas.
+- O arranjo (Visões ligadas e divisórias entre elas) é guardado como o Fields. A divisória com o **Texto** não é guardada.
 - As ações, a edição no lugar e a barra junto à Seleção valem na última Visão com foco. As dicas do Diagrama somem quando ele está estreito demais para elas.
 - **Uma Seleção por Documento:** selecionar em uma Visão seleciona o mesmo item nas outras, rola até ele e destaca o trecho no **Texto**. O Diagrama abre o **Lote** que contém o item.
 - **Violações** também aparecem na Árvore e nas células da Tabela.
-- Com Erro, Árvore e Tabela congelam como o Diagrama: esmaecidas, com navegação e cópia livres e edição bloqueada. A faixa "Desatualizado" aparece uma vez, no Diagrama ou, sem ele, na Árvore.
-- A [busca de Campos](./busca.md#marco-2) vale para as três.
+- Com Erro, Árvore e Tabela congelam como o Diagrama: esmaecidas, com navegação e cópia livres e edição bloqueada. A faixa "Desatualizado" aparece uma vez, na primeira Visão ligada, na ordem Diagrama, Árvore e Tabela.
+- A [busca de Campos](./busca.md#nas-visões) vale para as três.
 
 ## Árvore
 
@@ -45,13 +45,17 @@ tags: [especificacao, marco-2, visoes]
 
 ## Tabela
 
-- **Segue a Seleção:** mostra o array de objetos que a contém. Seleção fora de qualquer array mantém o último mostrado; sem nenhum, vale o primeiro array de objetos a partir da raiz.
-- Aceita só arrays em que todos os itens são objetos. Nos demais, mostra "Selecione um array de objetos".
-- Linhas virtualizadas, sem limite. Colunas na ordem da primeira aparição, com rolagem horizontal. As linhas seguem a ordem do Documento, sem ordenação por coluna.
+- **Segue a Seleção:** mostra o array de objetos mais próximo que a contém, ou o próprio array selecionado. Selecionar na Tabela uma célula com outro array de objetos não a troca por ele. Seleção fora de qualquer array mantém o último mostrado; sem nenhum, vale o primeiro array de objetos a partir da raiz.
+- Aceita só arrays em que todos os itens são objetos. Nos demais, e em um array vazio, mostra "Selecione um array de objetos".
+- Linhas virtualizadas, sem limite. Colunas na ordem da primeira aparição, com rolagem horizontal. As linhas seguem a ordem do Documento, sem ordenação por coluna, com a posição no array à esquerda, que não rola para o lado.
+- A largura da coluna é a do maior valor, até 40 caracteres. Enquanto o array mostrado é o mesmo, ela só cresce.
+- **Chave duplicada:** cada repetição no mesmo objeto tem a sua coluna, como `nome` e `nome (2)`. Editar uma não muda a outra. Na coluna de uma repetição, não se cria chave.
 - **Células:** valor simples é editado com as regras de tipo do Diagrama. Célula com objeto ou array mostra o resumo e não edita.
-- **Linhas:** inserir, apagar e mover. Renomear coluna e trocar tipo ficam no Diagrama e na Árvore.
-- Clicar na linha seleciona o objeto; na célula, o **Campo**.
-- **Chave ausente é diferente de `null`:** ausente aparece vazia e esmaecida. Digitar nela cria a chave no fim do objeto, com o tipo mais comum da coluna (texto, se empatar), em um passo do desfazer.
+- **Linhas:** inserir, apagar e mover, também com uma célula selecionada. A linha inserida é um objeto vazio. `Delete` em uma célula apaga só o Campo dela, e em uma célula ausente não faz nada. Renomear coluna e trocar tipo ficam no Diagrama e na Árvore.
+- Clicar na linha seleciona o objeto; na célula, o **Campo**. As setas passam às células vizinhas, e antes da primeira coluna está a linha inteira. `Esc` passa da célula à linha, e dela a nada.
+- A barra com as ações fica sempre no rodapé, para não cobrir células.
+- O cursor do Texto marca a célula em que está, se o array dele é o mostrado. Ele não troca o array.
+- **Chave ausente é diferente de `null`:** ausente aparece vazia e esmaecida. Digitar nela cria a chave no fim do objeto, com o tipo mais comum da coluna (texto, se empatar), em um passo do desfazer. Contam só os tipos que se digitam: texto, número e booleano. Sair sem digitar nada não cria a chave.
 
 ## Histórico
 

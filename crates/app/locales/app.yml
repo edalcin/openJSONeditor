@@ -91,8 +91,8 @@ atalhos:
     pt-BR: "Só no Texto"
     en: "Text only"
   no_diagrama:
-    pt-BR: "No Diagrama e na Árvore"
-    en: "In the diagram and the tree"
+    pt-BR: "Nas Visões"
+    en: "In the views"
   nova:
     pt-BR: "Nova aba"
     en: "New tab"
@@ -1029,3 +1029,52 @@ arvore:
   dicas_do_grupo:
     pt-BR: "↑ ↓ linhas · ← recolhe · → expande · F2 chave · Insert insere · Alt+↑ ↓ move · Del apaga · Esc limpa"
     en: "↑ ↓ rows · ← collapses · → expands · F2 key · Insert adds · Alt+↑ ↓ moves · Del deletes · Esc clears"
+tabela:
+  nome:
+    pt-BR: "Tabela"
+    en: "Table"
+  menu:
+    pt-BR: "Menu da Tabela"
+    en: "Table menu"
+  celula:
+    pt-BR: "%{nome}: %{valor}, %{tipo}"
+    en: "%{nome}: %{valor}, %{tipo}"
+  ausente:
+    pt-BR: "%{nome}: sem essa chave"
+    en: "%{nome}: key is missing"
+  linha:
+    pt-BR: "Linha %{numero}, de %{total}"
+    en: "Row %{numero}, of %{total}"
+  numero:
+    pt-BR: "Posição no array"
+    en: "Position in the array"
+  sem_array:
+    pt-BR: "Selecione um array de objetos"
+    en: "Select an array of objects"
+  inserir_antes:
+    pt-BR: "Inserir linha antes"
+    en: "Insert row before"
+  inserir_depois:
+    pt-BR: "Inserir linha depois"
+    en: "Insert row after"
+  subir:
+    pt-BR: "Mover linha para cima"
+    en: "Move row up"
+  descer:
+    pt-BR: "Mover linha para baixo"
+    en: "Move row down"
+  dicas_sem_selecao:
+    pt-BR: "Clique ou Enter seleciona · Ctrl+F busca"
+    en: "Click or Enter selects · Ctrl+F finds"
+  dicas_da_celula:
+    pt-BR: "Setas passam às vizinhas · Enter edita · Insert insere linha · Alt+↑ ↓ move linha · Del apaga o Campo · Esc sobe"
+    en: "Arrows move · Enter edits · Insert adds a row · Alt+↑ ↓ moves the row · Del deletes the field · Esc goes up"
+  dicas_da_ausente:
+    pt-BR: "Sem essa chave · Enter cria · Setas passam às vizinhas · Insert insere linha · Esc sobe"
+    en: "Key is missing · Enter creates it · Arrows move · Insert adds a row · Esc goes up"
+  dicas_da_linha:
+    pt-BR: "↑ ↓ linhas · → células · Insert insere · Alt+↑ ↓ move · Del apaga a linha · Esc limpa"
+    en: "↑ ↓ rows · → cells · Insert adds · Alt+↑ ↓ moves · Del deletes the row · Esc clears"
+  dicas_da_repetida:
+    pt-BR: "O objeto não repete essa chave · Setas passam às vizinhas · Insert insere linha · Esc sobe"
+    en: "The object does not repeat this key · Arrows move · Insert adds a row · Esc goes up"

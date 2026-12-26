@@ -104,12 +104,25 @@ impl Visoes {
         match alvo {
             Alvo::Mais(_) => Possiveis { lote: true, ..Possiveis::default() },
             Alvo::Ocultos(_) => Possiveis::default(),
+            _ if self.em_uso() == Visao::Tabela => Possiveis {
+                valor: match self.celula_ausente(cx) {
+                    Some((_, coluna)) => coluna.criavel,
+                    None => conteudo.valor_editavel(item).is_some(),
+                },
+                tipo,
+                ao_lado: true,
+                sobe: self.vizinho(&diagrama, item, Sentido::Cima).is_some(),
+                desce: self.vizinho(&diagrama, item, Sentido::Baixo).is_some(),
+                apaga,
+                ..Possiveis::default()
+            },
             Alvo::No(_) => Possiveis { tipo, dentro, apaga, ..Possiveis::default() },
             Alvo::Campo(_) => Possiveis {
                 chave: conteudo.chave_editavel(item).is_some(),
                 valor: conteudo.valor_editavel(item).is_some(),
                 tipo,
                 recolhido: match self.em_uso() {
+                    Visao::Tabela => None,
                     Visao::Arvore => self.arvore.recolhido(item),
                     Visao::Diagrama => projecao.campo_do_item(item).and_then(|(no, campo)| {
                         diagrama.botao(no, campo)?;
@@ -131,11 +144,18 @@ impl Visoes {
         let documento = self.documento.read(cx);
         let projecao = documento.diagrama()?.projecao();
         let conteudo = projecao.conteudo();
-        let na_arvore = self.em_uso() == Visao::Arvore;
+        let visao = self.em_uso();
+        if visao == Visao::Tabela {
+            // Uma chave ausente não é o objeto dela, e o que não se vê não é apagado.
+            let mostrada = |alvo: &Alvo| self.tabela.mostra(alvo.item());
+            if self.celula_ausente(cx).is_some() || !documento.selecao().iter().all(mostrada) {
+                return None;
+            }
+        }
         // No Diagrama, a linha "mais" não é o objeto ou array que ela continua, e o que está oculto
-        // não se vê. A Árvore mostra tudo.
+        // não se vê. As outras mostram tudo.
         let itens = documento.selecao().iter().filter_map(|alvo| match alvo.visivel(projecao) {
-            _ if na_arvore => Some(alvo.item()),
+            _ if visao != Visao::Diagrama => Some(alvo.item()),
             Alvo::No(item) | Alvo::Campo(item) => Some(item),
             Alvo::Mais(_) | Alvo::Ocultos(_) => None,
         });
@@ -170,6 +190,14 @@ impl Visoes {
                 _ => pai(),
             }
         });
+        // Na Tabela, a célula de um Campo apagado continua no lugar, sem a chave.
+        let da_celula = self.alvo(cx).map(|(_, alvo)| alvo.item()).filter(|&item| {
+            self.em_uso() == Visao::Tabela && self.tabela.objeto_do_item(item) != Some(item)
+        });
+        let seguinte = match da_celula.and_then(|item| self.tabela.objeto_do_item(item)) {
+            Some(objeto) => Some(alvo_do_item(diagrama.projecao().conteudo(), objeto)),
+            None => seguinte,
+        };
         let saiu = o_que_saiu(&diagrama, &itens);
         let resultado = self.documento.update(cx, |documento, cx| {
             let calcular = |conteudo: &Conteudo| {
@@ -181,6 +209,9 @@ impl Visoes {
         });
         match resultado {
             Ok(()) => {
+                if let Some(item) = da_celula {
+                    self.deixar_ausente(item);
+                }
                 self.a_revelar = Some(Revelar::Selecao);
                 self.avisar_perda(saiu, window, cx);
             }
@@ -188,11 +219,20 @@ impl Visoes {
         }
     }
 
+    /// O que mover leva: o próprio item ou, na Tabela, a linha dele.
+    fn a_mover(&self, item: usize) -> usize {
+        let da_tabela = self.em_uso() == Visao::Tabela;
+        da_tabela.then(|| self.tabela.objeto_do_item(item)).flatten().unwrap_or(item)
+    }
+
     /// O item com que o dado troca de lugar.
     fn vizinho(&self, diagrama: &Diagrama, item: usize, sentido: Sentido) -> Option<usize> {
         match self.em_uso() {
             Visao::Diagrama => vizinho_no_diagrama(diagrama, item, sentido),
-            Visao::Arvore => vizinho_na_arvore(diagrama.projecao().conteudo(), item, sentido),
+            Visao::Arvore | Visao::Tabela => {
+                let item = self.a_mover(item);
+                vizinho_na_arvore(diagrama.projecao().conteudo(), item, sentido)
+            }
         }
     }
 
@@ -214,6 +254,7 @@ impl Visoes {
         }
         let Some((diagrama, Alvo::Campo(item))) = self.alvo(cx) else { return };
         let Some(outro) = self.vizinho(&diagrama, item, sentido) else { return };
+        let item = self.a_mover(item);
         let resultado = self.documento.update(cx, |documento, cx| {
             let calcular = |conteudo: &Conteudo| {
                 edicao::trocar_de_lugar(conteudo, item, outro).ok_or(Recusa::NaoSeAplica)
@@ -228,6 +269,9 @@ impl Visoes {
 
     /// Põe na área de transferência uma parte do que está selecionado.
     pub(super) fn copiar(&self, o_que: OQue, cx: &mut Context<Self>) {
+        if self.celula_ausente(cx).is_some() && self.em_uso() == Visao::Tabela {
+            return;
+        }
         let Some((diagrama, Alvo::No(item) | Alvo::Campo(item))) = self.alvo(cx) else { return };
         if let Some(texto) = o_que_copiar(diagrama.projecao().conteudo(), item, o_que) {
             cx.write_to_clipboard(ClipboardItem::new_string(texto));
@@ -368,8 +412,10 @@ impl Visoes {
 
     /// Leva a Seleção para a vista da Visão, se ela não está inteira nela.
     pub(super) fn revelar_se_preciso(&mut self, visao: Visao, cx: &mut Context<Self>) {
-        if visao == Visao::Arvore {
-            return self.mostrar_na_arvore(cx);
+        match visao {
+            Visao::Diagrama => {}
+            Visao::Arvore => return self.mostrar_na_arvore(cx),
+            Visao::Tabela => return self.mostrar_na_tabela(cx),
         }
         let coberto = self.coberto(visao, cx);
         let inteira = self.lugar_da_selecao(visao, cx).is_some_and(|lugar| {
@@ -387,8 +433,10 @@ impl Visoes {
     /// Lugar da Seleção na Visão. Ausente se ela não é uma só, ou se está fora da vista.
     fn lugar_da_selecao(&self, visao: Visao, cx: &App) -> Option<Retangulo> {
         let (diagrama, alvo) = self.alvo_da_visao(visao, cx)?;
-        if visao == Visao::Arvore {
-            return self.lugar_na_arvore(alvo.item());
+        match visao {
+            Visao::Diagrama => {}
+            Visao::Arvore => return self.lugar_na_arvore(alvo.item()),
+            Visao::Tabela => return self.area_da_selecao_na_tabela(cx),
         }
         let (no, campo) = alvo.posicao(diagrama.projecao())?;
         let caixa = diagrama.caixa(no);
@@ -440,12 +488,17 @@ impl Visoes {
         let livre = bloqueio.is_none();
         let vazio = livre && self.vazio(cx);
         let copiaveis = self.copiaveis(cx);
-        let na_arvore = self.em_uso() == Visao::Arvore;
-        if na_arvore && !vazio && possiveis.tipo.is_none() && !possiveis.apaga {
+        let em_uso = self.em_uso();
+        let no_diagrama = em_uso == Visao::Diagrama;
+        if !no_diagrama && !vazio && possiveis.tipo.is_none() && !possiveis.apaga {
             // O resto do menu é só do Diagrama.
             return;
         }
-        let nome = if na_arvore { t!("arvore.menu") } else { t!("diagrama.menu") };
+        let nome = match em_uso {
+            Visao::Diagrama => t!("diagrama.menu"),
+            Visao::Arvore => t!("arvore.menu"),
+            Visao::Tabela => t!("tabela.menu"),
+        };
         let visao = cx.weak_entity();
         let foco = self.foco().clone();
         let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
@@ -465,8 +518,13 @@ impl Visoes {
                 menu = menu.separator();
             }
             if let Some(tipo) = possiveis.tipo {
-                menu = com_edicao(menu, &possiveis, tipo, livre, &visao, window, cx);
-                menu = com_copia(menu, copiaveis, &visao, window, cx);
+                menu = match em_uso {
+                    Visao::Tabela => com_linhas(menu, &possiveis, livre, &visao),
+                    _ => com_edicao(menu, &possiveis, tipo, livre, &visao, window, cx),
+                };
+                if !copiaveis.is_empty() {
+                    menu = com_copia(menu, copiaveis, &visao, window, cx);
+                }
             }
             if possiveis.apaga {
                 menu = menu
@@ -481,7 +539,7 @@ impl Visoes {
             if possiveis.lote {
                 menu = menu.menu(t!("diagrama.mostrar_mais"), Box::new(Alternar));
             }
-            if na_arvore {
+            if !no_diagrama {
                 return menu;
             }
             let abrir_campos = na_visao(&visao, |visao, window, cx| visao.abrir_campos(window, cx));
@@ -500,6 +558,9 @@ impl Visoes {
 
     /// O que se pode copiar do que está selecionado, na ordem do menu.
     fn copiaveis(&self, cx: &App) -> Vec<OQue> {
+        if self.celula_ausente(cx).is_some() && self.em_uso() == Visao::Tabela {
+            return Vec::new();
+        }
         let Some((diagrama, Alvo::No(item) | Alvo::Campo(item))) = self.alvo(cx) else {
             return Vec::new();
         };
@@ -531,7 +592,13 @@ impl Visoes {
         }
         let Possiveis { chave, valor, tipo, ao_lado, dentro, apaga, .. } = self.possiveis(cx);
         let tipo = tipo?;
-        let lugar = self.lugar_da_selecao(visao, cx)?;
+        let na_tabela = visao == Visao::Tabela;
+        let lugar = match self.lugar_da_selecao(visao, cx) {
+            Some(lugar) => lugar,
+            // No rodapé, ela não depende de onde a Seleção está.
+            None if na_tabela => Retangulo { x: 0., y: 0., largura: 0., altura: 0. },
+            None => return None,
+        };
         let bloqueio = self.bloqueio(cx);
         let livre = bloqueio.is_none();
 
@@ -575,8 +642,11 @@ impl Visoes {
             }
         };
         let inserir = (ao_lado || dentro).then(|| {
-            let nome =
-                if ao_lado { t!("edicao.inserir_valor") } else { t!("edicao.inserir_no_fim") };
+            let nome = match (na_tabela, ao_lado) {
+                (true, _) => t!("tabela.inserir_depois"),
+                (_, true) => t!("edicao.inserir_valor"),
+                (_, false) => t!("edicao.inserir_no_fim"),
+            };
             de_icone("inserir", IconName::Plus, nome.into(), &Inserir)
                 .on_click(cx.listener(|visao, _, window, cx| visao.inserir_pela_tecla(window, cx)))
         });
@@ -599,8 +669,9 @@ impl Visoes {
         let botoes = f64::from(u8::from(chave) + u8::from(valor));
         let na_borda = (area.width.to_f64() - LARGURA_DA_BARRA - botoes * LARGURA_DE_BOTAO).max(0.);
         let cabe_ao_lado = ao_lado <= na_borda;
-        // Na Árvore, acima ou abaixo da linha ela cobriria outra, em que se pode querer clicar.
-        if no_rodape != (visao == Visao::Arvore && !cabe_ao_lado) {
+        // Na Árvore, acima ou abaixo da linha ela cobriria outra, em que se pode querer clicar. Na
+        // Tabela, também ao lado.
+        if no_rodape != (na_tabela || (visao == Visao::Arvore && !cabe_ao_lado)) {
             return None;
         }
         let esquerda = ao_lado.min(na_borda);
@@ -638,7 +709,7 @@ impl Visoes {
                 .shadow_md()
                 .children(editar_chave)
                 .children(editar_valor)
-                .child(trocar_tipo)
+                .children((!na_tabela).then_some(trocar_tipo))
                 .children(inserir)
                 .children(apagar)
                 .child(mais),
@@ -719,6 +790,26 @@ fn com_edicao(
             .menu_with_disabled(t!("edicao.descer"), Box::new(DescerCampo), !(livre && desce));
     }
     menu.separator()
+}
+
+/// O que se edita na Tabela: o valor da célula e as linhas. A chave e o tipo, só nas outras Visões.
+fn com_linhas(
+    menu: PopupMenu,
+    possiveis: &Possiveis,
+    livre: bool,
+    visao: &WeakEntity<Visoes>,
+) -> PopupMenu {
+    let &Possiveis { valor, sobe, desce, .. } = possiveis;
+    let antes = na_visao(visao, |visao, window, cx| {
+        visao.inserir(Onde::Antes, Novidade::Objeto, window, cx);
+    });
+    menu.menu_with_disabled(t!("edicao.editar_valor"), Box::new(Entrar), !(livre && valor))
+        .separator()
+        .item(PopupMenuItem::new(t!("tabela.inserir_antes")).disabled(!livre).on_click(antes))
+        .menu_with_disabled(t!("tabela.inserir_depois"), Box::new(Inserir), !livre)
+        .menu_with_disabled(t!("tabela.subir"), Box::new(SubirCampo), !(livre && sobe))
+        .menu_with_disabled(t!("tabela.descer"), Box::new(DescerCampo), !(livre && desce))
+        .separator()
 }
 
 /// Copiar não muda o Texto, e continua com Erro.

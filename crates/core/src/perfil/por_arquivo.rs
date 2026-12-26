@@ -104,18 +104,27 @@ pub(super) fn ler_chaves(chaves: &Value) -> ChavesOcultas {
         .into()
 }
 
-/// Visões ligadas e a divisória entre elas. Há sempre pelo menos uma.
+/// Visões ligadas e as divisórias entre elas. Há sempre pelo menos uma.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arranjo {
     pub diagrama: bool,
     pub arvore: bool,
-    /// Parte da largura que fica com o Diagrama, de 0 a 1.
+    pub tabela: bool,
+    /// Parte da largura que fica com o Diagrama, ao lado da Árvore, de 0 a 1.
     pub divisoria: f64,
+    /// Parte da altura que fica com as Visões acima da Tabela, de 0 a 1.
+    pub divisoria_da_tabela: f64,
 }
 
 impl Default for Arranjo {
     fn default() -> Self {
-        Self { diagrama: true, arvore: false, divisoria: 0.5 }
+        Self {
+            diagrama: true,
+            arvore: false,
+            tabela: false,
+            divisoria: 0.5,
+            divisoria_da_tabela: 0.5,
+        }
     }
 }
 
@@ -123,21 +132,29 @@ impl Lembrado for Arranjo {
     const ARQUIVO: &str = "visoes.json";
 
     fn escrever(&self) -> Map<String, Value> {
-        let Self { diagrama, arvore, divisoria } = self;
+        let Self { diagrama, arvore, tabela, divisoria, divisoria_da_tabela } = self;
         Map::from_iter([
             ("diagrama".into(), json!(diagrama)),
             ("arvore".into(), json!(arvore)),
+            ("tabela".into(), json!(tabela)),
             ("divisoria".into(), json!(divisoria)),
+            ("divisoria_da_tabela".into(), json!(divisoria_da_tabela)),
         ])
     }
 
     fn ler(itens: &Value) -> Self {
         let arvore = itens["arvore"].as_bool().unwrap_or(false);
-        let divisoria = itens["divisoria"].as_f64().filter(|parte| (0.0..=1.0).contains(parte));
+        let tabela = itens["tabela"].as_bool().unwrap_or(false);
+        let parte = |nome: &str, padrao: f64| {
+            itens[nome].as_f64().filter(|parte| (0.0..=1.0).contains(parte)).unwrap_or(padrao)
+        };
+        let padrao = Self::default();
         Self {
-            diagrama: itens["diagrama"].as_bool().unwrap_or(true) || !arvore,
+            diagrama: itens["diagrama"].as_bool().unwrap_or(true) || !(arvore || tabela),
             arvore,
-            divisoria: divisoria.unwrap_or(Self::default().divisoria),
+            tabela,
+            divisoria: parte("divisoria", padrao.divisoria),
+            divisoria_da_tabela: parte("divisoria_da_tabela", padrao.divisoria_da_tabela),
         }
     }
 }

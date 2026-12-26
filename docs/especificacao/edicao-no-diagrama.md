@@ -51,7 +51,7 @@ Uma barra flutuante junto à Seleção traz as ações mais usadas, em tamanho f
 
 ## Mover
 
-Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar nem mover entre Nós. Os [comentários do Campo](./documento.md#comentários) vão junto. O movimento para na borda do Lote mostrado. O Campo troca de lugar com o vizinho que aparece, e os [Campos ocultos](./visoes.md#fields) entre os dois ficam onde estão. A [Árvore](./visoes.md#árvore), que os mostra, troca com o vizinho de fato. Desfazer e refazer mantêm a Seleção e o que estava recolhido no mesmo Campo.
+Só para cima ou para baixo no mesmo Nó, por teclado ou menu. Não há arrastar nem mover entre Nós. Os [comentários do Campo](./documento.md#comentários) vão junto. O movimento para na borda do Lote mostrado. O Campo troca de lugar com o vizinho que aparece, e os [Campos ocultos](./visoes.md#fields) entre os dois ficam onde estão. A [Árvore](./visoes.md#árvore), que os mostra, troca com o vizinho de fato. Na [Tabela](./visoes.md#tabela), o que se move é a linha. Desfazer e refazer mantêm a Seleção e o que estava recolhido no mesmo Campo.
 
 ## Copiar
 

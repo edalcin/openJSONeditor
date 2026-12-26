@@ -1,5 +1,5 @@
-//! As Visões de um Documento: o Diagrama e a Árvore, lado a lado, com a Seleção, a edição, o menu e
-//! a busca que elas compartilham.
+//! As Visões de um Documento: o Diagrama e a Árvore, lado a lado, e a Tabela embaixo, com a Seleção,
+//! a edição, o menu e a busca que elas compartilham.
 
 mod acoes;
 mod arvore;
@@ -9,6 +9,7 @@ mod desenho;
 mod diagrama;
 mod edicao;
 mod selecao;
+mod tabela;
 
 use crate::{
     contorno::com_contorno,
@@ -25,12 +26,13 @@ use gpui_kit::{
     component::{
         input::{Redo, Undo},
         menu::ShowContextMenu,
-        resizable::{ResizableState, h_resizable, resizable_panel},
+        resizable::{ResizableState, h_resizable, resizable_panel, v_resizable},
     },
     *,
 };
 use openjsoneditor_core::{perfil::Arranjo, selecao::Direcao};
 use std::path::PathBuf;
+use tabela::VisaoEmTabela;
 
 actions!(
     visoes,
@@ -57,21 +59,25 @@ actions!(
 
 /// Contexto dos botões que aparecem sobre uma Visão.
 const BOTOES: &str = "BotoesDasVisoes";
-/// Diferença na divisória, em parte da largura, que não vale a pena refazer.
+/// Diferença na divisória, em parte do tamanho, que não vale a pena refazer.
 const DIVISORIA_IGUAL: f64 = 0.005;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Visao {
     Diagrama,
     Arvore,
+    Tabela,
 }
 
 impl Visao {
+    pub const TODAS: [Self; 3] = [Self::Diagrama, Self::Arvore, Self::Tabela];
+
     /// Contexto das teclas da Visão.
     fn contexto(self) -> &'static str {
         match self {
             Self::Diagrama => "Diagrama",
             Self::Arvore => "Arvore",
+            Self::Tabela => "Tabela",
         }
     }
 
@@ -80,14 +86,30 @@ impl Visao {
         match self {
             Self::Diagrama => "Diagrama > PopupMenu",
             Self::Arvore => "Arvore > PopupMenu",
+            Self::Tabela => "Tabela > PopupMenu",
         }
     }
+}
 
-    pub fn outra(self) -> Self {
-        match self {
-            Self::Diagrama => Self::Arvore,
-            Self::Arvore => Self::Diagrama,
-        }
+/// Uma divisória entre as Visões.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Divisoria {
+    /// Entre o Diagrama e a Árvore.
+    AoLado,
+    /// Entre eles e a Tabela.
+    DaTabela,
+}
+
+/// Onde uma divisória está na tela.
+struct EstadoDaDivisoria {
+    paineis: Entity<ResizableState>,
+    /// Ela ainda não está onde o arranjo diz.
+    a_dividir: bool,
+}
+
+impl EstadoDaDivisoria {
+    fn novo(cx: &mut App) -> Self {
+        Self { paineis: cx.new(|_| ResizableState::default()), a_dividir: true }
     }
 }
 
@@ -102,7 +124,7 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("ctrl-0", ZoomPadrao, do_diagrama),
         KeyBinding::new("ctrl-9", EnquadrarTudo, do_diagrama),
     ]);
-    for visao in [Visao::Diagrama, Visao::Arvore] {
+    for visao in Visao::TODAS {
         let contexto = Some(visao.contexto());
         cx.bind_keys([
             KeyBinding::new("up", MoverParaCima, contexto),
@@ -146,7 +168,7 @@ pub fn instalar_teclas(cx: &mut App) {
         "ctrl-y",
         "ctrl-shift-z",
     ];
-    for menu in [Visao::Diagrama.menu(), Visao::Arvore.menu()] {
+    for menu in Visao::TODAS.map(Visao::menu) {
         cx.bind_keys(caladas.map(|tecla| KeyBinding::new(tecla, NoAction, Some(menu))));
     }
 }
@@ -161,12 +183,12 @@ pub struct Visoes {
     arranjo: Arranjo,
     /// O arranjo que o perfil já tem, e de qual arquivo.
     lembrado: (Option<PathBuf>, Arranjo),
-    divisoria: Entity<ResizableState>,
-    /// A divisória ainda não está onde o arranjo diz.
-    a_dividir: bool,
+    ao_lado: EstadoDaDivisoria,
+    da_tabela: EstadoDaDivisoria,
     /// A última Visão com foco. As ações e a edição são dela.
     com_foco: Visao,
     arvore: VisaoEmArvore,
+    tabela: VisaoEmTabela,
     /// Ausente até o primeiro Diagrama aparecer.
     vista: Option<Vista>,
     /// A vista veio da última sessão, e o primeiro Diagrama não pode movê-la.
@@ -216,6 +238,7 @@ impl Visoes {
                 visoes.acompanhar_busca(cx);
                 visoes.acompanhar_campos(cx);
                 visoes.acompanhar_arvore(troca, cx);
+                visoes.acompanhar_tabela(troca, cx);
                 visoes.conferir_aviso(window, cx);
                 // O Nó que está sendo editado continua no mesmo lugar da tela.
                 if let Some(vista) = &mut visoes.vista {
@@ -242,10 +265,11 @@ impl Visoes {
             documento,
             arranjo,
             lembrado: (caminho, arranjo),
-            divisoria: cx.new(|_| ResizableState::default()),
-            a_dividir: true,
+            ao_lado: EstadoDaDivisoria::novo(cx),
+            da_tabela: EstadoDaDivisoria::novo(cx),
             com_foco: Visao::Diagrama,
             arvore: VisaoEmArvore::nova(cx),
+            tabela: VisaoEmTabela::nova(cx),
             vista: vista.map(|[x, y, zoom]| Vista {
                 x,
                 y,
@@ -278,13 +302,24 @@ impl Visoes {
         match visao {
             Visao::Diagrama => self.arranjo.diagrama,
             Visao::Arvore => self.arranjo.arvore,
+            Visao::Tabela => self.arranjo.tabela,
         }
+    }
+
+    /// A Visão está ligada, e nenhuma outra.
+    pub fn e_a_unica(&self, visao: Visao) -> bool {
+        Visao::TODAS.into_iter().all(|outra| self.ligada(outra) == (outra == visao))
+    }
+
+    fn primeira_ligada(&self) -> Visao {
+        // Há sempre pelo menos uma.
+        Visao::TODAS.into_iter().find(|&visao| self.ligada(visao)).unwrap_or(Visao::Diagrama)
     }
 
     /// Liga ou desliga a Visão. A última ligada continua.
     pub fn alternar_visao(&mut self, visao: Visao, window: &mut Window, cx: &mut Context<Self>) {
         let ligar = !self.ligada(visao);
-        if !ligar && !self.ligada(visao.outra()) {
+        if self.e_a_unica(visao) {
             return;
         }
         self.concluir_edicao(window, cx);
@@ -292,11 +327,14 @@ impl Visoes {
         match visao {
             Visao::Diagrama => self.arranjo.diagrama = ligar,
             Visao::Arvore => self.arranjo.arvore = ligar,
+            Visao::Tabela => self.arranjo.tabela = ligar,
         }
-        if ligar {
-            self.a_dividir = true;
-            self.divisoria = cx.new(|_| ResizableState::default());
-        } else if tinha_foco {
+        if visao == Visao::Tabela {
+            self.refazer_tabela(cx);
+        }
+        self.ao_lado = EstadoDaDivisoria::novo(cx);
+        self.da_tabela = EstadoDaDivisoria::novo(cx);
+        if !ligar && tinha_foco {
             self.focar(window, cx);
         }
         cx.notify();
@@ -312,9 +350,9 @@ impl Visoes {
         Some((atual.0?, atual.1))
     }
 
-    /// A Visão das ações: a última com foco ou, se ela foi desligada, a outra.
+    /// A Visão das ações: a última com foco ou, se ela foi desligada, a primeira ligada.
     pub fn em_uso(&self) -> Visao {
-        if self.ligada(self.com_foco) { self.com_foco } else { self.com_foco.outra() }
+        if self.ligada(self.com_foco) { self.com_foco } else { self.primeira_ligada() }
     }
 
     /// Contém o foco da Visão e o de tudo o que aparece sobre ela.
@@ -322,11 +360,12 @@ impl Visoes {
         match visao {
             Visao::Diagrama => &self.foco_do_painel,
             Visao::Arvore => &self.arvore.foco_do_painel,
+            Visao::Tabela => &self.tabela.foco_do_painel,
         }
     }
 
     pub fn foco_em_um_painel(&self, window: &Window, cx: &App) -> bool {
-        [Visao::Diagrama, Visao::Arvore]
+        Visao::TODAS
             .into_iter()
             .any(|visao| self.foco_do_painel(visao).contains_focused(window, cx))
     }
@@ -335,6 +374,7 @@ impl Visoes {
         match visao {
             Visao::Diagrama => &self.foco,
             Visao::Arvore => &self.arvore.foco,
+            Visao::Tabela => &self.tabela.foco,
         }
     }
 
@@ -363,6 +403,7 @@ impl Visoes {
         match visao {
             Visao::Diagrama => self.area,
             Visao::Arvore => self.arvore.area,
+            Visao::Tabela => self.tabela.area,
         }
     }
 
@@ -422,42 +463,80 @@ impl Visoes {
         .on_action(cx.listener(|visoes, _: &Subir, window, cx| visoes.subir(window, cx)))
     }
 
-    /// Põe a divisória onde o arranjo diz, depois que a largura é conhecida.
-    fn dividir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let parte = self.arranjo.divisoria;
-        self.divisoria.update(cx, |divisoria, cx| {
-            let largura = divisoria.container_size();
-            if largura.is_zero() {
-                return;
+    fn divisoria(&mut self, qual: Divisoria) -> (&mut EstadoDaDivisoria, &mut f64) {
+        match qual {
+            Divisoria::AoLado => (&mut self.ao_lado, &mut self.arranjo.divisoria),
+            Divisoria::DaTabela => (&mut self.da_tabela, &mut self.arranjo.divisoria_da_tabela),
+        }
+    }
+
+    /// Põe a divisória onde o arranjo diz, depois que o tamanho é conhecido.
+    fn dividir(&mut self, qual: Divisoria, window: &mut Window, cx: &mut Context<Self>) {
+        let (estado, &mut parte) = self.divisoria(qual);
+        if !estado.a_dividir {
+            return;
+        }
+        estado.a_dividir = estado.paineis.update(cx, |paineis, cx| {
+            let total = paineis.container_size();
+            if !total.is_zero() && (parte - 0.5).abs() > DIVISORIA_IGUAL {
+                paineis.resize_panel(0, total * parte as f32, window, cx);
             }
-            self.a_dividir = false;
-            if (parte - 0.5).abs() > DIVISORIA_IGUAL {
-                divisoria.resize_panel(0, largura * parte as f32, window, cx);
-            }
+            total.is_zero()
         });
-        if !self.a_dividir {
+        if !estado.a_dividir {
             // Só depois de desenhadas as Visões têm o tamanho em que mostrar a Seleção.
             cx.on_next_frame(window, |visoes, _, cx| visoes.mostrar_selecao(cx));
         }
         cx.notify();
     }
 
-    fn guardar_divisoria(&mut self, cx: &App) {
-        let divisoria = self.divisoria.read(cx);
-        let largura = divisoria.container_size();
-        if let Some(&do_diagrama) = divisoria.sizes().first()
-            && !largura.is_zero()
+    fn guardar_divisoria(&mut self, qual: Divisoria, cx: &App) {
+        let (estado, parte) = self.divisoria(qual);
+        let paineis = estado.paineis.read(cx);
+        let total = paineis.container_size();
+        if let Some(&do_primeiro) = paineis.sizes().first()
+            && !total.is_zero()
         {
-            let parte = f64::from(do_diagrama / largura).clamp(0., 1.);
+            let nova = f64::from(do_primeiro / total).clamp(0., 1.);
             // Sem os dígitos que nada mudam na tela.
-            self.arranjo.divisoria = (parte * 1000.).round() / 1000.;
+            *parte = (nova * 1000.).round() / 1000.;
         }
+    }
+
+    /// As duas partes, com a divisória entre elas, ou a única que há.
+    fn divididos(
+        &mut self,
+        qual: Divisoria,
+        partes: [Option<AnyElement>; 2],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let (primeira, segunda) = match partes {
+            [Some(primeira), Some(segunda)] => (primeira, segunda),
+            [primeira, segunda] => return primeira.or(segunda),
+        };
+        let (estado, _) = self.divisoria(qual);
+        if estado.a_dividir {
+            cx.on_next_frame(window, move |visoes, window, cx| visoes.dividir(qual, window, cx));
+        }
+        let paineis = match qual {
+            Divisoria::AoLado => h_resizable("visoes-ao-lado"),
+            Divisoria::DaTabela => v_resizable("visoes-e-tabela"),
+        };
+        let visoes = cx.weak_entity();
+        let paineis = paineis.with_state(&estado.paineis).on_resize(move |_, _, cx| {
+            let _ = visoes.update(cx, |visoes, cx| visoes.guardar_divisoria(qual, cx));
+        });
+        let paineis = paineis
+            .child(resizable_panel().child(primeira))
+            .child(resizable_panel().child(segunda));
+        Some(paineis.into_any_element())
     }
 }
 
 impl Render for Visoes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        for visao in [Visao::Diagrama, Visao::Arvore] {
+        for visao in Visao::TODAS {
             if self.foco_do_painel(visao).contains_focused(window, cx) {
                 self.com_foco = visao;
             }
@@ -468,43 +547,20 @@ impl Render for Visoes {
             return com_contorno("painel-do-diagrama".into(), desligado, foco, window, cx)
                 .into_any_element();
         }
-        let painel = |visoes: &Self, visao, conteudo: Div, window: &Window, cx: &App| {
-            let id = match visao {
-                Visao::Diagrama => "painel-do-diagrama",
-                Visao::Arvore => "painel-da-arvore",
+        let [diagrama, arvore, tabela] = Visao::TODAS.map(|visao| {
+            if !self.ligada(visao) {
+                return None;
+            }
+            let (id, conteudo) = match visao {
+                Visao::Diagrama => ("painel-do-diagrama", self.painel_do_diagrama(window, cx)),
+                Visao::Arvore => ("painel-da-arvore", self.painel_da_arvore(window, cx)),
+                Visao::Tabela => ("painel-da-tabela", self.painel_da_tabela(window, cx)),
             };
-            com_contorno(id.into(), conteudo, visoes.foco_do_painel(visao), window, cx)
-        };
-        let diagrama = self.arranjo.diagrama.then(|| {
-            let conteudo = self.painel_do_diagrama(window, cx);
-            painel(self, Visao::Diagrama, conteudo, window, cx)
+            let foco = self.foco_do_painel(visao);
+            Some(com_contorno(id.into(), conteudo, foco, window, cx).into_any_element())
         });
-        let arvore = self.arranjo.arvore.then(|| {
-            let conteudo = self.painel_da_arvore(window, cx);
-            painel(self, Visao::Arvore, conteudo, window, cx)
-        });
-        match (diagrama, arvore) {
-            (Some(diagrama), Some(arvore)) => {
-                if self.a_dividir {
-                    cx.on_next_frame(window, |visoes, window, cx| {
-                        if visoes.a_dividir {
-                            visoes.dividir(window, cx);
-                        }
-                    });
-                }
-                let visoes = cx.weak_entity();
-                h_resizable("visoes")
-                    .with_state(&self.divisoria)
-                    .on_resize(move |_, _, cx| {
-                        let _ = visoes.update(cx, |visoes, cx| visoes.guardar_divisoria(cx));
-                    })
-                    .child(resizable_panel().child(diagrama))
-                    .child(resizable_panel().child(arvore))
-                    .into_any_element()
-            }
-            (diagrama, arvore) => {
-                div().size_full().children(diagrama).children(arvore).into_any_element()
-            }
-        }
+        let em_cima = self.divididos(Divisoria::AoLado, [diagrama, arvore], window, cx);
+        let tudo = self.divididos(Divisoria::DaTabela, [em_cima, tabela], window, cx);
+        div().size_full().children(tudo).into_any_element()
     }
 }

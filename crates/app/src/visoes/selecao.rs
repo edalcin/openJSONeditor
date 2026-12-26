@@ -81,6 +81,7 @@ impl Visoes {
             documento.selecionar(selecao, cx);
         });
         self.mostrar_na_arvore(cx);
+        self.mostrar_na_tabela(cx);
     }
 
     /// A única coisa selecionada, como a Visão das ações a vê, com o Diagrama em que ela está.
@@ -89,7 +90,8 @@ impl Visoes {
     }
 
     /// A única coisa selecionada, como a Visão a mostra. No Diagrama, se ela está oculta, vale a
-    /// linha que a conta. A Árvore mostra tudo, sempre como Campo.
+    /// linha que a conta. A Árvore mostra tudo, sempre como Campo, e a Tabela, só os seus objetos e as
+    /// células deles.
     pub(super) fn alvo_da_visao(&self, visao: Visao, cx: &App) -> Option<(Arc<Diagrama>, Alvo)> {
         let documento = self.documento.read(cx);
         let &[alvo] = documento.selecao() else { return None };
@@ -97,6 +99,8 @@ impl Visoes {
         let alvo = match visao {
             Visao::Diagrama => alvo.visivel(diagrama.projecao()),
             Visao::Arvore => Alvo::Campo(alvo.item()),
+            Visao::Tabela if !self.tabela.mostra(alvo.item()) => return None,
+            Visao::Tabela => Alvo::Campo(alvo.item()),
         };
         Some((diagrama, alvo))
     }
@@ -106,6 +110,7 @@ impl Visoes {
         self.marca = None;
         self.no_do_cursor = None;
         self.arvore.esquecer_cursor();
+        self.tabela.esquecer_cursor();
     }
 
     /// Seleciona o alvo e o leva para a vista em todas as Visões, abrindo o caminho até ele.
@@ -117,14 +122,17 @@ impl Visoes {
             self.revelar(Revelar::Selecao, cx);
         }
         self.mostrar_na_arvore(cx);
+        self.mostrar_na_tabela(cx);
         self.rolar_a_lista(cx);
         cx.notify();
     }
 
     /// Passa ao vizinho ou, sem Seleção, move o canvas.
     pub(super) fn seta(&mut self, direcao: Direcao, window: &mut Window, cx: &mut Context<Self>) {
-        if self.em_uso() == Visao::Arvore {
-            return self.seta_na_arvore(direcao, cx);
+        match self.em_uso() {
+            Visao::Diagrama => {}
+            Visao::Arvore => return self.seta_na_arvore(direcao, cx),
+            Visao::Tabela => return self.seta_na_tabela(direcao, cx),
         }
         if self.documento.read(cx).selecao().is_empty() {
             let (x, y) = match direcao {
@@ -151,8 +159,11 @@ impl Visoes {
     /// selecionada.
     pub(super) fn alternar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((diagrama, alvo)) = self.alvo(cx) else { return };
-        if self.em_uso() == Visao::Arvore {
-            return self.recolher_na_arvore(alvo.item(), cx);
+        match self.em_uso() {
+            Visao::Diagrama => {}
+            Visao::Arvore => return self.recolher_na_arvore(alvo.item(), cx),
+            // Nada nela se recolhe.
+            Visao::Tabela => return,
         }
         if let Alvo::Ocultos(_) = alvo {
             return self.abrir_campos(window, cx);
@@ -188,6 +199,9 @@ impl Visoes {
 
     /// Edita o valor selecionado, ou abre o Lote ou a lista de chaves da linha selecionada. Sem Seleção, começa uma.
     pub(super) fn entrar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.em_uso() == Visao::Tabela {
+            return self.entrar_na_tabela(window, cx);
+        }
         if self.documento.read(cx).selecao().is_empty() {
             return self.selecionar_no_cursor(cx);
         }
@@ -203,15 +217,23 @@ impl Visoes {
 
     /// Edita a chave do Campo selecionado.
     pub(super) fn editar_chave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Renomear uma coluna mudaria só um dos objetos.
+        if self.em_uso() == Visao::Tabela {
+            return;
+        }
         if let Some((diagrama, Alvo::Campo(item))) = self.alvo(cx) {
             self.revelar_se_preciso(self.em_uso(), cx);
             self.editar(&diagrama, item, Parte::Chave, window, cx);
         }
     }
 
-    /// Fecha a busca ou, sem ela, passa do Campo ao seu Nó, e do Nó a nada. Na Árvore, só limpa.
+    /// Fecha a busca ou, sem ela, passa do Campo ao seu Nó, e do Nó a nada. Na Tabela, da
+    /// célula à linha. Na Árvore, só limpa.
     pub(super) fn subir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.fechar_busca(window, cx) {
+            return;
+        }
+        if self.em_uso() == Visao::Tabela && self.subir_na_tabela(cx) {
             return;
         }
         let no_diagrama = self.alvo(cx).filter(|_| self.em_uso() == Visao::Diagrama);
@@ -233,6 +255,7 @@ impl Visoes {
         let em_dia = documento.mudancas().is_empty();
         let Some(posicao) = documento.cursor(cx) else { return };
         self.marcar_na_arvore(posicao, mover, cx);
+        self.marcar_na_tabela(posicao, mover, cx);
         if mover
             && em_dia
             && self.documento.update(cx, |documento, cx| documento.abrir_ate(posicao, cx))
@@ -288,6 +311,7 @@ impl Visoes {
                 }
                 self.revelar_se_preciso(Visao::Diagrama, cx);
                 self.mostrar_na_arvore(cx);
+                self.mostrar_na_tabela(cx);
             }
             Some(Revelar::Cursor) => self.revelar(Revelar::Cursor, cx),
             None => {}
@@ -426,13 +450,16 @@ impl Visoes {
                 diagrama.linha_do_campo(no, campo).y > visivel.y + visivel.altura / 2.
             }
             Visao::Arvore => self.valor_cortado_na_arvore(item, cx)?,
+            Visao::Tabela => self.valor_cortado_na_tabela(item, cx)?,
         };
         let valor: String = conteudo.valor_editavel(item)?.chars().take(VALOR_MOSTRADO).collect();
-        // A lista da Árvore já começa abaixo do que cobre o alto dela.
+        // As linhas das outras já começam abaixo do que cobre o alto delas.
         let topo = match visao {
             Visao::Diagrama => self.coberto(visao, cx) + 8.,
-            Visao::Arvore => 8.,
+            Visao::Arvore | Visao::Tabela => 8.,
         };
+        // Em uma Visão baixa, não cobre a própria linha.
+        let altura = px(160.).min(self.area_da_visao(visao).size.height / 2. - px(30.));
         let tema = cx.theme();
         Some(
             div()
@@ -441,7 +468,7 @@ impl Visoes {
                 .left_2()
                 .right_2()
                 .map(|painel| if em_cima { painel.top(px(topo as f32)) } else { painel.bottom_8() })
-                .max_h(px(160.))
+                .max_h(altura.max(px(40.)))
                 .overflow_y_scroll()
                 .occlude()
                 .p_2()
@@ -468,9 +495,12 @@ impl Visoes {
             _ if self.digitando_a_busca(window, cx) && self.lugar_da_busca() == visao => {
                 t!("diagrama.dicas_da_busca")
             }
-            _ if self.escolhendo_campos(window, cx) && !na_arvore => t!("campos.dicas"),
+            _ if self.escolhendo_campos(window, cx) && visao == Visao::Diagrama => {
+                t!("campos.dicas")
+            }
             _ if bloqueio.is_some() => bloqueio.unwrap_or_default().to_string().into(),
             None if selecao.is_empty() && na_arvore => t!("arvore.dicas_sem_selecao"),
+            _ if visao == Visao::Tabela && selecao.len() <= 1 => self.dica_da_tabela(cx),
             None if selecao.is_empty() => t!("diagrama.dicas_sem_selecao"),
             None => t!("diagrama.dicas_de_varios", quantos = selecao.len()),
             Some((diagrama, alvo)) if na_arvore => {
@@ -500,8 +530,13 @@ impl Visoes {
         .into()
     }
 
-    /// As dicas da Árvore, em uma linha abaixo dela.
-    pub(super) fn rodape_da_arvore(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
+    /// As dicas da Árvore ou da Tabela, em uma linha abaixo dela.
+    pub(super) fn rodape(
+        &self,
+        visao: Visao,
+        window: &Window,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
         let tema = cx.theme();
         div()
             .flex_none()
@@ -509,7 +544,7 @@ impl Visoes {
             .py_1()
             .text_xs()
             .text_color(tema.muted_foreground)
-            .child(self.dica(Visao::Arvore, window, cx))
+            .child(self.dica(visao, window, cx))
     }
 
     /// As dicas do Diagrama, sobre ele. Ausentes se ele está estreito demais para elas.

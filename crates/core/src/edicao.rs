@@ -105,9 +105,9 @@ pub fn entre_aspas(texto: &str) -> String {
     escrito
 }
 
-/// Troca um valor simples pelo que foi digitado, sem mudar o seu tipo.
-pub fn trocar_valor(conteudo: &Conteudo, item: usize, digitado: &str) -> Result<Troca, Recusa> {
-    let novo = match conteudo.item(item).tipo {
+/// Escreve em JSON o que foi digitado para um valor simples deste tipo.
+pub fn valor_do_tipo(tipo: Tipo, digitado: &str) -> Result<String, Recusa> {
+    Ok(match tipo {
         Tipo::Texto => entre_aspas(digitado),
         Tipo::Numero => {
             let numero = digitado.trim();
@@ -121,7 +121,12 @@ pub fn trocar_valor(conteudo: &Conteudo, item: usize, digitado: &str) -> Result<
             _ => return Err(Recusa::BooleanoInvalido),
         },
         Tipo::Nulo | Tipo::Objeto | Tipo::Array => return Err(Recusa::NaoSeAplica),
-    };
+    })
+}
+
+/// Troca um valor simples pelo que foi digitado, sem mudar o seu tipo.
+pub fn trocar_valor(conteudo: &Conteudo, item: usize, digitado: &str) -> Result<Troca, Recusa> {
+    let novo = valor_do_tipo(conteudo.item(item).tipo, digitado)?;
     let trecho = conteudo.item(item).valor.intervalo();
     Ok(Troca { blocos: [mesmo_item(&trecho)].into(), trecho, novo })
 }

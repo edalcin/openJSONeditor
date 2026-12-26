@@ -491,7 +491,7 @@ impl Janela {
         let sem_visoes = self.documento().read(cx).diagrama_desligado().is_some();
         let botao = |id, visao, nome: SharedString| {
             let ligada = visoes.ligada(visao);
-            let unica = ligada && !visoes.ligada(visao.outra());
+            let unica = visoes.e_a_unica(visao);
             let dica = match (unica, ligada) {
                 (true, _) => t!("visoes.unica"),
                 (_, true) => t!("visoes.desligar", nome = nome),
@@ -518,6 +518,7 @@ impl Janela {
             .gap_1()
             .child(botao("ligar-diagrama", Visao::Diagrama, t!("diagrama.nome").into()))
             .child(botao("ligar-arvore", Visao::Arvore, t!("arvore.nome").into()))
+            .child(botao("ligar-tabela", Visao::Tabela, t!("tabela.nome").into()))
     }
 
     fn barra_de_abas(&self, cx: &Context<Self>) -> impl IntoElement + use<> {

@@ -52,7 +52,7 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 |---|---|
 | Desfazer; refazer | `Ctrl+Z`; `Ctrl+Y` ou `Ctrl+Shift+Z` |
 | Buscar | `Ctrl+F` |
-| Corrigir o **Erro** mostrado, com a [correção de Erros](https://github.com/edalcin/openJSONeditor/issues/58) | `Ctrl+.` |
+| [Corrigir](./documento.md#corrigir-um-erro) o **Erro** mostrado | `Ctrl+.` |
 | Na busca: próximo; anterior; fechar | `Enter`; `Shift+Enter`; `Esc` |
 | Aumentar; diminuir; voltar ao padrão | `Ctrl++`; `Ctrl+-`; `Ctrl+0` |
 

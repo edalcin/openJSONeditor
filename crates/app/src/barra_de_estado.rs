@@ -39,6 +39,18 @@ impl BarraDeEstado {
             .into_any_element()
     }
 
+    fn botao_de_corrigir(&self) -> impl IntoElement + use<> {
+        let documento = self.documento.clone();
+        Button::new("corrigir")
+            .outline()
+            .xsmall()
+            .label(t!("estado.corrigir"))
+            .tooltip(t!("estado.corrigir_atalho"))
+            .on_click(move |_, window, cx| {
+                documento.update(cx, |documento, cx| documento.corrigir(window, cx));
+            })
+    }
+
     fn botao_do_aviso(&self, mensagem: SharedString, cx: &App) -> AnyElement {
         let documento = self.documento.clone();
         Button::new("aviso")
@@ -94,7 +106,12 @@ impl Render for BarraDeEstado {
         let anuncio = LiveRegion::new("anuncio", mensagem.clone());
         let barra = StatusBar::new().h(px(28.));
         match conteudo {
-            Some(botao) => barra.left(botao).left(anuncio.absolute().size_0().overflow_hidden()),
+            Some(botao) => {
+                let com_correcao = documento.erro().is_some_and(|erro| erro.correcao.is_some());
+                let barra = barra.left(botao);
+                let barra = if com_correcao { barra.left(self.botao_de_corrigir()) } else { barra };
+                barra.left(anuncio.absolute().size_0().overflow_hidden())
+            }
             None => barra.left(anuncio.px_2()),
         }
     }

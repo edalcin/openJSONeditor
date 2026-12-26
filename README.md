@@ -143,6 +143,7 @@ O aplicativo aparece no menu Iniciar e em **Abrir com** dos arquivos `.json`, se
 | | Lista de atalhos | <kbd>F1</kbd> |
 | | Desfazer; refazer | <kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
 | | Buscar no painel em uso | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| | Corrigir o erro mostrado | <kbd>Ctrl</kbd>+<kbd>.</kbd> |
 | | Na busca: próximo; anterior; fechar | <kbd>Enter</kbd>; <kbd>Shift</kbd>+<kbd>Enter</kbd>; <kbd>Esc</kbd> |
 | Texto | Substituir | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | | Tamanho da letra | <kbd>Ctrl</kbd>+roda, <kbd>Ctrl</kbd>+<kbd>+</kbd> e <kbd>Ctrl</kbd>+<kbd>-</kbd> |
@@ -235,7 +236,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [x] [Rascunhos e restauração da sessão](https://github.com/edalcin/openJSONeditor/issues/34)
 - [x] [Editar chaves](https://github.com/edalcin/openJSONeditor/issues/36), e [inserir, mover e apagar](https://github.com/edalcin/openJSONeditor/issues/37) no diagrama
 - [x] [Busca no diagrama](https://github.com/edalcin/openJSONeditor/issues/38)
-- [ ] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
+- [x] [Correção de erros a pedido](https://github.com/edalcin/openJSONeditor/issues/58)
 - [x] [Configurações, com escolha de tema e idioma](https://github.com/edalcin/openJSONeditor/issues/39)
 - [x] [Exportação em PNG e SVG](https://github.com/edalcin/openJSONeditor/issues/40)
 - [x] [Acessibilidade e lista de atalhos](https://github.com/edalcin/openJSONeditor/issues/41)

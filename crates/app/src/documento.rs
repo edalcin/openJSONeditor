@@ -90,6 +90,8 @@ pub struct Documento {
     em_andamento: Option<(Trabalho, Arc<AtomicBool>)>,
     /// Última análise exibida. Ausente até a primeira terminar.
     analise: Option<Result<Arc<Conteudo>, Erro>>,
+    /// Versão do Texto na última análise exibida.
+    versao_analisada: u64,
     /// Da última versão sem Erro.
     diagrama: Option<Arc<Diagrama>>,
     /// O mesmo Diagrama sem o lugar aberto para um Campo novo, enquanto ele é digitado.
@@ -237,6 +239,7 @@ impl Documento {
             pendente: Pendente { texto: true, dobras: false },
             em_andamento: None,
             analise: None,
+            versao_analisada: versao,
             diagrama: None,
             sem_vaga: None,
             limite: None,
@@ -390,8 +393,22 @@ impl Documento {
         Ok(())
     }
 
-    /// Faz o `Enter` onde a linha vizinha termina em CRLF, porque o editor só insere LF. Informa
-    /// se o fez.
+    /// Conserta o Erro mostrado, em um só passo do desfazer. O cursor vai para o conserto.
+    ///
+    /// Não faz nada se o Erro não tem conserto ou se o Texto mudou desde que ele apareceu.
+    pub fn corrigir(&self, window: &mut Window, cx: &mut App) {
+        let Some(correcao) = self.erro().and_then(|erro| erro.correcao) else { return };
+        if self.versao_analisada != self.versao {
+            return;
+        }
+        self.texto.update(cx, |texto, cx| {
+            texto.set_selected_range(correcao.trecho.intervalo(), cx);
+            texto.replace(correcao.novo, window, cx);
+        });
+    }
+
+    /// Faz o `Enter` onde falta uma vírgula, que entra antes da quebra, ou onde a linha vizinha
+    /// termina em CRLF, porque o editor só insere LF. Informa se o fez.
     ///
     /// Com vários cursores, uma só troca vai do primeiro ao último, para ser um passo do desfazer.
     pub fn quebrar_linha(&self, window: &mut Window, cx: &mut App) -> bool {
@@ -403,13 +420,19 @@ impl Documento {
             let ativa = selecoes[0].0.clone();
             selecoes.sort_by_key(|(trecho, _)| trecho.start);
             let atual = texto.text().clone();
-            if !selecoes.iter().any(|(trecho, _)| fim_de_linha(&atual, trecho.start) == "\r\n") {
+            let um_cursor = selecoes.len() == 1 && ativa.is_empty();
+            // Em um Texto grande, procurar o Erro atrasaria a tecla.
+            let falta_virgula = um_cursor
+                && atual.len() <= TAMANHO_FLUIDO
+                && digitacao::falta_virgula(&atual.to_string(), ativa.start);
+            let com_crlf =
+                |(trecho, _): &(Range<usize>, bool)| fim_de_linha(&atual, trecho.start) == "\r\n";
+            if !falta_virgula && !selecoes.iter().any(com_crlf) {
                 return false;
             }
 
-            let abrir_par = selecoes.len() == 1 && ativa.is_empty();
             let (mut inicio, mut fim) = (0, 0);
-            let mut novo = String::new();
+            let mut novo = String::from(if falta_virgula { "," } else { "" });
             let mut cursores = Vec::new();
             for (selecao, invertida) in selecoes {
                 // Um cursor a mais pode ficar entre o CR e o LF, que não são separados.
@@ -440,7 +463,7 @@ impl Documento {
                     cursor > TAMANHO_FLUIDO || digitacao::no_codigo(atual.slice(..cursor).chunks())
                 };
                 let fim_de_linha = fim_de_linha(&atual, trecho.start);
-                let quebra = digitacao::quebrar(linha, fim_de_linha, abrir_par, no_codigo);
+                let quebra = digitacao::quebrar(linha, fim_de_linha, um_cursor, no_codigo);
                 let cursor = inicio + novo.len() + quebra.cursor;
                 let lugar = if selecao == ativa { 0 } else { cursores.len() };
                 cursores.insert(lugar, (cursor..cursor, false));
@@ -803,6 +826,7 @@ impl Documento {
             self.aviso_atual = 0;
         }
         self.analise = Some(analise);
+        self.versao_analisada = self.versao;
     }
 }
 

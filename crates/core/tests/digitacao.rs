@@ -1,6 +1,6 @@
 //! O que `Enter` insere, por exemplos. `|` marca o cursor.
 
-use openjsoneditor_core::digitacao::{Linha, no_codigo, quebrar};
+use openjsoneditor_core::digitacao::{Linha, falta_virgula, no_codigo, quebrar};
 
 /// Tecla `Enter` em um Texto com CRLF.
 fn enter(texto: &str) -> String {
@@ -54,5 +54,35 @@ fn o_codigo_volta_depois_de_textos_e_comentarios() {
             let (um, outro) = comeco.split_at(corte);
             assert_eq!(no_codigo([um, outro].into_iter()), esperado, "{comeco:?}");
         }
+    }
+}
+
+#[test]
+fn a_virgula_que_falta_e_vista_no_cursor() {
+    for (texto, esperado) in [
+        ("{\n  \"a\": 1|\n  \"b\": 2\n}", true),
+        ("[{}| {}]", true),
+        ("[\"a\"|\r\n// dois\r\n2]", true),
+        ("[true| /* um */ 2]", true),
+        // Já há vírgula, ou é o último item.
+        ("[1|\n, 2]", false),
+        ("[1,|\n2]", false),
+        ("[1| /* um */, 2]", false),
+        ("[1|\n]", false),
+        ("[1, 2]|", false),
+        // O valor não acabou, ou é uma chave.
+        ("[1|2]", false),
+        ("{\"a\"|\n1}", false),
+        // Em texto e em comentário.
+        ("[\"a| b\"]", false),
+        ("[1, // dois| três\n2]", false),
+        ("/* 1| 2 */ [1]", false),
+        // Entre um objeto e o próximo Documento.
+        ("{}|\n{}", false),
+        // Há um Erro antes.
+        ("[nulo, 1| 2]", false),
+    ] {
+        let cursor = texto.find('|').unwrap();
+        assert_eq!(falta_virgula(&texto.replace('|', ""), cursor), esperado, "{texto:?}");
     }
 }

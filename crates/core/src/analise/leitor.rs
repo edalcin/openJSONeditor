@@ -1,8 +1,8 @@
 //! Leitura do Texto, sem recursão.
 
 use super::{
-    Aviso, Erro, Estrutura, Falha, Item, PROFUNDIDADE_MAXIMA, Tipo, TipoDeAviso, TipoDeErro,
-    Trecho,
+    Aviso, Correcao, Erro, Estrutura, Falha, Item, PROFUNDIDADE_MAXIMA, Tipo, TipoDeAviso,
+    TipoDeErro, Trecho,
     escape::{hexadecimal, sem_escapes},
     filhos, numero,
 };
@@ -22,6 +22,7 @@ pub(super) struct Leitor<'a> {
     abertos: Vec<u32>,
     /// O que veio antes, no objeto ou array atual, foi um valor.
     depois_de_valor: bool,
+    fim_do_valor: usize,
     /// Reaproveitado entre objetos.
     chaves: Vec<(Cow<'a, [u8]>, Trecho)>,
     nao_estrito: Option<Trecho>,
@@ -37,6 +38,7 @@ impl<'a> Leitor<'a> {
             pos: 0,
             abertos: Vec::new(),
             depois_de_valor: false,
+            fim_do_valor: 0,
             chaves: Vec::new(),
             nao_estrito: None,
             muito_profundo: None,
@@ -82,10 +84,22 @@ impl<'a> Leitor<'a> {
                     self.espacos()?;
                 }
                 Some(byte) if byte != fechamento => {
-                    return self.erro_aqui(TipoDeErro::FaltaVirgula);
+                    let outro_item = if objeto { self.comeca_campo() } else { self.comeca_valor() };
+                    let fim = self.fim_do_valor;
+                    let correcao = outro_item.then(|| corrigir(fim, fim, ","));
+                    return com_correcao(self.erro_aqui(TipoDeErro::FaltaVirgula), correcao);
                 }
                 _ => {}
             }
+        }
+        if let (Some(primeira), Some(b',')) = (virgula, self.byte()) {
+            // Leva os espaços entre as duas, mas não um comentário.
+            let depois = primeira.intervalo().end;
+            let so_espacos = self.texto[depois..self.pos].trim().is_empty();
+            let inicio = if so_espacos { depois } else { self.pos };
+            let tipo = if objeto { TipoDeErro::FaltaChave } else { TipoDeErro::FaltaValor };
+            let correcao = corrigir(inicio, self.pos + 1, "");
+            return com_correcao(self.erro_aqui(tipo), Some(correcao));
         }
         match self.byte() {
             None => {
@@ -112,6 +126,7 @@ impl<'a> Leitor<'a> {
     fn fechar(&mut self, aberto: usize) {
         self.abertos.pop();
         self.depois_de_valor = true;
+        self.fim_do_valor = self.pos;
         let fim = self.estrutura.itens.len() as u32;
         let item = &mut self.estrutura.itens[aberto];
         item.fim = fim;
@@ -147,7 +162,12 @@ impl<'a> Leitor<'a> {
         let chave = Trecho::novo(inicio, self.pos);
         self.espacos()?;
         if self.byte() != Some(b':') {
-            return self.erro_aqui(TipoDeErro::FaltaDoisPontos);
+            // Em `"a" "b": 1`, falta mais do que os dois-pontos.
+            let outro_campo =
+                self.depois_do_texto().is_some_and(|adiante| adiante.byte() == Some(b':'));
+            let fim = chave.intervalo().end;
+            let correcao = (self.comeca_valor() && !outro_campo).then(|| corrigir(fim, fim, ":"));
+            return com_correcao(self.erro_aqui(TipoDeErro::FaltaDoisPontos), correcao);
         }
         self.pos += 1;
         self.espacos()?;
@@ -185,6 +205,7 @@ impl<'a> Leitor<'a> {
             }
         }
         self.depois_de_valor = !abre;
+        self.fim_do_valor = self.pos;
         // O fim de objetos e arrays é corrigido ao fechar.
         let valor = Trecho::novo(inicio, self.pos);
         self.estrutura.itens.push(Item { chave, valor, tipo, fim: indice as u32 + 1 });
@@ -246,10 +267,43 @@ impl<'a> Leitor<'a> {
         let tipo = match &self.texto[self.pos..fim] {
             "true" | "false" => Tipo::Booleano,
             "null" => Tipo::Nulo,
-            _ => return erro(TipoDeErro::PalavraInvalida, self.pos, fim),
+            palavra => {
+                let correcao = do_python(palavra).map(|novo| corrigir(self.pos, fim, novo));
+                return com_correcao(erro(TipoDeErro::PalavraInvalida, self.pos, fim), correcao);
+            }
         };
         self.pos = fim;
         Ok(tipo)
+    }
+
+    /// Há um valor na posição atual, mesmo que ele tenha um Erro mais adiante.
+    fn comeca_valor(&self) -> bool {
+        match self.byte() {
+            Some(b'{' | b'[' | b'"' | b'-' | b'0'..=b'9') => true,
+            Some(byte) if byte.is_ascii_alphabetic() => {
+                let palavra = &self.texto[self.pos..self.fim_da_palavra()];
+                matches!(palavra, "true" | "false" | "null") || do_python(palavra).is_some()
+            }
+            _ => false,
+        }
+    }
+
+    /// Há uma chave na posição atual, com o seu valor, mesmo sem os dois-pontos.
+    fn comeca_campo(&self) -> bool {
+        self.depois_do_texto()
+            .is_some_and(|adiante| adiante.byte() == Some(b':') || adiante.comeca_valor())
+    }
+
+    /// Leitor parado no que vem depois do texto da posição atual.
+    fn depois_do_texto(&self) -> Option<Self> {
+        if self.byte() != Some(b'"') {
+            return None;
+        }
+        let mut adiante = Self::novo(self.texto, self.cancelar);
+        adiante.pos = self.pos;
+        adiante.texto_entre_aspas().ok()?;
+        adiante.espacos().ok()?;
+        Some(adiante)
     }
 
     /// Onde termina a palavra ou o número da posição atual, válido ou não.
@@ -312,7 +366,28 @@ impl<'a> Leitor<'a> {
 }
 
 fn erro<T>(tipo: TipoDeErro, inicio: usize, fim: usize) -> Result<T, Falha> {
-    Err(Falha::Erro(Erro { tipo, trecho: Trecho::novo(inicio, fim) }))
+    Err(Falha::Erro(Erro { tipo, trecho: Trecho::novo(inicio, fim), correcao: None }))
+}
+
+fn corrigir(inicio: usize, fim: usize, novo: &'static str) -> Correcao {
+    Correcao { trecho: Trecho::novo(inicio, fim), novo }
+}
+
+fn com_correcao<T>(falha: Result<T, Falha>, correcao: Option<Correcao>) -> Result<T, Falha> {
+    match falha {
+        Err(Falha::Erro(erro)) => Err(Falha::Erro(Erro { correcao, ..erro })),
+        falha => falha,
+    }
+}
+
+/// O valor do JSON que esta palavra do Python quer dizer.
+fn do_python(palavra: &str) -> Option<&'static str> {
+    match palavra {
+        "True" => Some("true"),
+        "False" => Some("false"),
+        "None" => Some("null"),
+        _ => None,
+    }
 }
 
 /// Informa se o literal é um número do JSON.

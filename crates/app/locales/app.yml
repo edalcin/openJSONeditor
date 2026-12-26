@@ -144,6 +144,9 @@ atalhos:
   buscar:
     pt-BR: "Buscar"
     en: "Find"
+  corrigir:
+    pt-BR: "Corrigir o Erro mostrado"
+    en: "Fix the shown error"
   proximo_resultado:
     pt-BR: "Na busca: próximo resultado"
     en: "While finding: next result"
@@ -815,6 +818,12 @@ estado:
   ir_ate_erro:
     pt-BR: "Ir até o Erro"
     en: "Go to error"
+  corrigir:
+    pt-BR: "Corrigir"
+    en: "Fix"
+  corrigir_atalho:
+    pt-BR: "Corrigir o Erro (Ctrl+.)"
+    en: "Fix the error (Ctrl+.)"
   ir_ate_aviso:
     pt-BR: "Ir até o Aviso; de novo, ao próximo"
     en: "Go to warning; again for the next one"

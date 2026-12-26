@@ -68,6 +68,7 @@ actions!(
         AreaAnterior,
         AbrirMenu,
         MostrarAtalhos,
+        Corrigir,
         Sobre
     ]
 );
@@ -97,6 +98,9 @@ pub fn instalar_teclas(cx: &mut App) {
         KeyBinding::new("shift-f6", AreaAnterior, None),
         KeyBinding::new("f10", AbrirMenu, None),
         KeyBinding::new("f1", MostrarAtalhos, None),
+        KeyBinding::new("ctrl-.", Corrigir, None),
+        // No lugar da tecla do editor do GPUI Kit, que abriria sugestões que não existem aqui.
+        KeyBinding::new("ctrl-.", Corrigir, Some("Input")),
         // `Shift+F10` já vem do GPUI Kit.
         KeyBinding::new("menu", ShowContextMenu, None),
         // `Ctrl+Y` também.
@@ -613,6 +617,11 @@ impl Render for Janela {
             }))
             .on_action(cx.listener(|janela, _: &MostrarAtalhos, window, cx| {
                 janela.mostrar_atalhos(window, cx);
+            }))
+            .on_action(cx.listener(|janela, _: &Corrigir, window, cx| {
+                janela.documento().clone().update(cx, |documento, cx| {
+                    documento.corrigir(window, cx);
+                });
             }))
             .on_action(cx.listener(|janela, _: &Sobre, window, cx| {
                 janela.mostrar_sobre(window, cx);

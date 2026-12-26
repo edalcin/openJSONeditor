@@ -248,3 +248,67 @@ fn json_lines_e_reconhecido_pelo_conteudo() {
         assert_eq!(e_json_lines(texto), esperado, "{texto:?}");
     }
 }
+
+/// Texto com o conserto do Erro, se houver um.
+fn corrigido(texto: &str) -> Option<String> {
+    let Err(Falha::Erro(erro)) = analisar(texto) else { panic!("{texto:?} não tem Erro") };
+    let correcao = erro.correcao?;
+    let mut novo = texto.to_owned();
+    novo.replace_range(correcao.trecho.intervalo(), correcao.novo);
+    Some(novo)
+}
+
+#[test]
+fn erros_com_um_so_conserto_sao_corrigidos() {
+    for (texto, esperado) in [
+        // A vírgula fica junto ao valor, antes dos espaços e do comentário.
+        ("[1 2]", "[1, 2]"),
+        ("[\"a\"\"b\"]", "[\"a\",\"b\"]"),
+        ("{\r\n  \"a\": {} // um\r\n  \"b\": 2\r\n}", "{\r\n  \"a\": {}, // um\r\n  \"b\": 2\r\n}"),
+        ("[[1]\n/* dois */ [2]]", "[[1],\n/* dois */ [2]]"),
+        ("[1 None]", "[1, None]"),
+        ("{\"a\": 1 \"b\" 2}", "{\"a\": 1, \"b\" 2}"),
+        ("{\"a\" 1}", "{\"a\": 1}"),
+        ("{\"a\" /* um */ [1]}", "{\"a\": /* um */ [1]}"),
+        ("{\"a\" \"b\"}", "{\"a\": \"b\"}"),
+        ("[1,,2]", "[1,2]"),
+        ("[1, , 2]", "[1, 2]"),
+        ("{\"a\": 1,\r\n  ,\r\n  \"b\": 2}", "{\"a\": 1,\r\n  \"b\": 2}"),
+        ("[1, /* um */, 2]", "[1, /* um */ 2]"),
+        // Um Erro de cada vez.
+        ("[1,,,2]", "[1,,2]"),
+        ("[True, False]", "[true, False]"),
+        ("{\"a\": None}", "{\"a\": null}"),
+        ("False", "false"),
+    ] {
+        assert_eq!(corrigido(texto).as_deref(), Some(esperado), "{texto:?}");
+    }
+}
+
+#[test]
+fn erros_ambiguos_nao_tem_conserto() {
+    for texto in [
+        "[\"abc",
+        "[1",
+        "{\"a\": 1",
+        "[1}",
+        "{\"a\": 1]",
+        "[1 /",
+        "[,1]",
+        "{,}",
+        "[nulo]",
+        "[TRUE]",
+        "{\"a\"}",
+        "{\"a\", \"b\": 1}",
+        "{\"a\" \"b\": 1}",
+        "{True: 1}",
+        "{} {}",
+        "{\"a\": 1 2}",
+        // Aspas sem escape dentro de um texto.
+        "{\"a\": \"diz \"oi\" a todos\"}",
+        "[\"diz \"oi\"\"]",
+        "{\"a\": \"b\"\", \"c\": 1}",
+    ] {
+        assert_eq!(corrigido(texto), None, "{texto:?}");
+    }
+}

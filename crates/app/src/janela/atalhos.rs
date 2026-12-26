@@ -43,6 +43,7 @@ const NOS_PAINEIS: &[Atalho] = &[
     ("desfazer", &["Ctrl+Z"]),
     ("refazer", &["Ctrl+Y", "Ctrl+Shift+Z"]),
     ("buscar", &["Ctrl+F"]),
+    ("corrigir", &["Ctrl+."]),
     ("proximo_resultado", &["Enter"]),
     ("resultado_anterior", &["Shift+Enter"]),
     ("fechar_busca", &["Esc"]),

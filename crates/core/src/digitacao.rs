@@ -1,5 +1,8 @@
 //! O que `Enter` insere no Texto, com as regras de recuo do editor do GPUI Kit.
 
+use crate::analise::{Falha, TipoDeErro, analisar};
+use std::sync::atomic::AtomicBool;
+
 /// O que cada nível acrescenta ao recuo.
 const NIVEL: &str = "  ";
 
@@ -59,6 +62,22 @@ pub fn quebrar(
         }
     }
     Quebra { cursor: novo.len(), novo }
+}
+
+/// O cursor está logo depois de um valor, e a vírgula entre ele e o próximo item é o que falta.
+///
+/// Só vê o primeiro Erro do Texto: depois dele, não se sabe onde o cursor está.
+pub fn falta_virgula(texto: &str, cursor: usize) -> bool {
+    let (antes, depois) = texto.split_at(cursor);
+    // Quase todo `Enter` acaba aqui, sem analisar o Texto.
+    let apos_valor = antes.ends_with(|c: char| c.is_ascii_alphanumeric() || "\"]}".contains(c));
+    let depois = depois.trim_start();
+    if !apos_valor || depois.is_empty() || depois.starts_with([',', ':', ']', '}']) {
+        return false;
+    }
+    let Err(Falha::Erro(erro)) = analisar(texto, &AtomicBool::new(false)) else { return false };
+    erro.tipo == TipoDeErro::FaltaVirgula
+        && erro.correcao.is_some_and(|correcao| correcao.trecho.intervalo().start == cursor)
 }
 
 fn recuo(linha: &str) -> &str {

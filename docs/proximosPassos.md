@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-26, ao fim da sessão que criou o aviso ao abrir um arquivo JSON Lines, para a `0.1.7`.
+Atualizado em 2026-12-26, ao fim da sessão que criou a correção de Erros a pedido, para a `0.1.8`.
 
 ## Onde estamos
 
@@ -17,6 +17,7 @@ Marco 1 em implementação. Já existe:
 - as Configurações (`janela/configuracoes.rs` na `app`), com tema, idioma, pasta padrão, preferências de edição e dados locais. As preferências em uso ficam em um só lugar (`preferencias.rs` na `app`), e uma nova entra na tabela `CAMPOS` da `core`;
 - abrir, salvar e "Salvar como", com codificações, gravação segura e limites de tamanho (`arquivo` na `core`), pelo menu, por atalho, por arrastar e soltar ou com caminhos na linha de comando;
 - o aviso ao abrir um arquivo JSON Lines, reconhecido pelo conteúdo (`e_json_lines` em `analise` na `core`, `janela/arquivos.rs` na `app`). O suporte ao formato é a [52](https://github.com/edalcin/openJSONeditor/issues/52), fora dos marcos;
+- a correção de um Erro pelo botão da barra de estado ou por `Ctrl+.`. A análise devolve o conserto junto do Erro (`Correcao` em `analise`), e só quando ele é um só. A vírgula do `Enter` usa o mesmo conserto (`falta_virgula` em `digitacao`);
 - a instância única (`instancia` na `core`): a segunda execução entrega os caminhos à primeira;
 - os 10 recentes, a última pasta e o arquivo de preferências (`perfil` na `core`), que pode ser editado à mão, com Avisos no que não vale;
 - a sessão, os Rascunhos e o log (`perfil` na `core`): fechar não pergunta nada, e as abas voltam com as alterações e a vista do Diagrama, também após falha ou reinício do Windows;
@@ -41,7 +42,7 @@ Marco 1 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 está livre a [58](https://github.com/edalcin/openJSONeditor/issues/58), que traz também o atalho `Ctrl+.` para a lista e parte de `Documento::quebrar_linha` para a vírgula do `Enter`. Depois dela, a [43](https://github.com/edalcin/openJSONeditor/issues/43).
+Implementar uma issue por sessão, na ordem da lista abaixo. No marco 1 resta a [43](https://github.com/edalcin/openJSONeditor/issues/43), a conferência final.
 
 Para listar as que estão livres, em ordem:
 
@@ -101,7 +102,7 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Uma ação nova do Diagrama entra em `abrir_menu` (`diagrama/acoes.rs`) e, se for das mais usadas, em `barra`. As duas já tratam o bloqueio por Erro.
 - Um `Change` do editor de Texto não acontece no valor inicial: a primeira análise é pedida ao criar o Documento.
 - Para conferir atalhos com `Ctrl` sem tirar o foco do usuário: `AttachThreadInput` e `SetKeyboardState`, mantidos até a mensagem ser processada.
-- O destaque da Seleção notifica o editor de Texto antes de o Documento anunciar o Diagrama novo: quem observa os dois recebe os avisos nessa ordem.
+- O Documento anuncia o Diagrama novo (`DiagramaTrocado`) antes de mudar o destaque da Seleção, que notifica o editor de Texto. Na ordem inversa, quem observa os dois procuraria no Diagrama anterior um item do novo, o que já derrubou o aplicativo.
 - O fim da sessão do Windows pode ser simulado com `WM_ENDSESSION` para as janelas do processo, inclusive as só de mensagens.
 - O `Alt+clique` do GPUI Kit no fim de uma linha com CRLF deixa o cursor entre o CR e o LF. O `Enter` já trata isso; digitar ali ainda separa os dois.
 - O instalador precisa ser conferido como o usuário o usa, por `Invoke-Item`, além do modo silencioso.

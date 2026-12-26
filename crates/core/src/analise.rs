@@ -152,6 +152,15 @@ pub struct Erro {
     pub tipo: TipoDeErro,
     /// Vazio quando falta algo no fim do Texto.
     pub trecho: Trecho,
+    /// Só existe quando há um só conserto razoável.
+    pub correcao: Option<Correcao>,
+}
+
+/// Troca que conserta um Erro. O Texto pode ter outros.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Correcao {
+    pub trecho: Trecho,
+    pub novo: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +200,8 @@ pub enum Falha {
 /// Aceita comentários e vírgulas finais. A memória da pilha não depende do aninhamento.
 pub fn analisar(texto: &str, cancelar: &AtomicBool) -> Result<Estrutura, Falha> {
     if u32::try_from(texto.len()).is_err() {
-        let erro = Erro { tipo: TipoDeErro::GrandeDemais, trecho: Trecho::novo(0, 0) };
+        let trecho = Trecho::novo(0, 0);
+        let erro = Erro { tipo: TipoDeErro::GrandeDemais, trecho, correcao: None };
         return Err(Falha::Erro(erro));
     }
     leitor::Leitor::novo(texto, cancelar).ler()

@@ -22,3 +22,55 @@ undocumented_unsafe_blocks = "deny"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# O validador de JSON Schema roda em segundo plano: nele, o tamanho pesa mais que a velocidade.
+[profile.release.package.jsonschema]
+opt-level = "s"
+[profile.release.package.jsonschema-graph]
+opt-level = "s"
+[profile.release.package.jsonschema-regex]
+opt-level = "s"
+[profile.release.package.jsonschema-value]
+opt-level = "s"
+[profile.release.package.referencing]
+opt-level = "s"
+[profile.release.package.fluent-uri]
+opt-level = "s"
+[profile.release.package.fancy-regex]
+opt-level = "s"
+
+# Vêm com o GPUI Kit e não participam do desenho nem da digitação: fotos, YAML, HTML, datas e regex.
+[profile.release.package.exr]
+opt-level = "s"
+[profile.release.package.gif]
+opt-level = "s"
+[profile.release.package.html5ever]
+opt-level = "s"
+[profile.release.package.image]
+opt-level = "s"
+[profile.release.package.image-webp]
+opt-level = "s"
+[profile.release.package.jiff]
+opt-level = "s"
+[profile.release.package.lsp-types]
+opt-level = "s"
+[profile.release.package.markdown]
+opt-level = "s"
+[profile.release.package.markup5ever]
+opt-level = "s"
+[profile.release.package.moxcms]
+opt-level = "s"
+[profile.release.package.num-bigint]
+opt-level = "s"
+[profile.release.package.pxfm]
+opt-level = "s"
+[profile.release.package.regex-automata]
+opt-level = "s"
+[profile.release.package.regex-syntax]
+opt-level = "s"
+[profile.release.package.serde-saphyr]
+opt-level = "s"
+[profile.release.package.tiff]
+opt-level = "s"
+[profile.release.package.zune-jpeg]
+opt-level = "s"

@@ -1,6 +1,7 @@
 # Licenças de terceiros embutidas no aplicativo. A lista é a mesma do `deny.toml`.
 accepted = [
     "MIT",
+    "MIT-0",
     "Apache-2.0",
     "0BSD",
     "BSD-2-Clause",

@@ -5,6 +5,7 @@ targets = ["x86_64-pc-windows-msvc"]
 # Permissivas e, no fim, a MPL-2.0, de copyleft fraco. Copyleft forte (GPL, AGPL) é recusado.
 allow = [
     "MIT",
+    "MIT-0",
     "Apache-2.0",
     "0BSD",
     "BSD-2-Clause",

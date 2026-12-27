@@ -66,6 +66,9 @@ Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o 
 - Com a restauração desligada, reiniciar o Windows ainda fecha o aplicativo sem perguntar e perde as alterações não salvas: o gpui aceita sempre o encerramento.
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 
+- Um schema feito para isso, com `$ref` que se multiplicam, pode ocupar um núcleo por muito tempo: o validador só vê o cancelamento entre uma Violação e outra. A janela não trava, mas aquele Documento fica em "Validando…", e desligar a validação não interrompe a que já começou.
+- O executável está perto do limite de 35 MB. A próxima dependência grande reabre a [discussão](./especificacao/distribuicao.md#limite-de-tamanho).
+
 ## Riscos a comprovar cedo
 
 - **Fluidez em computador comum:** só o usuário a avalia, com o aplicativo instalado. O agente não faz testes de desempenho: ajusta a partir do retorno dele. Se falhar, a escolha da biblioteca de interface volta à discussão.

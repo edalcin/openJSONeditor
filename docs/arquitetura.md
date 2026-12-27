@@ -7,7 +7,7 @@ tags: [arquitetura, c4, rust]
 
 # Arquitetura da v1
 
-Arquitetura em implementação, uma fatia por vez; o que já existe está em [Próximos passos](./proximosPassos.md). O comportamento do produto está na [Especificação da v1](./especificacao/index.md). Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
+Arquitetura da versão `1.0.0`. O estado do projeto está em [Próximos passos](./proximosPassos.md). O comportamento do produto está na [Especificação da v1](./especificacao/index.md). Os motivos estão nas ADRs [0001](./adr/0001-interface-com-gpui-kit.md), [0002](./adr/0002-texto-como-fonte-unica.md) e [0003](./adr/0003-nucleo-sincrono-sem-interface.md), e as decisões em [Definir a arquitetura](https://github.com/edalcin/openJSONeditor/issues/24).
 
 ## Contexto
 

@@ -4,6 +4,8 @@ Descreve como o openJSONeditor se comporta na v1. É a **única fonte vigente** 
 
 Termos em [Glossário](../../GLOSSARY.md), estrutura do código em [Arquitetura da v1](../arquitetura.md) e motivos das escolhas técnicas em [Decisões de arquitetura](../adr/index.md).
 
+Os dois marcos estão implementados e aceitos pelo usuário: o 1 na versão `0.1.9`, e o 2 na `1.0.0`.
+
 ## Marco 1: Núcleo (versões 0.x)
 
 - [Documento e sincronização](./documento.md) - Arquivos aceitos, limites de tamanho, análise, edição sem perda e desfazer.
@@ -27,7 +29,7 @@ Termos em [Glossário](../../GLOSSARY.md), estrutura do código em [Arquitetura 
 
 ## Implementação
 
-Cada fatia é uma issue do GitHub, nos milestones [Marco 1 e Marco 2](https://github.com/edalcin/openJSONeditor/milestones), com critérios de aceite, bloqueios e links para as seções daqui.
+Cada fatia foi uma issue do GitHub, nos milestones [Marco 1 e Marco 2](https://github.com/edalcin/openJSONeditor/milestones), com critérios de aceite, bloqueios e links para as seções daqui.
 
 ## Fora da v1
 

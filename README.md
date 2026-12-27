@@ -79,7 +79,7 @@ O botão **Árvore** mostra o documento também em linhas que se expandem e reco
 
 ### Tabela para arrays de objetos
 
-O botão **Tabela** mostra embaixo o array de objetos que contém a seleção, com uma linha por objeto e uma coluna por chave. Edite as células e insira, mova e apague linhas. Uma chave que falta aparece vazia, diferente de `null`, e digitar nela a cria.
+O botão **Tabela** mostra embaixo o array de objetos que contém a seleção, com uma linha por objeto e uma coluna por chave. Edite as células e insira, mova e apague linhas. Uma chave que falta aparece vazia, diferente de `null`: <kbd>Enter</kbd> e um valor a criam.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/tabela-escuro.png">
@@ -120,7 +120,7 @@ Com o texto incompleto, o diagrama congela na última versão válida e aponta a
 | Área | Recursos |
 |---|---|
 | **Seu arquivo, intacto** | Uma edição no diagrama troca só o trecho tocado, no estilo ao redor. Comentários, recuo, fins de linha, chaves duplicadas e números como `1.10` ficam como foram escritos. |
-| **Um só desfazer** | <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz mudanças do texto e do diagrama, na ordem em que foram feitas. |
+| **Um só desfazer** | <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz mudanças do texto, do diagrama, da árvore e da tabela, na ordem em que foram feitas. |
 | **Avisos** | Chave repetida, número que perderia precisão, comentários e vírgulas finais, aninhamento profundo. Clique no aviso para ir até ele. |
 | **Diagrama** | Zoom de 2% a 400%, cores por ramo, amostra de cores como `#F2C230` e listas longas abertas de 100 em 100 itens. |
 | **Campos** | O botão **Campos** oculta do diagrama as chaves que você desmarcar, sem mudar o texto. A escolha volta ao reabrir o arquivo. |
@@ -219,8 +219,8 @@ A análise, a projeção e o layout rodam em segundo plano. Se você continua di
 
 | Parte | Responsabilidade | Tecnologia |
 |---|---|---|
-| [`crates/core`](crates/core) | Análise, edição, projeção, layout, exportação e arquivos. Síncrona, sem dependência da interface. | Rust e API do Windows |
-| [`crates/app`](crates/app) | Janela, editor de texto, desenho do diagrama e tradução. | [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md) |
+| [`crates/core`](crates/core) | Análise, edição, projeção, layout, busca, JSON Schema, exportação e arquivos. Síncrona, sem dependência da interface. | Rust e API do Windows |
+| [`crates/app`](crates/app) | Janela, editor de texto, diagrama, árvore, tabela e tradução. | [GPUI Kit](docs/adr/0001-interface-com-gpui-kit.md) |
 | [`instalador`](instalador) | `.msi` por usuário. | WiX |
 
 A interface é Rust nativo, sem HTML, JavaScript ou WebView. Mais detalhes, em diagramas C4, na [Arquitetura](docs/arquitetura.md) e nas [Decisões de arquitetura](docs/adr/index.md).

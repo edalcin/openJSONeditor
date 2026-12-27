@@ -46,7 +46,7 @@ GitHub Actions:
 
 ## Limite de tamanho
 
-Executável de até 35 MB. Passar disso reabre a discussão. O limite era de 30 MB até a `0.1.2`: a fluidez pesa mais que o tamanho, e compilar todas as dependências com `opt-level = "s"` fica como reserva. Desde a `0.1.13`, isso já vale para o validador de JSON Schema, que somou 5 MB, e para bibliotecas que não participam do desenho nem da digitação (`Cargo.toml` da raiz). O número de crates é acompanhado, sem teto.
+Executável de até 35 MB. Passar disso reabre a discussão. O limite era de 30 MB até a `0.1.2`: a fluidez pesa mais que o tamanho, e compilar todas as dependências com `opt-level = "s"` fica como reserva. Desde a `0.1.13`, isso já vale para o validador de JSON Schema, que somou 5 MB, e para bibliotecas que não participam do desenho nem da digitação (`Cargo.toml` da raiz). A `1.0.0` tem 34,97 MB. O número de crates é acompanhado, sem teto.
 
 ## Histórico
 

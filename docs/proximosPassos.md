@@ -6,11 +6,11 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-27. O marco 1 foi aceito pelo usuário na versão `0.1.9`. O marco 2 está implementado, e a versão `1.0.0` espera o aceite dele.
+Atualizado em 2026-12-27. O usuário aceitou o marco 1 na versão `0.1.9` e o marco 2 na `1.0.0`, publicada nesse dia. A v1 está completa.
 
 ## Onde estamos
 
-Marco 1 aceito e marco 2 implementado. Já existe:
+Os dois marcos da v1 estão prontos e aceitos. Já existe:
 
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
 - a janela com abas, cada uma com um Documento, que abre com `{}`;
@@ -42,13 +42,17 @@ Marco 1 aceito e marco 2 implementado. Já existe:
 
 - **O que construir:** a [Especificação da v1](./especificacao/index.md), única fonte vigente das decisões de produto.
 - **Como construir:** a [Arquitetura da v1](./arquitetura.md) e as [Decisões de arquitetura](./adr/index.md).
-- **Em que ordem:** 22 issues, uma por fatia, nos [milestones](https://github.com/edalcin/openJSONeditor/milestones) do marco 1 (Núcleo, `0.x`) e do marco 2 (Paridade, `1.0.0`), com bloqueios nativos do GitHub.
+- **Como foi feito:** 22 issues, uma por fatia, nos [milestones](https://github.com/edalcin/openJSONeditor/milestones) do marco 1 (Núcleo, `0.x`) e do marco 2 (Paridade, `1.0.0`), com bloqueios nativos do GitHub.
 
 ## Retomar aqui
 
-A [49](https://github.com/edalcin/openJSONeditor/issues/49), última do marco 2, só fecha com o aceite do usuário, que segue o roteiro dela na versão `1.0.0`. Cada problema que ele achar vira uma issue. Depois do aceite, a [52](https://github.com/edalcin/openJSONeditor/issues/52), JSON Lines, é a única aberta, fora dos marcos.
+Não há trabalho pendente da v1. O que vier do uso da `1.0.0` vira issue e tem prioridade.
 
-Para listar as que estão livres, em ordem:
+A única issue aberta é a [52](https://github.com/edalcin/openJSONeditor/issues/52), suporte a JSON Lines, uma possibilidade para a próxima versão. Ela está fora dos marcos e não tem especificação: antes de implementar, é preciso definir o comportamento com o usuário.
+
+Antes de qualquer mudança no código, ver o limite do executável em [Provisório](#provisório): a folga é de cerca de 26 KB.
+
+Para listar as issues livres de um marco, em ordem:
 
 ```sh
 gh issue list --state open --limit 100 --json number,title,milestone,assignees,blockedBy --jq 'sort_by(.number)[] | select(.milestone and (.assignees | length) == 0 and ([.blockedBy.nodes[] | select(.state == "OPEN")] | length) == 0) | "#\(.number) \(.title)"'
@@ -60,7 +64,7 @@ Em cada sessão:
 2. Implementar e conferir os critérios de aceite, conforme [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#quando-uma-fatia-está-pronta).
 3. Fechar a issue e atualizar este documento.
 
-Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o usuário instala por "Procurar atualizações". Ele testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal continua no fim de cada marco.
+Cada mudança pronta sai em uma versão de correção (`1.0.1`, `1.0.2`…), que o usuário instala por "Procurar atualizações". Ele testa quando quiser, e o retorno dele vira ajuste ou issue. O aceite formal fica para o fim de um marco, se houver outro.
 
 ## Provisório
 
@@ -68,7 +72,7 @@ Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o 
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 
 - Um schema feito para isso, com `$ref` que se multiplicam, pode ocupar um núcleo por muito tempo: o validador só vê o cancelamento entre uma Violação e outra. A janela não trava, mas aquele Documento fica em "Validando…", e desligar a validação não interrompe a que já começou.
-- O executável da CI ficou a cerca de 26 KB do limite de 35 MB na `0.1.14`: quase qualquer código novo passa dele e reprova a CI. Antes da próxima mudança, é preciso reduzi-lo ou reabrir a [discussão](./especificacao/distribuicao.md#limite-de-tamanho).
+- O executável da CI ficou a cerca de 26 KB do limite de 35 MB na `1.0.0`: quase qualquer código novo passa dele e reprova a CI. Antes da próxima mudança, é preciso reduzi-lo ou reabrir a [discussão](./especificacao/distribuicao.md#limite-de-tamanho).
 
 ## Riscos a comprovar cedo
 

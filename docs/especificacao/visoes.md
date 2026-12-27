@@ -55,7 +55,7 @@ tags: [especificacao, marco-2, visoes]
 - Clicar na linha seleciona o objeto; na célula, o **Campo**. As setas passam às células vizinhas, e antes da primeira coluna está a linha inteira. `Esc` passa da célula à linha, e dela a nada.
 - A barra com as ações fica sempre no rodapé, para não cobrir células.
 - O cursor do Texto marca a célula em que está, se o array dele é o mostrado. Ele não troca o array.
-- **Chave ausente é diferente de `null`:** ausente aparece vazia e esmaecida. Digitar nela cria a chave no fim do objeto, com o tipo mais comum da coluna (texto, se empatar), em um passo do desfazer. Contam só os tipos que se digitam: texto, número e booleano. Sair sem digitar nada não cria a chave.
+- **Chave ausente é diferente de `null`:** ausente aparece vazia e esmaecida. Editá-la, com `Enter`, e digitar um valor cria a chave no fim do objeto, com o tipo mais comum da coluna (texto, se empatar), em um passo do desfazer. Contam só os tipos que se digitam: texto, número e booleano. Sair sem digitar nada não cria a chave.
 
 ## Histórico
 

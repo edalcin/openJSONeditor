@@ -36,8 +36,9 @@ São metas de projeto: orientam a implementação, sem benchmarks, e não barram
 
 ## Avaliação do usuário
 
-- Cada fatia pronta do Núcleo sai em uma versão `0.1.x`, que o usuário instala pelo próprio aplicativo. A `1.0.0` traz a Paridade. O marco 2 só começa depois do aceite do marco 1.
-- Durante a implementação, cada fatia também gera um `.msi`, que o usuário pode instalar para dar retorno, inclusive sobre desempenho. Ele não substitui o aceite do marco.
+- O usuário aceitou o marco 1 (Núcleo) na versão `0.1.9` e o marco 2 (Paridade) na `1.0.0`.
+- Cada mudança pronta sai em uma versão de correção, que o usuário instala pelo próprio aplicativo.
+- Cada push em `main` também gera um `.msi`, que o usuário pode instalar para dar retorno, inclusive sobre desempenho. Ele não substitui o aceite do marco.
 - O `.msi` do fim de cada marco vem com um roteiro de cerca de 10 passos, que está na issue de conferência final do marco, além de uso livre.
 - Cada problema encontrado vira uma issue. Só seguram o aceite os que impedem o uso, causam perda de dados ou deixam o aplicativo sem fluidez.
 - A fluidez em computador comum só é conferida aqui. Se falhar, a causa é investigada, e a [escolha da biblioteca de interface](../adr/0001-interface-com-gpui-kit.md) pode voltar à discussão.

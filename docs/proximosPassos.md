@@ -6,11 +6,11 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-27. O marco 1 foi aceito pelo usuário na versão `0.1.9`, e o marco 2 começou.
+Atualizado em 2026-12-27. O marco 1 foi aceito pelo usuário na versão `0.1.9`. O marco 2 está implementado, e a versão `1.0.0` espera o aceite dele.
 
 ## Onde estamos
 
-Marco 1 aceito e marco 2 em implementação. Já existe:
+Marco 1 aceito e marco 2 implementado. Já existe:
 
 - o workspace com as crates `core` (`crates/core`) e `app` (`crates/app`), com Rust, gpui e GPUI Kit em versões fixas;
 - a janela com abas, cada uma com um Documento, que abre com `{}`;
@@ -46,7 +46,7 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima, e última do marco 2, é a [49](https://github.com/edalcin/openJSONeditor/issues/49), a conferência final e a versão `1.0.0`.
+A [49](https://github.com/edalcin/openJSONeditor/issues/49), última do marco 2, só fecha com o aceite do usuário, que segue o roteiro dela na versão `1.0.0`. Cada problema que ele achar vira uma issue. Depois do aceite, a [52](https://github.com/edalcin/openJSONeditor/issues/52), JSON Lines, é a única aberta, fora dos marcos.
 
 Para listar as que estão livres, em ordem:
 
@@ -68,7 +68,7 @@ Cada fatia pronta sai em uma versão de correção (`0.1.1`, `0.1.2`…), que o 
 - Ao iniciar, os arquivos novos só abrem depois das abas da última sessão. Se uma delas está em uma pasta de rede desconectada, a espera é a do Windows.
 
 - Um schema feito para isso, com `$ref` que se multiplicam, pode ocupar um núcleo por muito tempo: o validador só vê o cancelamento entre uma Violação e outra. A janela não trava, mas aquele Documento fica em "Validando…", e desligar a validação não interrompe a que já começou.
-- O executável está perto do limite de 35 MB. A próxima dependência grande reabre a [discussão](./especificacao/distribuicao.md#limite-de-tamanho).
+- O executável da CI ficou a cerca de 26 KB do limite de 35 MB na `0.1.14`: quase qualquer código novo passa dele e reprova a CI. Antes da próxima mudança, é preciso reduzi-lo ou reabrir a [discussão](./especificacao/distribuicao.md#limite-de-tamanho).
 
 ## Riscos a comprovar cedo
 
@@ -94,6 +94,7 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - Atualizar o GPUI Kit exige mudar juntas as quatro versões `gpui-*` de `crates/app/Cargo.toml`. O Dependabot as ignora de propósito.
 - O gpui só põe a barra de título no tema do Windows, e o faz logo depois de avisar que ele mudou. Com um tema escolhido, `barra_de_titulo` na `core` a corrige em seguida.
 - Para publicar: mudar `version` no `Cargo.toml` da raiz, commitar com o `Cargo.lock` e enviar a tag `v<versão>`. O Release tem um só `.msi`, que é o que o aplicativo baixa. Em seguida, subir a versão de correção no `main`: um build `-dev` é anterior à versão de mesmo número.
+- Para conferir o executável de um `.msi` sem instalar nem tocar no do usuário: `msiexec /a <msi> /qn TARGETDIR=<pasta>` só extrai os arquivos.
 - Para testar a atualização: um build de desenvolvimento aceita outra origem em `OPENJSONEDITOR_RELEASES` (`http://127.0.0.1:<porta>`, com `/latest` no formato da API do GitHub). Usar uma cópia do `.wxs` com outro nome, pasta, `UpgradeCode` e `Guid`, para não tocar no aplicativo do usuário. O aplicativo aberto pelo instalador não herda as variáveis do teste.
 - Sem `LICENCAS_DE_TERCEIROS`, com o caminho do arquivo gerado, um build local traz só um aviso no lugar das licenças. O de uma tag falha.
 - Em `Role::Label`, o leitor de tela lê `aria_value`, não `aria_label`.

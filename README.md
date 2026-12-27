@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#o-que-já-funciona">Recursos</a> ·
+  <a href="#o-que-ele-faz">Recursos</a> ·
   <a href="#instalar">Instalar</a> ·
   <a href="#atalhos">Atalhos</a> ·
   <a href="#como-funciona-por-dentro">Arquitetura</a> ·
@@ -32,10 +32,9 @@
 
 O openJSONeditor transforma um arquivo JSON em um diagrama vivo. Você edita onde for mais natural, digitando ou direto nas caixas, e o outro lado acompanha. Não há conta, nuvem nem envio de arquivos.
 
-> [!NOTE]
-> **Em desenvolvimento.** As versões `0.x` já podem ser [instaladas](#instalar) e se atualizam pelo próprio aplicativo. O que falta está no [Roteiro](#roteiro).
+Para usar, [instale](#instalar) a versão mais recente. Depois, ela se atualiza pelo próprio aplicativo.
 
-## O que já funciona
+## O que ele faz
 
 ### Texto e diagrama em sincronia
 
@@ -262,7 +261,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 
 ## Roteiro
 
-**Marco 1: Núcleo (`0.x`), em andamento**
+**Marco 1: Núcleo (`0.x`)**
 
 - [x] Texto e diagrama sincronizados
 - [x] Abrir e salvar com segurança

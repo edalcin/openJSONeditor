@@ -39,18 +39,41 @@ opt-level = "s"
 [profile.release.package.fancy-regex]
 opt-level = "s"
 
-# Vêm com o GPUI Kit e não participam do desenho nem da digitação: fotos, YAML, HTML, datas e regex.
+# Vêm com o GPUI Kit ou com o validador, e não participam do desenho do Diagrama nem da digitação:
+# fotos, YAML, HTML, SVG, datas, regex e consulta a arquivos.
+[profile.release.package.accesskit_consumer]
+opt-level = "s"
+[profile.release.package.annotate-snippets]
+opt-level = "s"
+[profile.release.package.data-encoding]
+opt-level = "s"
+[profile.release.package.email_address]
+opt-level = "s"
+[profile.release.package.encoding_rs]
+opt-level = "s"
 [profile.release.package.exr]
+opt-level = "s"
+[profile.release.package.fontdb]
 opt-level = "s"
 [profile.release.package.gif]
 opt-level = "s"
+[profile.release.package.globset]
+opt-level = "s"
+[profile.release.package.granit-parser]
+opt-level = "s"
 [profile.release.package.html5ever]
+opt-level = "s"
+[profile.release.package.ignore]
 opt-level = "s"
 [profile.release.package.image]
 opt-level = "s"
 [profile.release.package.image-webp]
 opt-level = "s"
 [profile.release.package.jiff]
+opt-level = "s"
+[profile.release.package.jiff-core]
+opt-level = "s"
+[profile.release.package.kurbo]
 opt-level = "s"
 [profile.release.package.lsp-types]
 opt-level = "s"
@@ -60,6 +83,8 @@ opt-level = "s"
 opt-level = "s"
 [profile.release.package.moxcms]
 opt-level = "s"
+[profile.release.package.notify]
+opt-level = "s"
 [profile.release.package.num-bigint]
 opt-level = "s"
 [profile.release.package.pxfm]
@@ -68,9 +93,29 @@ opt-level = "s"
 opt-level = "s"
 [profile.release.package.regex-syntax]
 opt-level = "s"
+[profile.release.package.roxmltree]
+opt-level = "s"
+[profile.release.package.rust-embed-utils]
+opt-level = "s"
+[profile.release.package.schemars]
+opt-level = "s"
 [profile.release.package.serde-saphyr]
 opt-level = "s"
+[profile.release.package.similar]
+opt-level = "s"
+[profile.release.package.svgtypes]
+opt-level = "s"
 [profile.release.package.tiff]
+opt-level = "s"
+[profile.release.package.unicode-general-category]
+opt-level = "s"
+[profile.release.package.url]
+opt-level = "s"
+[profile.release.package.usvg]
+opt-level = "s"
+[profile.release.package.uuid-simd]
+opt-level = "s"
+[profile.release.package.xml5ever]
 opt-level = "s"
 [profile.release.package.zune-jpeg]
 opt-level = "s"

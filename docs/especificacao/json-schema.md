@@ -14,14 +14,14 @@ Três ferramentas: validar, gerar schema e resolver `$ref`. Nenhuma acessa a red
 - O schema é um arquivo no disco ou uma aba aberta, inclusive não salva. Para usar um schema colado, cola-se em uma aba nova.
 - O schema é escolhido pelo botão à direita na barra de estado, que mostra o nome do schema em uso, ou por "JSON Schema" no menu principal: um arquivo, ou uma das abas abertas. O mesmo menu abre o schema, liga ou desliga a validação e remove a associação. Escolher um schema liga a validação.
 - A associação (caminho do **Documento** e caminho do schema) fica no perfil. Não se guarda cópia do schema. Uma aba sem arquivo usada como schema é lembrada na sessão e, depois de salva, vale o arquivo dela.
-- **`$schema` do Documento** com caminho local (relativo ao Documento ou `file://`) associa sozinho quando não há associação manual, que prevalece. Com URL `https`, há só uma indicação discreta de schema remoto não carregado, sem **Violação**.
+- **`$schema` do Documento** com caminho local (relativo ao Documento ou `file://`) associa sozinho quando não há associação manual, que prevalece. Com URL `https`, há só uma indicação discreta de schema remoto não carregado, sem **Violação**. Um caminho de rede (`\\servidor\pasta`) conta como remoto, a não ser no compartilhamento em que o Documento está: só tentar abri-lo já faria o Windows se identificar ao servidor. O usuário ainda pode escolher um schema na rede.
 - **Versões:** drafts 4, 6, 7, 2019-09 e 2020-12, escolhidos pelo `$schema` do próprio schema. Sem declaração, vale 2020-12. Uma versão desconhecida também vale como 2020-12, com um **Aviso**.
 - Uma mudança no schema, na aba dele ou por outro programa, revalida o Documento.
 
 ## `$ref`
 
 - Local: resolvido em relação ao arquivo do schema, em qualquer pasta. Se o arquivo estiver aberto em uma aba, vale o texto da aba, mesmo não salvo. Se o schema tem um `$id` `https`, uma referência relativa a ele é procurada na pasta do arquivo.
-- Remoto (`https`): não é carregado e gera um **Aviso**. O que depende dele não é validado.
+- Remoto (`https`, ou um caminho de rede fora do compartilhamento do schema): não é carregado e gera um **Aviso**. O que depende dele não é validado.
 
 ## Validação
 

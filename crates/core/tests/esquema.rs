@@ -404,3 +404,47 @@ fn schema_declarado_no_documento() {
     assert_eq!(declarado(r#""./a.json""#, None), None);
     assert_eq!(declarado("1", documento), None);
 }
+
+/// Só tentar abrir um destes já faria o Windows se autenticar no servidor.
+const DE_REDE: [&str; 7] = [
+    r"\\alheio\x\a.json",
+    "//alheio/x/a.json",
+    "file://alheio/x/a.json",
+    "file://///alheio/x/a.json",
+    r"\\?\UNC\alheio\x\a.json",
+    "file:////%3F%3F/UNC/alheio/x/a.json",
+    r"\\servidor\outra\a.json",
+];
+
+#[test]
+fn documento_nao_leva_a_um_servidor_alheio() {
+    for escrito in DE_REDE {
+        let documento = conteudo(&serde_json::json!({ "$schema": escrito }).to_string());
+        for caminho in [None, Some(r"C:\d.json"), Some(r"\\servidor\dados\d.json")] {
+            let declarado = EsquemaDeclarado::de(&documento, caminho.map(Path::new));
+            let e_arquivo = matches!(declarado, Some(EsquemaDeclarado::Arquivo(_)));
+            assert!(!e_arquivo, "{escrito} em {caminho:?}: {declarado:?}");
+        }
+    }
+    let vizinho = conteudo(r#"{"$schema": "../s.json"}"#);
+    assert_eq!(
+        EsquemaDeclarado::de(&vizinho, Some(Path::new(r"\\Servidor\dados\x\d.json"))),
+        Some(EsquemaDeclarado::Arquivo(r"\\servidor\dados\s.json".into()))
+    );
+}
+
+#[test]
+fn schema_nao_leva_a_um_servidor_alheio() {
+    for escrito in DE_REDE {
+        let schema = serde_json::json!({ "properties": { "a": { "$ref": escrito } } }).to_string();
+        for caminho in [r"C:\s.json", r"\\servidor\dados\s.json"] {
+            let carregado = carregar(&[(caminho, &schema)]);
+            assert_eq!(carregado.lidos, [Origem::Arquivo(caminho.into())], "{escrito}");
+            // Pelo `$id`, a referência relativa também cairia no servidor.
+            let com_id = serde_json::json!({ "$id": escrito, "$ref": "outro.json" }).to_string();
+            let carregado = carregar(&[(caminho, &com_id)]);
+            let alheio = |origem: &Origem| matches!(origem, Origem::Arquivo(lido) if lido.to_string_lossy().contains("alheio"));
+            assert!(!carregado.lidos.iter().any(alheio), "{escrito}: {:?}", carregado.lidos);
+        }
+    }
+}

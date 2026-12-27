@@ -175,6 +175,14 @@ impl<'a> Carga<'a> {
         Ok(())
     }
 
+    /// O arquivo do schema, de onde a leitura começou.
+    fn raiz(&self) -> Option<&Path> {
+        match &self.arquivos.first()?.origem {
+            Origem::Arquivo(caminho) => Some(caminho),
+            Origem::Aba(_) => None,
+        }
+    }
+
     fn seguir_referencias(&mut self) -> Result<(), Problema> {
         let mut remotas = VecDeque::new();
         let mut proxima = 0;
@@ -182,7 +190,11 @@ impl<'a> Carga<'a> {
             while proxima < self.referencias.len() {
                 let alvo = self.referencias[proxima].alvo.clone();
                 if let Some(caminho) = endereco::para_o_caminho(&alvo) {
-                    if !self.recursos.contains_key(&alvo) {
+                    if self.recursos.contains_key(&alvo) {
+                        // Já lido.
+                    } else if !endereco::e_permitido(&caminho, self.raiz()) {
+                        remotas.push_back(proxima);
+                    } else {
                         self.ler(Origem::Arquivo(caminho), alvo).map_err(|falha| {
                             self.problema_em(proxima, |escrita| {
                                 MotivoDoProblema::ReferenciaInacessivel(escrita, falha)

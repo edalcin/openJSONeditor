@@ -1,6 +1,6 @@
 //! Caminhos do Windows como URIs `file://`, e a volta.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 /// O que uma URI aceita sem escape, além de letras e dígitos ASCII.
 const LIVRES: &[u8] = b"-._~";
@@ -67,6 +67,36 @@ pub(super) fn para_o_caminho(uri: &str) -> Option<PathBuf> {
         None => format!("//{resto}"),
     };
     Some(caminho.replace('/', "\\").into())
+}
+
+/// Se um caminho escrito em um arquivo pode ser lido sem o usuário o ter escolhido.
+///
+/// Só abrir um caminho de rede já faz o Windows se autenticar no servidor dele, e um arquivo recebido
+/// de outra pessoa não pode causar isso. Vale uma unidade do Windows ou o compartilhamento em que
+/// `raiz` já está. Caminhos de dispositivo, que também chegam à rede, não valem.
+pub(super) fn e_permitido(caminho: &Path, raiz: Option<&Path>) -> bool {
+    match prefixo(caminho) {
+        Some(Prefix::Disk(_)) => true,
+        Some(Prefix::UNC(..)) => compartilhamento(caminho) == raiz.and_then(compartilhamento),
+        _ => false,
+    }
+}
+
+fn prefixo(caminho: &Path) -> Option<Prefix<'_>> {
+    match caminho.components().next()? {
+        Component::Prefix(prefixo) => Some(prefixo.kind()),
+        _ => None,
+    }
+}
+
+fn compartilhamento(caminho: &Path) -> Option<(String, String)> {
+    let minusculo = |nome: &std::ffi::OsStr| nome.to_string_lossy().to_lowercase();
+    match prefixo(caminho)? {
+        Prefix::UNC(servidor, pasta) | Prefix::VerbatimUNC(servidor, pasta) => {
+            Some((minusculo(servidor), minusculo(pasta)))
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn sem_escapes(texto: &str) -> Vec<u8> {

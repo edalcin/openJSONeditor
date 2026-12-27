@@ -280,7 +280,8 @@ pub enum EsquemaDeclarado {
 }
 
 impl EsquemaDeclarado {
-    /// Um caminho relativo só vale em um Documento com arquivo.
+    /// Um caminho relativo só vale em um Documento com arquivo. Um de rede é remoto, a não ser no
+    /// compartilhamento em que o Documento está.
     pub fn de(conteudo: &Conteudo, caminho: Option<&Path>) -> Option<Self> {
         let raiz = conteudo.estrutura().raiz()?;
         let declarado = Localizador::novo(conteudo).filho(raiz, "$schema")?;
@@ -293,13 +294,17 @@ impl EsquemaDeclarado {
             return None;
         }
         let referencia = endereco::tolerar(escrito.trim());
+        let declarar = |arquivo: PathBuf| match endereco::e_permitido(&arquivo, caminho) {
+            true => Self::Arquivo(arquivo),
+            false => Self::Remoto(escrito.clone()),
+        };
         if let Some(arquivo) = endereco::para_o_caminho(&referencia) {
-            return Some(Self::Arquivo(arquivo));
+            return Some(declarar(arquivo));
         }
         if referencia.split_once(':').is_some_and(|(tipo, _)| !tipo.contains(['/', '#', '?'])) {
-            return Some(Self::Remoto(escrito));
+            return Some(Self::Remoto(escrito.clone()));
         }
         let (uri, _) = carga::resolver(&endereco::do_caminho(caminho?), &referencia)?;
-        endereco::para_o_caminho(&uri).map(Self::Arquivo)
+        endereco::para_o_caminho(&uri).map(declarar)
     }
 }

@@ -6,8 +6,9 @@ use openjsoneditor_core::{
     exportacao::Formato,
     idioma::Idioma,
     perfil::{
-        ARQUIVOS_LEMBRADOS, Arranjo, ArranjosPorArquivo, EscolhasDaExportacao, Leitura, Ocorrencia,
-        OcultosPorArquivo, Preferencias, RECENTES, Rascunho, Rascunhos, Recentes, Registro, Tema,
+        ARQUIVOS_LEMBRADOS, Arranjo, ArranjosPorArquivo, Associacao, EscolhasDaExportacao,
+        EsquemasPorArquivo, Leitura, Ocorrencia, OcultosPorArquivo, Preferencias, RECENTES,
+        Rascunho, Rascunhos, Recentes, Registro, Tema,
     },
     projecao::ChavesOcultas,
 };
@@ -144,6 +145,10 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
     let com_a_arvore = Arranjo { arvore: true, ..Default::default() };
     arranjos.lembrar(Path::new(r"C:\a.json"), com_a_arvore);
     arranjos.gravar(local, local).unwrap();
+    let mut esquemas = EsquemasPorArquivo::default();
+    let desligada = Associacao { desligada: true, ..Default::default() };
+    esquemas.lembrar(Path::new(r"C:\a.json"), desligada);
+    esquemas.gravar(local, local).unwrap();
     let rascunhos = Rascunhos::em(local);
     for nome in ["um", "dois"] {
         rascunhos.gravar(nome, &Rascunho::default(), ["{}"].into_iter()).unwrap();
@@ -157,6 +162,7 @@ fn apagar_dados_locais_nao_deixa_nada_para_tras() {
         escolhas.apagar(local).unwrap();
         ocultos.apagar(local).unwrap();
         arranjos.apagar(local).unwrap();
+        esquemas.apagar(local).unwrap();
         rascunhos.apagar_todos().unwrap();
         registro.apagar().unwrap();
         assert_eq!(recentes, Recentes::default());
@@ -217,6 +223,17 @@ fn o_arranjo_das_visoes_volta_com_o_seu_arquivo_e_nunca_sem_visao() {
     ]}"#;
     fs::write(pasta.path().join("visoes.json"), invalido).unwrap();
     assert_eq!(ler(r"C:\a.json"), Arranjo::default());
+}
+
+#[test]
+fn a_associacao_volta_mesmo_com_a_validacao_desligada() {
+    let pasta = tempfile::tempdir().unwrap();
+    let documento = Path::new(r"C:\Dados\a.json");
+    let desligada = Associacao { esquema: Some(r"D:\ação.json".into()), desligada: true };
+    let mut esquemas = EsquemasPorArquivo::default();
+    esquemas.lembrar(documento, desligada.clone());
+    esquemas.gravar(pasta.path(), pasta.path()).unwrap();
+    assert_eq!(EsquemasPorArquivo::ler(pasta.path()).do_arquivo(documento), desligada);
 }
 
 fn outras_escolhas() -> EscolhasDaExportacao {

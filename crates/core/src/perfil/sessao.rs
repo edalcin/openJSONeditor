@@ -2,7 +2,7 @@
 
 use super::{
     gravar_objeto, ignorar_ausente, ler_objeto,
-    por_arquivo::{Arranjo, Lembrado as _, ler_chaves},
+    por_arquivo::{Arranjo, Associacao, Lembrado as _, ler_chaves},
 };
 use crate::{
     arquivo::{Codificacao, FalhaAoGravar, Versao, escrever_novo, mesmo_caminho},
@@ -38,6 +38,10 @@ pub struct AbaGuardada {
     pub ocultas: ChavesOcultas,
     /// Também só de um Documento sem arquivo.
     pub arranjo: Arranjo,
+    /// Também só de um Documento sem arquivo.
+    pub associacao: Associacao,
+    /// Número da aba sem arquivo que é o schema deste Documento, no lugar do de `associacao`.
+    pub esquema_em_aba: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -88,6 +92,8 @@ impl Sessao {
                 "vista": aba.vista,
                 "ocultas": *aba.ocultas,
                 "visoes": aba.arranjo.escrever(),
+                "schema": aba.associacao.escrever(),
+                "schemaEmAba": aba.esquema_em_aba,
             })
         });
         let mut itens = Map::new();
@@ -114,6 +120,8 @@ fn ler_aba(aba: &Value) -> AbaGuardada {
         vista,
         ocultas: ler_chaves(&aba["ocultas"]),
         arranjo: Arranjo::ler(&aba["visoes"]),
+        associacao: Associacao::ler(&aba["schema"]),
+        esquema_em_aba: aba["schemaEmAba"].as_u64().map(|numero| numero as usize),
     }
 }
 

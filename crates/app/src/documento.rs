@@ -3,12 +3,13 @@
 mod disco;
 mod rascunho;
 
-use crate::{janela::nome_de, perfil::e_das_preferencias};
+use crate::{janela::nome_de, perfil::e_das_preferencias, violacoes};
 use disco::Disco;
 pub use disco::{Conferido, FalhaAoSalvar, NoDisco};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Theme,
+        highlighter::{Diagnostic, DiagnosticSeverity},
         input::{
             EditorState, InputEditsEvent, RangeDecoration, RangeDecorationCollection,
             RangeDecorationStyle, Rope, RopeExt as _,
@@ -22,6 +23,7 @@ use openjsoneditor_core::{
     conteudo::{Conteudo, Mudanca, avancar, recuar},
     digitacao::{self, Linha},
     edicao::{Insercao, Recusa, Troca},
+    esquema::Violacoes,
     historico::Historico,
     layout::{Contagem, Diagrama, Rotulos},
     perfil::Preferencias,
@@ -95,6 +97,12 @@ pub struct Documento {
     analise: Option<Result<Arc<Conteudo>, Erro>>,
     /// Versão do Texto na última análise exibida.
     versao_analisada: u64,
+    /// Última versão sem Erro.
+    valido: Option<Arc<Conteudo>>,
+    /// O que não cumpre o schema nela. Ausente se ela não é validada.
+    violacoes: Option<Arc<Violacoes>>,
+    /// Há sublinhados no Texto.
+    sublinhado: bool,
     /// Da última versão sem Erro.
     diagrama: Option<Arc<Diagrama>>,
     /// O mesmo Diagrama sem o lugar aberto para um Campo novo, enquanto ele é digitado.
@@ -156,6 +164,7 @@ struct Pendente {
 
 /// O que um trabalho precisa para refazer o Diagrama.
 struct Pedido {
+    violacoes: Option<(Arc<Conteudo>, Arc<Violacoes>)>,
     anterior: Option<Arc<Diagrama>>,
     mudancas: Vec<Mudanca>,
     dobras: Dobras,
@@ -168,6 +177,8 @@ struct Pedido {
 
 struct Resultado {
     conteudo: Arc<Conteudo>,
+    /// As da versão anterior, até esta ser validada.
+    violacoes: Option<Arc<Violacoes>>,
     limite: Option<Limite>,
     /// Ausente se o limite o desliga.
     diagrama: Option<Diagrama>,
@@ -178,7 +189,20 @@ struct Resultado {
 
 impl Pedido {
     fn executar(self, conteudo: Arc<Conteudo>, cancelar: &AtomicBool) -> Result<Resultado, Falha> {
-        let Self { anterior, mudancas, dobras, mut cores, cursor, rotulos, ligado, forcado } = self;
+        let Self {
+            violacoes,
+            anterior,
+            mudancas,
+            dobras,
+            mut cores,
+            cursor,
+            rotulos,
+            ligado,
+            forcado,
+        } = self;
+        let violacoes = violacoes.map(|(antigo, violacoes)| {
+            Arc::new(violacoes.acompanhar(&antigo, &conteudo, &mudancas))
+        });
         let limite = Limite::de(&conteudo);
         let gerar = ligado
             || match limite {
@@ -188,7 +212,15 @@ impl Pedido {
             };
         if !gerar {
             let deslocamento = (0., 0.);
-            return Ok(Resultado { conteudo, limite, diagrama: None, dobras, cores, deslocamento });
+            return Ok(Resultado {
+                conteudo,
+                violacoes,
+                limite,
+                diagrama: None,
+                dobras,
+                cores,
+                deslocamento,
+            });
         }
         let dobras = match &anterior {
             Some(anterior) if !Arc::ptr_eq(anterior.projecao().conteudo(), &conteudo) => {
@@ -203,7 +235,7 @@ impl Pedido {
         let deslocamento = anterior
             .map_or((0., 0.), |anterior| diagrama.deslocamento(&anterior, &mudancas, cursor));
         let diagrama = Some(diagrama);
-        Ok(Resultado { conteudo, limite, diagrama, dobras, cores, deslocamento })
+        Ok(Resultado { conteudo, violacoes, limite, diagrama, dobras, cores, deslocamento })
     }
 }
 
@@ -252,6 +284,9 @@ impl Documento {
             em_andamento: None,
             analise: None,
             versao_analisada: versao,
+            valido: None,
+            violacoes: None,
+            sublinhado: false,
             diagrama: None,
             sem_vaga: None,
             limite: None,
@@ -335,6 +370,91 @@ impl Documento {
         self.analise.as_ref()
     }
 
+    /// Última versão sem Erro.
+    pub fn valido(&self) -> Option<&Arc<Conteudo>> {
+        self.valido.as_ref()
+    }
+
+    /// O que não cumpre o schema na última versão sem Erro, que é a das Visões. Ausente se ela não é
+    /// validada.
+    pub fn violacoes(&self) -> Option<&Arc<Violacoes>> {
+        self.violacoes.as_ref()
+    }
+
+    /// Troca as Violações da versão dada, se ela ainda é a última.
+    pub fn mostrar_violacoes(
+        &mut self,
+        conteudo: &Arc<Conteudo>,
+        violacoes: Option<Arc<Violacoes>>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.valido.as_ref().is_some_and(|valido| Arc::ptr_eq(valido, conteudo)) {
+            self.violacoes = violacoes;
+            self.sublinhar(cx);
+            cx.notify();
+        }
+    }
+
+    /// Há quanto tempo o Texto não muda.
+    pub fn parado_ha(&self) -> Duration {
+        self.ultima_mudanca.elapsed()
+    }
+
+    /// Onde uma parte da última versão sem Erro está no Texto. Ausente se foi reescrita.
+    pub fn no_texto(&self, trecho: Range<usize>) -> Option<Range<usize>> {
+        let inicio = avancar(trecho.start, &self.mudancas)?;
+        let ultimo = avancar(trecho.end - 1, &self.mudancas)?;
+        Some(inicio..ultimo + 1)
+    }
+
+    /// Sublinha as Violações no Texto, com a explicação ao passar o mouse. Com Erro, nada.
+    fn sublinhar(&mut self, cx: &mut Context<Self>) {
+        let (Some(conteudo), Some(violacoes), None) = (&self.valido, &self.violacoes, self.erro())
+        else {
+            return self.tirar_sublinhados(cx);
+        };
+        let mut trechos: Vec<(Range<usize>, String)> = Vec::new();
+        for violacao in violacoes.lista() {
+            let Some(trecho) = self.no_texto(violacao.trecho(conteudo)) else { continue };
+            let explicacao = violacoes::em_markdown(&violacao.regra);
+            match trechos.iter_mut().rev().take(2).find(|(outro, _)| *outro == trecho) {
+                Some((_, explicacoes)) => {
+                    *explicacoes += "\n\n";
+                    *explicacoes += &explicacao;
+                }
+                None => trechos.push((trecho, explicacao)),
+            }
+        }
+        if trechos.is_empty() {
+            return self.tirar_sublinhados(cx);
+        }
+        // O editor os procura pela posição.
+        trechos.sort_by_key(|(trecho, _)| trecho.start);
+        self.sublinhado = true;
+        self.texto.update(cx, |texto, cx| {
+            let atual = texto.text().clone();
+            let Some(sublinhados) = texto.diagnostics_mut() else { return };
+            sublinhados.reset(&atual);
+            sublinhados.extend(trechos.into_iter().map(|(trecho, explicacao)| {
+                let posicao = |onde: usize| atual.offset_to_position(onde.min(atual.len()));
+                Diagnostic::new(posicao(trecho.start)..posicao(trecho.end), explicacao)
+                    .with_severity(DiagnosticSeverity::Error)
+            }));
+            cx.notify();
+        });
+    }
+
+    fn tirar_sublinhados(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.sublinhado) {
+            self.texto.update(cx, |texto, cx| {
+                if let Some(sublinhados) = texto.diagnostics_mut() {
+                    sublinhados.clear();
+                }
+                cx.notify();
+            });
+        }
+    }
+
     pub fn diagrama(&self) -> Option<&Arc<Diagrama>> {
         self.diagrama.as_ref()
     }
@@ -355,15 +475,22 @@ impl Documento {
 
     /// Linha do Texto onde o trecho começa, a partir de 1.
     pub fn linha(&self, trecho: Trecho, cx: &App) -> usize {
+        self.linha_em(trecho.intervalo().start, cx)
+    }
+
+    /// Linha de uma posição do Texto, a partir de 1.
+    pub fn linha_em(&self, posicao: usize, cx: &App) -> usize {
         let texto = self.texto.read(cx).text();
-        // O trecho pode ser de uma revisão anterior, mais longa.
-        texto.offset_to_point(trecho.intervalo().start.min(texto.len())).row + 1
+        // A posição pode ser de uma revisão anterior, mais longa.
+        texto.offset_to_point(posicao.min(texto.len())).row + 1
     }
 
     /// Seleciona o trecho no Texto e leva o foco até ele.
     pub fn ir_ate(&self, trecho: Trecho, window: &mut Window, cx: &mut App) {
         self.texto.update(cx, |texto, cx| {
-            texto.set_selected_range(trecho.intervalo(), cx);
+            let ate = |posicao: usize| posicao.min(texto.text().len());
+            let trecho = trecho.intervalo();
+            texto.set_selected_range(ate(trecho.start)..ate(trecho.end), cx);
             texto.focus(window, cx);
         });
     }
@@ -642,9 +769,7 @@ impl Documento {
             Alvo::Campo(_) => item.trecho(),
             Alvo::No(_) | Alvo::Mais(_) | Alvo::Ocultos(_) => item.valor.intervalo(),
         };
-        let inicio = avancar(trecho.start, &self.mudancas)?;
-        let ultimo = avancar(trecho.end - 1, &self.mudancas)?;
-        Some(inicio..ultimo + 1)
+        self.no_texto(trecho)
     }
 
     /// Marca a Seleção no Texto. O editor só pinta a seleção dele quando tem o foco.
@@ -688,6 +813,10 @@ impl Documento {
             cx.notify();
         }
         self.ultima_mudanca = Instant::now();
+        if self.sublinhado {
+            // O editor tira os sublinhados a cada mudança.
+            self.sublinhar(cx);
+        }
         self.espera_do_erro = None;
         self.pendente.texto = true;
         if matches!(self.em_andamento, Some((Trabalho::Texto, _))) {
@@ -719,6 +848,7 @@ impl Documento {
         self.em_andamento = Some((trabalho, cancelar.clone()));
         let texto = self.texto.read(cx);
         let mut pedido = Pedido {
+            violacoes: None,
             anterior: self.diagrama.clone(),
             mudancas: Vec::new(),
             dobras: self.dobras.clone(),
@@ -739,6 +869,7 @@ impl Documento {
             }
             _ => {
                 pedido.mudancas = self.mudancas.clone();
+                pedido.violacoes = self.valido.clone().zip(self.violacoes.clone());
                 let texto = texto.text().clone();
                 let cancelar = cancelar.clone();
                 let preferencias = self.identidade().is_some_and(e_das_preferencias);
@@ -785,7 +916,8 @@ impl Documento {
         resultado: Resultado,
         cx: &mut Context<Self>,
     ) {
-        let Resultado { conteudo, limite, diagrama, dobras, cores, deslocamento } = resultado;
+        let Resultado { conteudo, violacoes, limite, diagrama, dobras, cores, deslocamento } =
+            resultado;
         self.limite = limite;
         self.ligado = diagrama.is_some();
         self.sem_vaga = None;
@@ -807,6 +939,8 @@ impl Documento {
                 self.selecao = vec![Alvo::Campo(item)];
                 self.pendente.dobras |= self.dobras.abrir_ate(&conteudo, inicio, LOTES_PELO_CURSOR);
             }
+            self.valido = Some(conteudo.clone());
+            self.violacoes = violacoes;
             self.mostrar_analise(Ok(conteudo));
         }
         if let Some(diagrama) = &self.diagrama {
@@ -818,6 +952,7 @@ impl Documento {
         cx.emit(DiagramaTrocado { anterior, mudancas, deslocamento });
         if trabalho == Trabalho::Texto {
             self.destacar(cx);
+            self.sublinhar(cx);
         }
         cx.notify();
     }
@@ -829,6 +964,7 @@ impl Documento {
             let _ = documento.update(cx, |documento, cx| {
                 documento.fechar_vaga(cx);
                 documento.mostrar_analise(Err(erro));
+                documento.tirar_sublinhados(cx);
                 if documento.diagrama.is_none() && documento.limite.is_none() {
                     documento.diagrama = documento.diagrama_vazio();
                 }
@@ -846,6 +982,7 @@ impl Documento {
 
     /// Refaz os textos do Diagrama no idioma atual.
     pub fn traduzir(&mut self, cx: &mut Context<Self>) {
+        self.sublinhar(cx);
         let Some(diagrama) = &self.diagrama else { return };
         let sem_itens = diagrama.projecao().conteudo().estrutura().raiz().is_none();
         if sem_itens && self.erro().is_some() {

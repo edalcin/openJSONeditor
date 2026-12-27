@@ -8,11 +8,12 @@ use super::{
     edicao::Parte,
 };
 use crate::documento::DiagramaTrocado;
-use crate::preferencias::em_uso;
+use crate::{preferencias::em_uso, violacoes::explicar_todas};
 use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
 use openjsoneditor_core::{
     analise::Tipo,
     conteudo::acompanhar,
+    esquema::Violacao,
     layout::{ALTURA_DO_CABECALHO, Diagrama, Retangulo},
     projecao::Linha,
     selecao::{Alvo, Direcao},
@@ -114,7 +115,7 @@ impl Visoes {
     }
 
     /// Seleciona o alvo e o leva para a vista em todas as Visões, abrindo o caminho até ele.
-    pub(super) fn selecionar(&mut self, alvo: Alvo, cx: &mut Context<Self>) {
+    pub fn selecionar(&mut self, alvo: Alvo, cx: &mut Context<Self>) {
         self.esquecer_cursor();
         if self.documento.update(cx, |documento, cx| documento.abrir_caminho(alvo, cx)) {
             self.a_revelar = Some(Revelar::Selecao);
@@ -381,7 +382,8 @@ impl Visoes {
             _ => None,
         };
         let resultados = self.resultados(cx).unwrap_or_default();
-        Destaques { selecao, relacionados, marca: self.marca, resultados }
+        let violacoes = self.documento.read(cx).violacoes().cloned().unwrap_or_default();
+        Destaques { selecao, relacionados, marca: self.marca, resultados, violacoes }
     }
 
     /// O que está selecionado, para o leitor de tela. Não aparece na tela.
@@ -410,6 +412,13 @@ impl Visoes {
                 let nome = diagrama.cabecalho(no).unwrap_or_default();
                 t!("diagrama.no", nome = nome, campos = campos.len()).to_string()
             }
+        };
+        let violacoes = self.documento.read(cx).violacoes();
+        let nome = match (alvo, violacoes) {
+            (Alvo::No(item) | Alvo::Campo(item), Some(violacoes)) => {
+                com_violacoes(nome, violacoes.do_item(item))
+            }
+            _ => nome,
         };
         Some(
             div()
@@ -578,4 +587,12 @@ pub(super) fn nome_do_tipo(tipo: Tipo) -> SharedString {
         Tipo::Nulo => t!("tipo.nulo"),
     }
     .into()
+}
+
+/// O nome para o leitor de tela, com o que o item não cumpre do schema.
+pub(super) fn com_violacoes(nome: String, violacoes: &[Violacao]) -> String {
+    if violacoes.is_empty() {
+        return nome;
+    }
+    t!("violacao.no_nome", nome = nome, violacoes = explicar_todas(violacoes)).into()
 }

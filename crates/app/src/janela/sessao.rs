@@ -92,6 +92,7 @@ impl Guardada {
 struct Mudou {
     ocultas: bool,
     arranjos: bool,
+    esquemas: bool,
 }
 
 fn gravar_por_arquivo(perfil: &Perfil, mudou: Mudou) {
@@ -101,6 +102,9 @@ fn gravar_por_arquivo(perfil: &Perfil, mudou: Mudou) {
     if mudou.arranjos {
         perfil.gravar_arranjos();
     }
+    if mudou.esquemas {
+        perfil.gravar_esquemas();
+    }
 }
 
 /// Uma aba lida do disco, pronta para ser mostrada.
@@ -108,11 +112,18 @@ struct Lida {
     texto: Option<String>,
     origem: Origem,
     vista: Vista,
+    esquema_em_aba: Option<usize>,
 }
 
 /// Lê o Rascunho ou, sem ele, o arquivo. Devolve o caminho se nada pôde ser lido.
 fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
-    let vista = Vista { lugar: aba.vista, ocultas: aba.ocultas, arranjo: aba.arranjo };
+    let vista = Vista {
+        lugar: aba.vista,
+        ocultas: aba.ocultas,
+        arranjo: aba.arranjo,
+        associacao: aba.associacao,
+    };
+    let esquema_em_aba = aba.esquema_em_aba;
     let com_identidade = |caminho: PathBuf| {
         let identidade = arquivo::identidade(&caminho);
         (caminho, identidade)
@@ -127,7 +138,7 @@ fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
                     base: rascunho.base,
                     rascunho: Some(nome),
                 };
-                return Ok(Lida { texto: Some(texto), origem, vista });
+                return Ok(Lida { texto: Some(texto), origem, vista, esquema_em_aba });
             }
             // O arquivo do Rascunho fica onde está.
             Err(erro) => registrar_falha("ler um Rascunho", erro.into()),
@@ -141,7 +152,7 @@ fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
             base: None,
             rascunho: None,
         };
-        return Ok(Lida { texto: None, origem, vista });
+        return Ok(Lida { texto: None, origem, vista, esquema_em_aba });
     };
     match arquivo::abrir(&caminho) {
         Ok((lido, versao)) => {
@@ -152,7 +163,7 @@ fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
                 base: Some(versao),
                 rascunho: None,
             };
-            Ok(Lida { texto: Some(lido.texto), origem, vista })
+            Ok(Lida { texto: Some(lido.texto), origem, vista, esquema_em_aba })
         }
         Err(falha) => {
             if let FalhaAoAbrir::Acesso(motivo) = falha {
@@ -215,23 +226,39 @@ impl Janela {
             self.guardada.fase = Fase::Aberta;
         }
         let mut perdidos = Vec::new();
-        let mut abas = Vec::new();
+        let mut abas: Vec<Aba> = Vec::new();
+        let mut esquemas_em_abas = Vec::new();
         let mut a_ativar = 0;
         for (indice, lida) in lidas.into_iter().enumerate() {
             match lida {
-                Ok(Lida { texto, origem, mut vista }) => {
+                Ok(Lida { texto, origem, mut vista, esquema_em_aba }) => {
                     if let Some((caminho, _)) = &origem.arquivo {
                         vista.ocultas = self.perfil.ocultos().do_arquivo(caminho);
                         vista.arranjo = self.perfil.arranjos().do_arquivo(caminho);
+                        vista.associacao = self.perfil.esquemas().do_arquivo(caminho);
                     }
                     let texto = texto.unwrap_or_else(|| DOCUMENTO_NOVO.into());
-                    abas.push(Aba::com(texto, origem, vista, window, cx));
+                    let aba = Aba::com(texto, origem, vista, window, cx);
+                    esquemas_em_abas
+                        .extend(esquema_em_aba.map(|numero| (aba.validacao.clone(), numero)));
+                    abas.push(aba);
                 }
                 Err(caminho) => perdidos.push(nome_de(&caminho)),
             }
             if indice == ativa {
                 a_ativar = abas.len().saturating_sub(1);
             }
+        }
+        for (validacao, numero) in esquemas_em_abas {
+            let do_numero = |aba: &&Aba| aba.documento.read(cx).numero() == Some(numero);
+            let Some(esquema) = abas.iter().find(do_numero).map(|aba| aba.documento.clone()) else {
+                continue;
+            };
+            validacao.update(cx, |validacao, cx| {
+                let ligada = !validacao.desligada();
+                validacao.escolher_aba(&esquema, cx);
+                validacao.ligar(ligada, cx);
+            });
         }
         if !abas.is_empty() {
             // O que o usuário fez enquanto esperava continua, depois das abas que voltaram.
@@ -257,6 +284,7 @@ impl Janela {
         let abas = self.abas.iter().map(|aba| {
             let documento = aba.documento.read(cx);
             let visoes = aba.visoes.read(cx);
+            let validacao = aba.validacao.read(cx);
             // O que o perfil guarda por arquivo vale também sem a sessão.
             let sem_arquivo = documento.caminho().is_none();
             AbaGuardada {
@@ -272,6 +300,11 @@ impl Janela {
                     true => visoes.arranjo(),
                     false => Default::default(),
                 },
+                associacao: match sem_arquivo {
+                    true => validacao.associacao(),
+                    false => Default::default(),
+                },
+                esquema_em_aba: validacao.esquema_em_aba(),
             }
         });
         Sessao { abas: abas.collect(), ativa: self.ativa }
@@ -305,7 +338,8 @@ impl Janela {
         }))
     }
 
-    /// Põe no perfil as chaves ocultas e o arranjo das Visões dos arquivos em que eles mudaram.
+    /// Põe no perfil as chaves ocultas, o arranjo das Visões e o schema dos arquivos em que eles
+    /// mudaram.
     fn guardar_por_arquivo(&self, cx: &mut Context<Self>) -> Option<Task<()>> {
         let mudou = self.lembrar_por_arquivo(cx);
         let perfil = self.perfil.clone();
@@ -323,6 +357,11 @@ impl Janela {
             let arranjo = aba.visoes.update(cx, |visoes, cx| visoes.arranjo_a_lembrar(cx));
             if let Some((caminho, arranjo)) = arranjo {
                 mudou.arranjos |= self.perfil.arranjos().lembrar(&caminho, arranjo);
+            }
+            let associacao =
+                aba.validacao.update(cx, |validacao, cx| validacao.associacao_a_lembrar(cx));
+            if let Some((caminho, associacao)) = associacao {
+                mudou.esquemas |= self.perfil.esquemas().lembrar(&caminho, associacao);
             }
         }
         mudou
@@ -365,6 +404,9 @@ impl Janela {
                                     // Como as chaves ocultas, abaixo.
                                     visoes.arranjo_a_lembrar(cx)
                                 });
+                                let _ = aba
+                                    .validacao
+                                    .update(cx, |validacao, cx| validacao.associacao_a_lembrar(cx));
                                 aba.documento.update(cx, |documento, cx| {
                                     // As que ainda iriam para o disco são apagadas com as outras.
                                     let _ = documento.ocultas_a_lembrar();
@@ -424,6 +466,9 @@ impl Janela {
     }
 
     fn guardar_em_dia(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for aba in &self.abas {
+            aba.validacao.update(cx, |validacao, cx| validacao.conferir_abas(cx));
+        }
         self.atualizar_vigias(cx);
         if let Some(gravacao) = self.guardar_por_arquivo(cx) {
             gravacao.detach();

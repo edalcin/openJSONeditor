@@ -3,7 +3,7 @@
 use openjsoneditor_core::{
     arquivo::{Codificacao, Motivo, abrir},
     perfil::{
-        AbaGuardada, Arranjo, Ocorrencia, Rascunho, Rascunhos, Registro, Sessao,
+        AbaGuardada, Arranjo, Associacao, Ocorrencia, Rascunho, Rascunhos, Registro, Sessao,
         TAMANHO_DO_REGISTRO,
     },
 };
@@ -51,6 +51,8 @@ fn sessao_volta_com_as_abas_e_os_rascunhos_que_existem() {
         vista: Some([-1.5, 20., 0.75]),
         ocultas: BTreeSet::from(["é".to_owned(), "b".to_owned()]).into(),
         arranjo: Arranjo { diagrama: false, arvore: true, divisoria: 0.25, ..Default::default() },
+        associacao: Associacao { esquema: Some(r"C:\é.json".into()), desligada: true },
+        esquema_em_aba: Some(3),
     };
     let sessao = Sessao {
         abas: vec![aba(Some(r"C:\ação.json"), 1, Some("salvo")), aba(None, 2, Some("alterado"))],

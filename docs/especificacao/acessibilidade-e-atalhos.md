@@ -13,11 +13,12 @@ tags: [especificacao, marco-1, acessibilidade, atalhos]
 - O **Texto** é lido. Limitação do GPUI Kit: acima de 1 MB, o leitor recebe só um trecho de até 4 KB em volta do cursor.
 - No **Diagrama**, só o item selecionado é anunciado ao navegar por setas: chave, valor, tipo e posição. O Diagrama inteiro não é exposto como árvore.
 - A **Árvore** é exposta como árvore, com nome, valor, tipo, nível e estado de cada linha à vista. A **Tabela** é exposta como tabela, com nome da coluna, valor e tipo de cada célula à vista, ou a falta da chave.
+- Uma **Violação** é lida junto do item, na Seleção do Diagrama, na linha da Árvore e na célula ou linha da Tabela. O resultado da validação é anunciado.
 - A v1 não declara conformidade com norma de acessibilidade. A conferência é feita pela UI Automation, não ouvindo o leitor de tela.
 
 ## Foco
 
-- `F6` e `Shift+F6` percorrem em ciclo o menu, as abas, a faixa de arquivo alterado, o Texto, o Diagrama, a Árvore, a Tabela e a barra de estado, e outros painéis abertos. Uma área sem controles naquele momento é pulada.
+- `F6` e `Shift+F6` percorrem em ciclo o menu, as abas, a faixa de arquivo alterado, o Texto, o Diagrama, a Árvore, a Tabela, a lista de **Violações** e a barra de estado, e outros painéis abertos. Uma área sem controles naquele momento é pulada.
 - `Tab` indenta no Texto e, fora dele, passa pelos controles da área, sem sair dela.
 - Com um menu aberto, `F6`, `Shift+F6` e `F10` o fecham. O foco volta ao último painel usado.
 - Se o controle com foco some da tela, o foco vai ao último painel usado.
@@ -87,9 +88,9 @@ Fixos na v1. A lista aparece no aplicativo pelo item "Atalhos de teclado" do men
 
 "Salvar tudo", inserir antes (na Tabela, também a linha), inserir objeto ou array e trocar tipo.
 
-### Marco 2
+### Na lista de Violações
 
-A lista de **Violações** entra no ciclo do `F6`.
+`↑`, `↓`, `Home` e `End` passam pelas linhas, `Enter` leva o foco ao local e `Esc` fecha a lista.
 
 ## Histórico
 

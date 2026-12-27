@@ -4,10 +4,15 @@ use super::{Janela, busca_do_texto::BuscaDoTexto};
 use crate::{
     barra_de_estado::BarraDeEstado,
     documento::{Documento, NoDisco, Origem, TAMANHO_GRANDE},
+    validacao::{Validacao, registrar_aberto},
+    violacoes::ListaDeViolacoes,
     visoes::{Visao, Visoes},
 };
 use gpui_kit::{component::input::EditorState, *};
-use openjsoneditor_core::{perfil::Arranjo, projecao::ChavesOcultas};
+use openjsoneditor_core::{
+    perfil::{Arranjo, Associacao},
+    projecao::ChavesOcultas,
+};
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -17,9 +22,11 @@ pub(super) const DOCUMENTO_NOVO: &str = "{}";
 pub(super) struct Aba {
     pub(super) documento: Entity<Documento>,
     pub(super) visoes: Entity<Visoes>,
+    pub(super) validacao: Entity<Validacao>,
+    pub(super) violacoes: Entity<ListaDeViolacoes>,
     pub(super) barra_de_estado: Entity<BarraDeEstado>,
     pub(super) busca_do_texto: Entity<BuscaDoTexto>,
-    _assinaturas: [Subscription; 5],
+    _assinaturas: [Subscription; 7],
 }
 
 /// Como as Visões estavam da última vez.
@@ -29,6 +36,7 @@ pub(super) struct Vista {
     pub(super) lugar: Option<[f64; 3]>,
     pub(super) ocultas: ChavesOcultas,
     pub(super) arranjo: Arranjo,
+    pub(super) associacao: Associacao,
 }
 
 impl Aba {
@@ -51,7 +59,7 @@ impl Aba {
         window: &mut Window,
         cx: &mut Context<Janela>,
     ) -> Self {
-        let Vista { lugar, ocultas, arranjo } = vista;
+        let Vista { lugar, ocultas, arranjo, associacao } = vista;
         // A árvore de sintaxe ocuparia gigabytes.
         let sem_cores = conteudo.len() > TAMANHO_GRANDE;
         let texto = cx.new(|cx| {
@@ -70,6 +78,9 @@ impl Aba {
         }
         let busca_do_texto = cx.new(|cx| BuscaDoTexto::nova(texto.clone(), window, cx));
         let documento = cx.new(|cx| Documento::novo(texto, origem, ocultas, cx));
+        registrar_aberto(&documento, cx);
+        let validacao = cx.new(|cx| Validacao::nova(documento.clone(), associacao, cx));
+        let pedidos = cx.subscribe_in(&validacao, window, Janela::atender_ao_esquema);
         let mudancas = cx.observe_in(&documento, window, |janela, _, window, cx| {
             janela.atualizar_titulo(window, cx);
         });
@@ -84,12 +95,20 @@ impl Aba {
             let foco = visoes.read(cx).foco_do_painel(visao).clone();
             cx.on_focus_in(&foco, window, |janela, _, _| janela.nas_visoes = true)
         });
+        let violacoes = cx.new(|cx| {
+            ListaDeViolacoes::nova(documento.clone(), validacao.clone(), visoes.clone(), cx)
+        });
+        // Ela pode fechar sozinha.
+        let lista = cx.observe(&violacoes, |_, _, cx| cx.notify());
         Self {
             visoes,
-            barra_de_estado: cx.new(|cx| BarraDeEstado::nova(documento.clone(), cx)),
+            barra_de_estado: cx
+                .new(|cx| BarraDeEstado::nova(documento.clone(), validacao.clone(), cx)),
+            validacao,
+            violacoes,
             busca_do_texto,
             documento,
-            _assinaturas: [mudancas, no_texto, no_diagrama, na_arvore, na_tabela],
+            _assinaturas: [mudancas, pedidos, lista, no_texto, no_diagrama, na_arvore, na_tabela],
         }
     }
 }

@@ -15,6 +15,7 @@ pub mod cor;
 pub mod dialogo;
 pub mod digitacao;
 pub mod edicao;
+pub mod esquema;
 pub mod exportacao;
 pub mod historico;
 pub mod idioma;

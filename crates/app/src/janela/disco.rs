@@ -65,10 +65,12 @@ impl Vigias {
 }
 
 impl Janela {
-    /// Vigia as pastas dos arquivos que estão abertos agora.
+    /// Vigia as pastas dos arquivos que estão abertos agora e as dos schemas deles.
     pub(super) fn atualizar_vigias(&mut self, cx: &App) {
-        let pastas: Vec<&Path> =
-            self.abas.iter().filter_map(|aba| aba.documento.read(cx).caminho()?.parent()).collect();
+        let dos_documentos =
+            self.abas.iter().filter_map(|aba| aba.documento.read(cx).caminho()?.parent());
+        let dos_esquemas = self.abas.iter().flat_map(|aba| aba.validacao.read(cx).pastas());
+        let pastas: Vec<&Path> = dos_documentos.chain(dos_esquemas).collect();
         self.vigias.acompanhar(&pastas);
     }
 
@@ -76,6 +78,9 @@ impl Janela {
         let documentos: Vec<_> = self.abas.iter().map(|aba| aba.documento.clone()).collect();
         for documento in documentos {
             self.conferir(documento, window, cx);
+        }
+        for aba in &self.abas {
+            aba.validacao.update(cx, |validacao, cx| validacao.conferir_disco(cx));
         }
     }
 

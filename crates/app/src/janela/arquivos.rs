@@ -55,6 +55,16 @@ impl Janela {
 
     /// Abre os arquivos na ordem, um por aba. O que já está aberto só tem a aba ativada.
     pub fn abrir(&mut self, caminhos: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.abrindo(caminhos, window, cx).detach();
+    }
+
+    /// Como [`Self::abrir`]. Termina quando todos já foram atendidos.
+    pub(super) fn abrindo(
+        &mut self,
+        caminhos: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
         cx.spawn_in(window, async move |janela, cx| {
             for caminho in caminhos {
                 let identidade = cx
@@ -116,6 +126,7 @@ impl Janela {
                                 lugar: None,
                                 ocultas: janela.perfil.ocultos().do_arquivo(&caminho),
                                 arranjo: janela.perfil.arranjos().do_arquivo(&caminho),
+                                associacao: janela.perfil.esquemas().do_arquivo(&caminho),
                             };
                             let origem = Origem {
                                 arquivo: Some((caminho, identidade)),
@@ -138,7 +149,6 @@ impl Janela {
                 }
             }
         })
-        .detach();
     }
 
     /// Pergunta se um arquivo JSON Lines deve ser aberto. Só "Abrir" envia uma resposta: sem ela,

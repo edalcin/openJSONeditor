@@ -1,6 +1,11 @@
 //! A Visão em Tabela: um array de objetos, com uma linha por objeto e uma coluna por chave.
 
-use super::{Visao, Visoes, busca::TOPO, selecao::nome_do_tipo};
+use super::{
+    Visao, Visoes,
+    arvore::com_sublinhado,
+    busca::TOPO,
+    selecao::{com_violacoes, nome_do_tipo},
+};
 use crate::{documento::DiagramaTrocado, tema::CoresDoDiagrama};
 use gpui_kit::{
     component::{ActiveTheme as _, live_region::LiveRegion, scroll::Scrollbar},
@@ -566,6 +571,7 @@ impl Visoes {
         let documento = self.documento.read(cx);
         let diagrama = documento.diagrama()?;
         let (cores, tema) = (CoresDoDiagrama::do_tema(cx), cx.theme());
+        let violacoes = documento.violacoes().cloned().unwrap_or_default();
         let selecionado = |item: usize| documento.selecao().iter().any(|alvo| alvo.item() == item);
         let atual = self.lugar_na_tabela(cx).filter(|atual| atual.linha == linha);
         let cursor = self.lugar_do_cursor().filter(|cursor| cursor.linha == linha);
@@ -629,6 +635,9 @@ impl Visoes {
                     let descricao =
                         t!("tabela.celula", nome = nome, valor = valor, tipo = nome_do_tipo(tipo));
                     let escondidos = resultados.quantos_em(conteudo.estrutura().dentro(campo));
+                    let do_item = violacoes.do_item(campo);
+                    let dentro = conteudo.estrutura().dentro(campo);
+                    let violada = !do_item.is_empty() || !violacoes.em(dentro).is_empty();
                     let quantos = (escondidos > 0).then(|| {
                         div()
                             .flex_none()
@@ -643,9 +652,16 @@ impl Visoes {
                             .child(escondidos.to_string())
                     });
                     celula
-                        .aria_label(descricao.to_string())
+                        .aria_label(com_violacoes(descricao.into(), do_item))
                         .flex()
-                        .child(div().min_w_0().truncate().text_color(cor).child(valor))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(cor)
+                                .when(violada, |valor| com_sublinhado(valor, cores.violacao))
+                                .child(valor),
+                        )
                         .children(quantos)
                 }
             };
@@ -667,7 +683,10 @@ impl Visoes {
                 cx,
             )
             .role(Role::RowHeader)
-            .aria_label(t!("tabela.linha", numero = linha, total = mostrada.quantas_linhas()))
+            .aria_label(com_violacoes(
+                t!("tabela.linha", numero = linha, total = mostrada.quantas_linhas()).into(),
+                violacoes.do_item(objeto),
+            ))
             .aria_selected(inteira)
             .when(inteira && atual.is_some(), |numero| numero.aria_active_descendant())
             // Cobre as células que passam por trás dele.
@@ -675,7 +694,13 @@ impl Visoes {
             .text_color(if inteira || atual.is_some() { cores.chave } else { cores.esmaecido })
             .text_right()
             .when(achado, |numero| numero.child(faixa()))
-            .child(linha.to_string());
+            .child(
+                div()
+                    .when(!violacoes.do_item(objeto).is_empty(), |numero| {
+                        com_sublinhado(numero, cores.violacao)
+                    })
+                    .child(linha.to_string()),
+            );
         let fundo = if inteira {
             Some(cores.destaque.opacity(0.22))
         } else {

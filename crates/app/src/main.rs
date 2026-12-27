@@ -8,6 +8,8 @@ mod janela;
 mod perfil;
 mod preferencias;
 mod tema;
+mod validacao;
+mod violacoes;
 mod visoes;
 
 use gpui_kit::*;

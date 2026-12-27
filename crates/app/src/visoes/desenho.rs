@@ -4,7 +4,9 @@ use super::diagrama::Vista;
 use crate::tema::CoresDoDiagrama;
 use gpui_kit::*;
 use openjsoneditor_core::{
+    analise::Tipo,
     busca::Resultados,
+    esquema::Violacoes,
     layout::{
         ALTURA_DA_LINHA, ALTURA_DO_CABECALHO, AMOSTRA, BOTAO, Conexao, Diagrama,
         ESPESSURA_DA_CONEXAO, Estilo, FONTE, MARGEM, RAIO_DA_AMOSTRA, RAIO_DO_NO, Retangulo, Traco,
@@ -40,6 +42,22 @@ pub(super) struct Destaques {
     pub marca: Option<usize>,
     /// O que a busca achou.
     pub resultados: Arc<Resultados>,
+    /// O que não cumpre o schema.
+    pub violacoes: Arc<Violacoes>,
+}
+
+/// Como um texto é escrito.
+struct Tinta {
+    cor: Hsla,
+    fonte: Font,
+    /// Sublinhado, porque não cumpre o schema.
+    violado: bool,
+}
+
+impl Tinta {
+    fn nova(cor: Hsla, violado: bool) -> Self {
+        Self { cor, fonte: font(FAMILIA), violado }
+    }
 }
 
 pub(super) struct Desenho<'a> {
@@ -61,6 +79,11 @@ impl Desenho<'_> {
             }
             for no in self.diagrama.nos_em(visivel) {
                 self.no(no, visivel, window, cx);
+            }
+            if self.vista.zoom < ZOOM_DO_TEXTO && !self.destaques.violacoes.lista().is_empty() {
+                for no in self.diagrama.nos_em(visivel) {
+                    self.marcas_das_violacoes(no, window);
+                }
             }
             if self.destaques.resultados.alvos().is_empty() {
                 return;
@@ -108,9 +131,9 @@ impl Desenho<'_> {
             if quantos == 0 || linha.baixo() < visivel.y {
                 continue;
             }
-            let fonte = Font { weight: FontWeight::BOLD, ..font(FAMILIA) };
-            let cor = self.cores.fundo_do_no;
-            let texto = self.formar(quantos.to_string(), FONTE_DA_ETIQUETA, cor, fonte, window);
+            let mut tinta = Tinta::nova(self.cores.fundo_do_no, false);
+            tinta.fonte.weight = FontWeight::BOLD;
+            let texto = self.formar(quantos.to_string(), FONTE_DA_ETIQUETA, tinta, window);
             let origem = self.ponto((
                 linha.direita() + MARGEM_DA_ETIQUETA,
                 linha.y + (ALTURA_DA_LINHA - ALTURA_DA_ETIQUETA) / 2.,
@@ -122,6 +145,43 @@ impl Desenho<'_> {
             let origem = origem + point(margem, px(0.));
             let _ = texto.paint(origem, altura, TextAlign::Left, None, window, cx);
         }
+    }
+
+    /// De longe, sem o texto, marca só onde estão as Violações.
+    fn marcas_das_violacoes(&self, no: usize, window: &mut Window) {
+        for campo in self.diagrama.projecao().nos()[no].campos.clone() {
+            if self.violacao_do_campo(campo) != (false, false) {
+                let Retangulo { x, y, largura, altura } = self.diagrama.linha_do_campo(no, campo);
+                // Só o começo da linha, para o Nó continuar à vista.
+                let mut marca = self.caixa(x, y, largura / 4., altura);
+                marca.size = marca.size.max(&size(MENOR_MARCA, MENOR_MARCA));
+                window.paint_quad(fill(marca, self.cores.violacao));
+            }
+        }
+    }
+
+    /// O Nó do item não cumpre o schema.
+    fn no_violado(&self, item: usize) -> bool {
+        self.destaques.violacoes.do_item(item).iter().any(|violacao| !violacao.na_chave)
+    }
+
+    /// Se a chave e o valor do Campo não cumprem o schema. O que ele esconde conta no valor.
+    fn violacao_do_campo(&self, campo: usize) -> (bool, bool) {
+        let violacoes = &self.destaques.violacoes;
+        if violacoes.lista().is_empty() {
+            return (false, false);
+        }
+        let projecao = self.diagrama.projecao();
+        let dados = &projecao.campos()[campo];
+        let escondidos = projecao.escondidos(campo);
+        let mut valor = escondidos.into_iter().any(|itens| !violacoes.em(itens).is_empty());
+        let Linha::Valor { item, .. } = dados.linha else { return (false, valor) };
+        let chave = violacoes.do_item(item).iter().any(|violacao| violacao.na_chave);
+        // O objeto que tem um Nó é marcado nele.
+        let com_no = projecao.conteudo().item(item).tipo == Tipo::Objeto
+            && projecao.nos()[dados.filhos.clone()].iter().any(|no| no.item == Some(item));
+        valor |= !com_no && self.no_violado(item);
+        (chave, valor)
     }
 
     /// De longe, sem o texto, marca só onde estão os resultados.
@@ -203,6 +263,8 @@ impl Desenho<'_> {
         };
         window.paint_quad(quad(limites, raio, fundo, px(0.), transparent_black(), borda));
         let com_texto = self.vista.zoom >= ZOOM_DO_TEXTO;
+        let violado =
+            dados.tipo != TipoDeNo::Mais && dados.item.is_some_and(|item| self.no_violado(item));
         // O texto de fontes substitutas pode ser mais largo que o previsto.
         window.with_content_mask(Some(ContentMask { bounds: limites }), |window| {
             if dados.tipo != TipoDeNo::Mais {
@@ -219,9 +281,9 @@ impl Desenho<'_> {
                 window.paint_quad(fill(cabecalho, cor).corner_radii(cantos));
                 if com_texto && let Some(nome) = self.diagrama.cabecalho(no) {
                     let topo = y + (ALTURA_DO_CABECALHO - ALTURA_DA_LINHA) / 2.;
-                    let negrito = Font { weight: FontWeight::BOLD, ..font(FAMILIA) };
-                    let cor = cores.texto_do_cabecalho;
-                    self.texto(nome, (x + MARGEM, topo), cor, negrito, window, cx);
+                    let mut tinta = Tinta::nova(cores.texto_do_cabecalho, violado);
+                    tinta.fonte.weight = FontWeight::BOLD;
+                    self.texto(nome, (x + MARGEM, topo), tinta, window, cx);
                 }
             }
             if com_texto {
@@ -236,6 +298,8 @@ impl Desenho<'_> {
             (px(2.), cores.destaque)
         } else if achado && dados.tipo != TipoDeNo::Mais {
             (px(2.), cores.achado)
+        } else if violado {
+            (px(2.), cores.violacao)
         } else {
             (px(1.), cor_da_borda)
         };
@@ -297,10 +361,11 @@ impl Desenho<'_> {
             let recolhido = self.diagrama.projecao().campos()[campo].recolhido;
             self.botao(botao, recolhido, window);
         }
+        let (chave_violada, valor_violado) = self.violacao_do_campo(campo);
         let inicio = self.diagrama.caixa(no).x + MARGEM;
         let mut x = inicio;
         if let Some(chave) = exibido.chave {
-            self.texto(chave, (inicio, y), cores.chave, font(FAMILIA), window, cx);
+            self.texto(chave, (inicio, y), Tinta::nova(cores.chave, chave_violada), window, cx);
             x = self.diagrama.x_dos_valores(no);
         }
         if let Some([r, g, b, a]) = exibido.amostra {
@@ -316,7 +381,7 @@ impl Desenho<'_> {
             x += Diagrama::recuo_da_amostra();
         }
         for linha in exibido.valor {
-            self.texto(linha, (x, y), cor, font(FAMILIA), window, cx);
+            self.texto(linha, (x, y), Tinta::nova(cor, valor_violado), window, cx);
             y += ALTURA_DA_LINHA;
         }
     }
@@ -351,31 +416,28 @@ impl Desenho<'_> {
         &self,
         texto: String,
         origem: (f64, f64),
-        cor: Hsla,
-        fonte: Font,
+        tinta: Tinta,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let linha = self.formar(texto, FONTE, cor, fonte, window);
+        let linha = self.formar(texto, FONTE, tinta, window);
         let altura = self.medida(ALTURA_DA_LINHA);
         // Uma linha que não pôde ser desenhada não impede as demais.
         let _ = linha.paint(self.ponto(origem), altura, TextAlign::Left, None, window, cx);
     }
 
-    fn formar(
-        &self,
-        texto: String,
-        tamanho: f64,
-        cor: Hsla,
-        fonte: Font,
-        window: &Window,
-    ) -> ShapedLine {
+    fn formar(&self, texto: String, tamanho: f64, tinta: Tinta, window: &Window) -> ShapedLine {
+        let Tinta { cor, fonte, violado } = tinta;
         let trecho = TextRun {
             len: texto.len(),
             font: fonte,
             color: cor,
             background_color: None,
-            underline: None,
+            underline: violado.then(|| UnderlineStyle {
+                color: Some(self.cores.violacao),
+                thickness: self.medida(1.).max(px(1.)),
+                wavy: true,
+            }),
             strikethrough: None,
         };
         window.text_system().shape_line(texto.into(), self.medida(tamanho), &[trecho], None)

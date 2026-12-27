@@ -1,5 +1,5 @@
 //! Dados do aplicativo no perfil do usuário: preferências, recentes, escolhas da
-//! exportação, chaves ocultas, arranjo das Visões, sessão, Rascunhos e log.
+//! exportação, chaves ocultas, arranjo das Visões, schemas associados, sessão, Rascunhos e log.
 //!
 //! As pastas entram por parâmetro. Todas são criadas na primeira gravação.
 
@@ -18,7 +18,8 @@ use std::{
 
 pub use exportacao::EscolhasDaExportacao;
 pub use por_arquivo::{
-    ARQUIVOS_LEMBRADOS, Arranjo, ArranjosPorArquivo, Lembrado, OcultosPorArquivo, PorArquivo,
+    ARQUIVOS_LEMBRADOS, Arranjo, ArranjosPorArquivo, Associacao, EsquemasPorArquivo, Lembrado,
+    OcultosPorArquivo, PorArquivo,
 };
 pub use preferencias::{Leitura, Preferencias, TAMANHOS_DA_LETRA, Tema};
 pub use registro::{Ocorrencia, Registro, TAMANHO_DO_REGISTRO};

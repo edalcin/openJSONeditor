@@ -12,24 +12,27 @@ Três ferramentas: validar, gerar schema e resolver `$ref`. Nenhuma acessa a red
 ## Associação
 
 - O schema é um arquivo no disco ou uma aba aberta, inclusive não salva. Para usar um schema colado, cola-se em uma aba nova.
-- A associação (caminho do **Documento** e caminho do schema) fica no perfil. Não se guarda cópia do schema.
+- O schema é escolhido pelo botão à direita na barra de estado, que mostra o nome do schema em uso, ou por "JSON Schema" no menu principal: um arquivo, ou uma das abas abertas. O mesmo menu abre o schema, liga ou desliga a validação e remove a associação. Escolher um schema liga a validação.
+- A associação (caminho do **Documento** e caminho do schema) fica no perfil. Não se guarda cópia do schema. Uma aba sem arquivo usada como schema é lembrada na sessão e, depois de salva, vale o arquivo dela.
 - **`$schema` do Documento** com caminho local (relativo ao Documento ou `file://`) associa sozinho quando não há associação manual, que prevalece. Com URL `https`, há só uma indicação discreta de schema remoto não carregado, sem **Violação**.
-- **Versões:** drafts 4, 6, 7, 2019-09 e 2020-12, escolhidos pelo `$schema` do próprio schema. Sem declaração, vale 2020-12.
+- **Versões:** drafts 4, 6, 7, 2019-09 e 2020-12, escolhidos pelo `$schema` do próprio schema. Sem declaração, vale 2020-12. Uma versão desconhecida também vale como 2020-12, com um **Aviso**.
+- Uma mudança no schema, na aba dele ou por outro programa, revalida o Documento.
 
 ## `$ref`
 
-- Local: resolvido em relação ao arquivo do schema, em qualquer pasta. Se o arquivo estiver aberto em uma aba, vale o texto da aba, mesmo não salvo.
-- Remoto (`https`): não é carregado e gera um **Aviso**.
+- Local: resolvido em relação ao arquivo do schema, em qualquer pasta. Se o arquivo estiver aberto em uma aba, vale o texto da aba, mesmo não salvo. Se o schema tem um `$id` `https`, uma referência relativa a ele é procurada na pasta do arquivo.
+- Remoto (`https`): não é carregado e gera um **Aviso**. O que depende dele não é validado.
 
 ## Validação
 
 - Sempre em segundo plano, sem bloquear a edição. Quando ela roda: [Metas de desempenho](./qualidade-e-aceite.md#metas-de-desempenho).
-- **No Texto:** sublinhado no trecho do valor, com dica no idioma da interface.
-- **No Diagrama:** marca só o **Campo** afetado; em `required`, marca o **Nó**. Se o alvo estiver recolhido, marca o Campo visível que o recolhe.
-- **Na Árvore e na Tabela:** marca a linha ou a célula.
-- **Na barra:** indicador com contagem e lista clicável que leva ao local.
+- **No Texto:** sublinhado no trecho do valor, com dica no idioma da interface. Em um objeto ou array, só na abertura. Uma chave não aceita é sublinhada nela mesma.
+- **No Diagrama:** marca só o **Campo** afetado; em `required`, marca o **Nó**. Se o alvo estiver recolhido, marca o Campo visível que o recolhe. De longe, sem o texto, marca o começo da linha.
+- **Na Árvore e na Tabela:** marca a linha ou a célula. Um ramo recolhido e uma célula com objeto ou array também respondem pelo que contêm. Um objeto da Tabela é marcado no número da linha.
+- **Na barra:** indicador com contagem e lista clicável que leva ao local. A lista abre acima da barra, com os Avisos do schema antes das Violações. Nela, as setas passam pelas linhas, levando a Seleção junto, `Enter` vai ao local e `Esc` fecha.
+- **Limites:** até 1000 Violações são mostradas, e o indicador diz que há mais. Com mais de 512 níveis, o Documento não é validado, e o indicador informa isso.
 - **Com Erro:** entra em pausa. O **Texto** fica sem sublinhados, o Diagrama congelado mantém suas marcas e o indicador mostra "em pausa".
-- **Schema ausente, com Erro ou inválido:** o indicador mostra o problema e leva ao schema, e o Documento fica sem marcas.
+- **Schema ausente, com Erro ou inválido:** o indicador mostra o problema e leva ao trecho dele no schema, e o Documento fica sem marcas.
 - Pode ser desligada por Documento. O perfil lembra disso e mantém a associação.
 
 ## Gerar schema

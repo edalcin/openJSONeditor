@@ -329,8 +329,8 @@ configuracoes:
     pt-BR: "Limpar os dados locais?"
     en: "Clear local data?"
   limpar_explicacao:
-    pt-BR: "Apaga os arquivos recentes, as escolhas da exportação, os Campos ocultos de cada arquivo, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
-    en: "Erases recent files, export choices, the hidden fields of each file, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
+    pt-BR: "Apaga os arquivos recentes, as escolhas da exportação, os Campos ocultos e o schema de cada arquivo, a sessão de abas, os Rascunhos e o registro de falhas. As alterações não salvas que estão abertas deixam de ser recuperáveis após uma falha, até a próxima edição. As preferências ficam."
+    en: "Erases recent files, export choices, the hidden fields and schema of each file, the tab session, drafts and the failure log. Unsaved changes in open tabs cannot be recovered after a crash until the next edit. Preferences are kept."
   limpar_confirma:
     pt-BR: "Limpar"
     en: "Clear"
@@ -1078,3 +1078,227 @@ tabela:
   dicas_da_repetida:
     pt-BR: "O objeto não repete essa chave · Setas passam às vizinhas · Insert insere linha · Esc sobe"
     en: "The object does not repeat this key · Arrows move · Insert adds a row · Esc goes up"
+esquema:
+  nome:
+    pt-BR: "JSON Schema"
+    en: "JSON Schema"
+  em_uso:
+    pt-BR: "Schema: %{nome}"
+    en: "Schema: %{nome}"
+  escolher:
+    pt-BR: "Escolher o schema deste Documento"
+    en: "Choose the schema for this document"
+  escolher_arquivo:
+    pt-BR: "Escolher arquivo…"
+    en: "Choose file…"
+  usar_aba:
+    pt-BR: "Usar uma aba aberta"
+    en: "Use an open tab"
+  abrir:
+    pt-BR: "Abrir o schema"
+    en: "Open the schema"
+  validar:
+    pt-BR: "Validar com o schema"
+    en: "Validate with the schema"
+  remover:
+    pt-BR: "Remover a associação"
+    en: "Remove the association"
+  remoto:
+    pt-BR: "Schema remoto não carregado"
+    en: "Remote schema not loaded"
+  remoto_dica:
+    pt-BR: "O Documento declara %{url}, mas o aplicativo não acessa a rede. Escolha um arquivo para validar."
+    en: "The document declares %{url}, but the app does not use the network. Choose a file to validate."
+  desligada:
+    pt-BR: "Validação desligada"
+    en: "Validation off"
+  desligada_dica:
+    pt-BR: "Ligue em “Validar com o schema”, no menu do schema"
+    en: "Turn it on with “Validate with the schema” in the schema menu"
+  pausada:
+    pt-BR: "Validação em pausa"
+    en: "Validation paused"
+  pausada_dica:
+    pt-BR: "O Documento tem Erro. A validação volta quando ele for corrigido."
+    en: "The document has an error. Validation resumes once it is fixed."
+  validando:
+    pt-BR: "Validando…"
+    en: "Validating…"
+  sem_violacoes:
+    pt-BR: "Sem Violações"
+    en: "No violations"
+  uma_violacao:
+    pt-BR: "1 Violação"
+    en: "1 violation"
+  violacoes:
+    pt-BR: "%{quantas} Violações"
+    en: "%{quantas} violations"
+  mais_violacoes:
+    pt-BR: "Mais de %{quantas} Violações"
+    en: "More than %{quantas} violations"
+  e_um_aviso:
+    pt-BR: " e 1 Aviso"
+    en: " and 1 warning"
+  e_avisos:
+    pt-BR: " e %{quantos} Avisos"
+    en: " and %{quantos} warnings"
+  mostrar_lista:
+    pt-BR: "Mostrar ou fechar a lista"
+    en: "Show or close the list"
+  ir_ao_problema:
+    pt-BR: "%{problema} Clique para ir até o schema."
+    en: "%{problema} Click to go to the schema."
+  problema:
+    pt-BR: "Schema %{nome}: %{motivo}"
+    en: "Schema %{nome}: %{motivo}"
+  aba_fechada:
+    pt-BR: "a aba foi fechada"
+    en: "the tab was closed"
+  vazio:
+    pt-BR: "está vazio"
+    en: "it is empty"
+  profundo:
+    pt-BR: "tem níveis demais de objetos e arrays"
+    en: "it has too many levels of objects and arrays"
+  invalido:
+    pt-BR: "não segue as regras do JSON Schema. %{regra}"
+    en: "it does not follow the JSON Schema rules. %{regra}"
+  referencia_invalida:
+    pt-BR: "a referência “%{referencia}” não é válida"
+    en: "the reference “%{referencia}” is not valid"
+  referencia_inacessivel:
+    pt-BR: "a referência “%{referencia}” não abriu. %{motivo}"
+    en: "the reference “%{referencia}” could not be opened. %{motivo}"
+  referencia_sem_pasta:
+    pt-BR: "salve o schema para usar a referência “%{referencia}”"
+    en: "save the schema to use the reference “%{referencia}”"
+  referencia_sem_alvo:
+    pt-BR: "a referência “%{referencia}” aponta para algo que não existe"
+    en: "the reference “%{referencia}” points to something that does not exist"
+  interno:
+    pt-BR: "A validação falhou"
+    en: "Validation failed"
+  documento_profundo:
+    pt-BR: "O Documento tem níveis demais para ser validado"
+    en: "The document has too many levels to be validated"
+  referencia_remota:
+    pt-BR: "Referência remota não carregada: %{url}. O que depende dela não é validado."
+    en: "Remote reference not loaded: %{url}. What depends on it is not validated."
+  versao_desconhecida:
+    pt-BR: "Versão de JSON Schema desconhecida: %{url}. Vale a 2020-12."
+    en: "Unknown JSON Schema version: %{url}. Using 2020-12."
+violacao:
+  lista:
+    pt-BR: "Violações"
+    en: "Violations"
+  lista_vazia:
+    pt-BR: "Nenhuma Violação"
+    en: "No violations"
+  fechar_lista:
+    pt-BR: "Fechar a lista"
+    en: "Close the list"
+  lugar:
+    pt-BR: "Linha %{linha}, %{caminho}"
+    en: "Line %{linha}, %{caminho}"
+  no_nome:
+    pt-BR: "%{nome}. Violação: %{violacoes}"
+    en: "%{nome}. Violation: %{violacoes}"
+  ou:
+    pt-BR: " ou "
+    en: " or "
+  inteiro:
+    pt-BR: "número inteiro"
+    en: "integer"
+  tipo:
+    pt-BR: "O tipo deve ser %{tipos}."
+    en: "The type must be %{tipos}."
+  obrigatorio:
+    pt-BR: "Falta a chave obrigatória “%{chave}”."
+    en: "The required key “%{chave}” is missing."
+  chave_nao_aceita:
+    pt-BR: "O schema não aceita esta chave."
+    en: "The schema does not allow this key."
+  nome_da_chave:
+    pt-BR: "O nome da chave não é aceito. %{regra}"
+    en: "The key name is not allowed. %{regra}"
+  item_nao_aceito:
+    pt-BR: "O schema não aceita todos os itens deste array."
+    en: "The schema does not allow all the items of this array."
+  itens_demais:
+    pt-BR: "O schema só aceita os primeiros itens deste array: %{maximo}."
+    en: "The schema only allows the first items of this array: %{maximo}."
+  opcoes:
+    pt-BR: "O valor deve ser um destes: %{opcoes}."
+    en: "The value must be one of: %{opcoes}."
+  constante:
+    pt-BR: "O valor deve ser %{valor}."
+    en: "The value must be %{valor}."
+  minimo:
+    pt-BR: "O valor mínimo é %{limite}."
+    en: "The minimum value is %{limite}."
+  maximo:
+    pt-BR: "O valor máximo é %{limite}."
+    en: "The maximum value is %{limite}."
+  maior_que:
+    pt-BR: "O valor deve ser maior que %{limite}."
+    en: "The value must be greater than %{limite}."
+  menor_que:
+    pt-BR: "O valor deve ser menor que %{limite}."
+    en: "The value must be less than %{limite}."
+  multiplo_de:
+    pt-BR: "O valor deve ser múltiplo de %{valor}."
+    en: "The value must be a multiple of %{valor}."
+  minimo_de_caracteres:
+    pt-BR: "Número mínimo de caracteres: %{limite}."
+    en: "Minimum number of characters: %{limite}."
+  maximo_de_caracteres:
+    pt-BR: "Número máximo de caracteres: %{limite}."
+    en: "Maximum number of characters: %{limite}."
+  minimo_de_itens:
+    pt-BR: "Número mínimo de itens: %{limite}."
+    en: "Minimum number of items: %{limite}."
+  maximo_de_itens:
+    pt-BR: "Número máximo de itens: %{limite}."
+    en: "Maximum number of items: %{limite}."
+  minimo_de_chaves:
+    pt-BR: "Número mínimo de chaves: %{limite}."
+    en: "Minimum number of keys: %{limite}."
+  maximo_de_chaves:
+    pt-BR: "Número máximo de chaves: %{limite}."
+    en: "Maximum number of keys: %{limite}."
+  minimo_de_correspondentes:
+    pt-BR: "Número mínimo de itens que cumprem “contains”: %{limite}."
+    en: "Minimum number of items matching “contains”: %{limite}."
+  maximo_de_correspondentes:
+    pt-BR: "Número máximo de itens que cumprem “contains”: %{limite}."
+    en: "Maximum number of items matching “contains”: %{limite}."
+  itens_repetidos:
+    pt-BR: "O array tem itens repetidos."
+    en: "The array has repeated items."
+  formato:
+    pt-BR: "O valor não está no formato “%{formato}”."
+    en: "The value is not in the “%{formato}” format."
+  padrao:
+    pt-BR: "O valor não corresponde à expressão %{padrao}"
+    en: "The value does not match the expression %{padrao}"
+  padrao_complexo:
+    pt-BR: "A expressão do schema é complexa demais para conferir este valor."
+    en: "The expression in the schema is too complex to check this value."
+  conteudo:
+    pt-BR: "O conteúdo do texto não é %{formato} válido."
+    en: "The content of the string is not valid %{formato}."
+  nenhuma_alternativa:
+    pt-BR: "O valor não cumpre nenhuma das alternativas do schema."
+    en: "The value matches none of the alternatives in the schema."
+  mais_de_uma_alternativa:
+    pt-BR: "O valor cumpre mais de uma alternativa do schema, e só uma é aceita."
+    en: "The value matches more than one alternative in the schema, and only one is allowed."
+  excluido:
+    pt-BR: "O schema exclui este valor."
+    en: "The schema excludes this value."
+  proibido:
+    pt-BR: "O schema não aceita nenhum valor aqui."
+    en: "The schema allows no value here."
+  outra:
+    pt-BR: "%{mensagem}"
+    en: "%{mensagem}"

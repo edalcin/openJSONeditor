@@ -6,7 +6,7 @@ use super::{
     busca::TOPO,
     diagrama::Revelar,
     edicao::{CHAVE_MOSTRADA, Parte},
-    selecao::nome_do_tipo,
+    selecao::{com_violacoes, nome_do_tipo},
 };
 use crate::{documento::DiagramaTrocado, tema::CoresDoDiagrama};
 use gpui_kit::{
@@ -506,13 +506,24 @@ impl Visoes {
                     }),
                 )
         });
+        let violacoes = documento.violacoes().cloned().unwrap_or_default();
+        let do_item = violacoes.do_item(item);
+        let chave_violada = do_item.iter().any(|violacao| violacao.na_chave);
+        // Um ramo recolhido também responde pelo que contém.
+        let valor_violado = do_item.iter().any(|violacao| !violacao.na_chave)
+            || recolhido == Some(true)
+                && !violacoes.em(conteudo.estrutura().dentro(item)).is_empty();
+        let sublinhar = |parte: Div, violada: bool| {
+            parte.when(violada, |parte| com_sublinhado(parte, cores.violacao))
+        };
         let descricao = t!("arvore.item", nome = nome, valor = valor, tipo = nome_do_tipo(tipo));
+        let descricao = com_violacoes(descricao.into(), do_item);
         // O que está expandido já mostra o que contém.
         let valor = (recolhido != Some(false)).then_some(valor);
         let linha = div()
             .id(("linha", item))
             .role(Role::TreeItem)
-            .aria_label(descricao.to_string())
+            .aria_label(descricao)
             .aria_level(nivel + 1)
             .aria_selected(selecionado)
             .when_some(recolhido, |linha, recolhido| linha.aria_expanded(!recolhido))
@@ -533,14 +544,17 @@ impl Visoes {
                 linha.child(faixa.w(px(FAIXA_DO_ACHADO as f32)).bg(cores.achado))
             })
             .children(botao)
-            .child(
+            .child(sublinhar(
                 div()
                     .flex_none()
                     .text_color(if com_chave { cores.chave } else { cores.esmaecido })
                     .child(nome + ":"),
-            )
+                // O valor de um ramo expandido não aparece.
+                chave_violada || (valor_violado && valor.is_none()),
+            ))
             .children(valor.map(|valor| {
-                div().pl(px(COLUNA as f32)).min_w_0().truncate().text_color(cor).child(valor)
+                let valor = div().min_w_0().truncate().text_color(cor).child(valor);
+                div().pl(px(COLUNA as f32)).min_w_0().flex().child(sublinhar(valor, valor_violado))
             }))
             .when(escondidos > 0, |linha| {
                 linha.child(
@@ -683,4 +697,9 @@ impl Visoes {
         self.mostrar_na_arvore(cx);
         self.mostrar_na_tabela(cx);
     }
+}
+
+/// Marca o que não cumpre o schema, sem depender só da cor.
+pub(super) fn com_sublinhado(parte: Div, cor: Hsla) -> Div {
+    parte.underline().text_decoration_1().text_decoration_wavy().text_decoration_color(cor)
 }

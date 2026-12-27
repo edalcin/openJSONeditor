@@ -1,28 +1,179 @@
-//! Barra de estado: o Erro ou os Avisos do Documento, com um botão que leva até eles.
+//! Barra de estado: o Erro ou os Avisos do Documento, com um botão que leva até eles, e a validação
+//! com o schema.
 
-use crate::documento::Documento;
+use crate::{
+    documento::Documento,
+    validacao::{Pedido, Situacao, Validacao, abertos},
+    violacoes::{explicar_problema, nome_da_origem},
+};
 use gpui_kit::{
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
         live_region::LiveRegion,
+        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         status_bar::StatusBar,
+        tooltip::Tooltip,
     },
     *,
 };
-use openjsoneditor_core::analise::{Erro, TipoDeAviso, TipoDeErro};
+use openjsoneditor_core::{
+    analise::{Erro, TipoDeAviso, TipoDeErro},
+    esquema::FalhaAoValidar,
+};
 use rust_i18n::t;
+
+/// Quanto do nome do schema aparece, em caracteres.
+const NOME_DO_ESQUEMA: usize = 24;
 
 pub struct BarraDeEstado {
     documento: Entity<Documento>,
-    _mudancas: Subscription,
+    validacao: Entity<Validacao>,
+    _mudancas: [Subscription; 2],
 }
 
 impl BarraDeEstado {
-    pub fn nova(documento: Entity<Documento>, cx: &mut Context<Self>) -> Self {
-        let mudancas = cx.observe(&documento, |_, _, cx| cx.notify());
-        Self { documento, _mudancas: mudancas }
+    pub fn nova(
+        documento: Entity<Documento>,
+        validacao: Entity<Validacao>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mudancas = [
+            cx.observe(&documento, |_, _, cx| cx.notify()),
+            cx.observe(&validacao, |_, _, cx| cx.notify()),
+        ];
+        Self { documento, validacao, _mudancas: mudancas }
+    }
+
+    /// O resultado da validação. Ausente sem schema.
+    fn indicador(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let tema = cx.theme();
+        let icone = |icone, cor| Some(Icon::new(icone).text_color(cor));
+        let discreto = |icone| Some(Icon::new(icone).text_color(tema.muted_foreground));
+        let (icone, mensagem, dica, pedido): (_, SharedString, SharedString, _) =
+            match self.validacao.read(cx).situacao(cx) {
+                Situacao::SemEsquema => return None,
+                Situacao::Remoto(url) => (
+                    discreto(IconName::Info),
+                    t!("esquema.remoto").into(),
+                    t!("esquema.remoto_dica", url = url).into(),
+                    None,
+                ),
+                Situacao::Desligada => (
+                    discreto(IconName::Ban),
+                    t!("esquema.desligada").into(),
+                    t!("esquema.desligada_dica").into(),
+                    None,
+                ),
+                Situacao::Problema(problema) => {
+                    // A dica repete o problema, que pode não caber na barra.
+                    let explicacao = explicar_problema(&problema);
+                    let dica = t!("esquema.ir_ao_problema", problema = explicacao).into();
+                    let pedido = Pedido::AbrirEsquema(problema.origem, problema.trecho);
+                    let icone = icone(IconName::TriangleAlert, tema.warning);
+                    (icone, explicacao.into(), dica, Some(pedido))
+                }
+                Situacao::Falha(FalhaAoValidar::Profundo) => (
+                    icone(IconName::TriangleAlert, tema.warning),
+                    t!("esquema.documento_profundo").into(),
+                    t!("esquema.documento_profundo").into(),
+                    None,
+                ),
+                Situacao::Falha(_) => (
+                    icone(IconName::TriangleAlert, tema.warning),
+                    t!("esquema.interno").into(),
+                    t!("esquema.interno").into(),
+                    None,
+                ),
+                Situacao::Pausada => (
+                    discreto(IconName::Pause),
+                    t!("esquema.pausada").into(),
+                    t!("esquema.pausada_dica").into(),
+                    Some(Pedido::AlternarLista),
+                ),
+                Situacao::Validando => (
+                    discreto(IconName::LoaderCircle),
+                    t!("esquema.validando").into(),
+                    t!("esquema.validando").into(),
+                    None,
+                ),
+                Situacao::Pronta { violacoes, mais, avisos } => {
+                    let mut mensagem = match violacoes {
+                        0 => t!("esquema.sem_violacoes"),
+                        1 => t!("esquema.uma_violacao"),
+                        _ if mais => t!("esquema.mais_violacoes", quantas = violacoes),
+                        _ => t!("esquema.violacoes", quantas = violacoes),
+                    }
+                    .to_string();
+                    match avisos {
+                        0 => {}
+                        1 => mensagem += &t!("esquema.e_um_aviso"),
+                        _ => mensagem += &t!("esquema.e_avisos", quantos = avisos),
+                    }
+                    let icone = match (violacoes, avisos) {
+                        (0, 0) => icone(IconName::CircleCheck, tema.success),
+                        (0, _) => icone(IconName::TriangleAlert, tema.warning),
+                        _ => icone(IconName::CircleX, tema.danger),
+                    };
+                    let dica = t!("esquema.mostrar_lista").into();
+                    (icone, mensagem.into(), dica, Some(Pedido::AlternarLista))
+                }
+            };
+        let anuncio = LiveRegion::new("anuncio-da-validacao", mensagem.clone());
+        let anuncio = anuncio.absolute().size_0().overflow_hidden();
+        let conteudo = match pedido {
+            Some(pedido) => {
+                let validacao = self.validacao.clone();
+                let botao = Button::new("validacao")
+                    .ghost()
+                    .xsmall()
+                    .icon(icone.unwrap_or_default())
+                    .label(mensagem)
+                    .tooltip(dica)
+                    .on_click(move |_, _, cx| {
+                        validacao.update(cx, |_, cx| cx.emit(pedido.clone()));
+                    });
+                botao.into_any_element()
+            }
+            None => div()
+                .id("validacao")
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1()
+                .children(icone.map(|icone| icone.xsmall()))
+                .child(mensagem)
+                .tooltip(move |window, cx| Tooltip::new(dica.clone()).build(window, cx))
+                .into_any_element(),
+        };
+        Some(div().flex().min_w_0().child(conteudo).child(anuncio))
+    }
+
+    /// Escolhe o schema e liga ou desliga a validação.
+    fn botao_do_esquema(&self, cx: &App) -> impl IntoElement + use<> {
+        let validacao = self.validacao.clone();
+        let nome: SharedString = match validacao.read(cx).origem(cx) {
+            Some(origem) => {
+                let nome = nome_da_origem(&origem);
+                let mut curto: String = nome.chars().take(NOME_DO_ESQUEMA).collect();
+                if curto.len() < nome.len() {
+                    curto.push('…');
+                }
+                t!("esquema.em_uso", nome = curto).into()
+            }
+            None => t!("esquema.nome").into(),
+        };
+        Button::new("schema")
+            .ghost()
+            .xsmall()
+            .label(nome)
+            .tooltip(t!("esquema.escolher"))
+            // Quem abre é o `dropdown_menu`. Isto só declara a ação ao leitor de tela.
+            .on_click(|_, _, _| {})
+            .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, cx| {
+                menu_do_esquema(menu, &validacao, cx)
+            })
     }
 
     fn botao_do_erro(&self, mensagem: SharedString, erro: Erro, cx: &App) -> AnyElement {
@@ -104,7 +255,10 @@ impl Render for BarraDeEstado {
         };
         // O botão não anuncia as próprias mudanças. A região as anuncia, sem aparecer.
         let anuncio = LiveRegion::new("anuncio", mensagem.clone());
-        let barra = StatusBar::new().h(px(28.));
+        let barra = StatusBar::new()
+            .h(px(28.))
+            .children(self.indicador(cx))
+            .right(self.botao_do_esquema(cx));
         match conteudo {
             Some(botao) => {
                 let com_correcao = documento.erro().is_some_and(|erro| erro.correcao.is_some());
@@ -117,7 +271,54 @@ impl Render for BarraDeEstado {
     }
 }
 
-fn motivo_do_erro(tipo: TipoDeErro) -> SharedString {
+/// Itens para escolher o schema do Documento, na barra de estado e no menu principal.
+pub fn menu_do_esquema(
+    menu: PopupMenu,
+    validacao: &Entity<Validacao>,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let atual = validacao.read(cx);
+    let item = |nome: SharedString, acao: fn(&mut Validacao, &mut Context<Validacao>)| {
+        let validacao = validacao.clone();
+        PopupMenuItem::new(nome).on_click(move |_, _, cx| validacao.update(cx, acao))
+    };
+    let mut menu = menu
+        .accessibility_label(t!("esquema.nome"))
+        .item(item(t!("esquema.escolher_arquivo").into(), |_, cx| {
+            cx.emit(Pedido::EscolherArquivo)
+        }));
+    let outros = abertos(cx).into_iter().filter(|aberto| aberto != atual.documento());
+    let outros: Vec<_> = outros.collect();
+    if !outros.is_empty() {
+        menu = menu.separator().label(t!("esquema.usar_aba"));
+    }
+    for aberto in outros {
+        let nome = aberto.read(cx).nome();
+        let em_uso = atual.usa(&aberto, cx);
+        let validacao = validacao.clone();
+        menu = menu.item(PopupMenuItem::new(nome).checked(em_uso).on_click(move |_, _, cx| {
+            validacao.update(cx, |validacao, cx| validacao.escolher_aba(&aberto, cx));
+        }));
+    }
+    let origem = atual.origem(cx);
+    let tem = origem.is_some();
+    let abrir = {
+        let validacao = validacao.clone();
+        PopupMenuItem::new(t!("esquema.abrir")).disabled(!tem).on_click(move |_, _, cx| {
+            if let Some(origem) = origem.clone() {
+                validacao.update(cx, |_, cx| cx.emit(Pedido::AbrirEsquema(origem, None)));
+            }
+        })
+    };
+    let alternar = item(t!("esquema.validar").into(), |validacao, cx| {
+        validacao.ligar(validacao.desligada(), cx);
+    });
+    menu.separator().item(alternar.checked(!atual.desligada())).item(abrir).item(
+        item(t!("esquema.remover").into(), Validacao::desassociar).disabled(!atual.associada()),
+    )
+}
+
+pub fn motivo_do_erro(tipo: TipoDeErro) -> SharedString {
     match tipo {
         TipoDeErro::FaltaValor => t!("erro.falta_valor"),
         TipoDeErro::FaltaChave => t!("erro.falta_chave"),

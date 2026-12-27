@@ -79,11 +79,11 @@ C4Component
 | tabela | lógica pura | Linhas, colunas e células da **Tabela**, o tipo de um valor novo em cada coluna e o array que ela mostra para uma Seleção |
 | chaves | lógica pura | Nomes de chave do Documento, com a contagem, para escolher os **Campos ocultos** |
 | exportação | lógica pura | SVG próprio, e PNG pelo `resvg`, que lê as fontes instaladas no Windows |
-| JSON Schema (marco 2) | lógica pura | **Violações**, geração de schema e `$ref`; o carregador de arquivos entra como parâmetro |
+| JSON Schema | lógica pura | Leitura do schema com seus `$ref`, e **Violações**; o carregador de arquivos entra como parâmetro. No marco 2, também a geração de schema e a resolução de `$ref` |
 | arquivos | mundo externo | Leitura, codificação, gravação segura, comparação com o disco e vigia das pastas |
 | instância | mundo externo | Primeira execução, ou entrega dos caminhos à que já existe |
 | diálogo | mundo externo | "Abrir" do Windows, onde salvar uma imagem e a pasta Documentos |
-| perfil | mundo externo | Preferências, recentes, escolhas da exportação, Campos ocultos e arranjo das Visões por arquivo, sessão, **Rascunhos** e log. Confere e edita o arquivo de preferências pela **análise** e pela **edição** |
+| perfil | mundo externo | Preferências, recentes, escolhas da exportação, Campos ocultos, arranjo das Visões e schema por arquivo, sessão, **Rascunhos** e log. Confere e edita o arquivo de preferências pela **análise** e pela **edição** |
 | atualização | mundo externo | Consulta, download, SHA-256 e `msiexec` |
 | idioma | mundo externo | Idioma de exibição do Windows e a tradução que ele escolhe |
 
@@ -161,4 +161,4 @@ sequenceDiagram
 - Os testes automáticos ficam na `core` e rodam a cada push: exemplos escolhidos, JSONTestSuite e testes de propriedade.
 - A `app` não tem testes automáticos. O ciclo completo de desfazer é conferido com o aplicativo em execução, no início da implementação e antes de cada versão.
 - Não há benchmarks. Os tempos e o limite de memória são metas de projeto, reunidas em [Qualidade e aceite](./especificacao/qualidade-e-aceite.md#metas-de-desempenho).
-- Acima de 5 MB, a validação por JSON Schema (marco 2) roda ao abrir e depois de 1 segundo sem digitar.
+- Acima de 5 MB, a validação por JSON Schema roda ao abrir e depois de 1 segundo sem digitar.

@@ -76,7 +76,7 @@ impl Janela {
     }
 }
 
-pub(super) fn motivo_de_nao_abrir(falha: FalhaAoAbrir) -> SharedString {
+pub fn motivo_de_nao_abrir(falha: FalhaAoAbrir) -> SharedString {
     match falha {
         FalhaAoAbrir::GrandeDemais => t!("arquivo.grande_demais").into(),
         FalhaAoAbrir::OutraCodificacao => t!("arquivo.outra_codificacao").into(),

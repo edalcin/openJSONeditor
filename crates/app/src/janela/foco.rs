@@ -22,11 +22,13 @@ pub(super) enum Area {
     Diagrama,
     Arvore,
     Tabela,
+    /// Lista de Violações.
+    Violacoes,
     /// Barra de estado e andamento da exportação.
     Estado,
 }
 
-const AREAS: [Area; 8] = [
+const AREAS: [Area; 9] = [
     Area::Menu,
     Area::Abas,
     Area::Faixa,
@@ -34,6 +36,7 @@ const AREAS: [Area; 8] = [
     Area::Diagrama,
     Area::Arvore,
     Area::Tabela,
+    Area::Violacoes,
     Area::Estado,
 ];
 
@@ -54,6 +57,7 @@ pub(super) struct Focos {
     das_abas: FocusHandle,
     da_faixa: FocusHandle,
     do_texto: FocusHandle,
+    das_violacoes: FocusHandle,
     do_estado: FocusHandle,
     /// Botão que abre o menu principal.
     pub(super) botao_do_menu: FocusHandle,
@@ -66,6 +70,7 @@ impl Focos {
             das_abas: cx.focus_handle(),
             da_faixa: cx.focus_handle(),
             do_texto: cx.focus_handle(),
+            das_violacoes: cx.focus_handle(),
             do_estado: cx.focus_handle(),
             botao_do_menu: cx.focus_handle(),
         }
@@ -82,6 +87,7 @@ impl Janela {
             Area::Diagrama => self.visoes().read(cx).foco_do_painel(Visao::Diagrama),
             Area::Arvore => self.visoes().read(cx).foco_do_painel(Visao::Arvore),
             Area::Tabela => self.visoes().read(cx).foco_do_painel(Visao::Tabela),
+            Area::Violacoes => &self.focos.das_violacoes,
             Area::Estado => &self.focos.do_estado,
         }
         .clone()
@@ -93,6 +99,14 @@ impl Janela {
         if area == Area::Texto {
             aba.documento.read(cx).texto().clone().update(cx, |texto, cx| texto.focus(window, cx));
             return true;
+        }
+        if area == Area::Violacoes {
+            let lista = aba.violacoes.read(cx);
+            let aberta = lista.aberta();
+            if aberta {
+                aba.violacoes.update(cx, |lista, cx| lista.focar(window, cx));
+            }
+            return aberta;
         }
         let desligado = aba.documento.read(cx).diagrama_desligado().is_some();
         // O aviso de que elas estão desligadas ocupa o lugar do Diagrama.

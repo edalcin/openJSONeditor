@@ -7,6 +7,7 @@ mod atualizacao;
 mod busca_do_texto;
 mod configuracoes;
 mod disco;
+mod esquema;
 mod exportacao;
 mod foco;
 mod pergunta;
@@ -14,6 +15,7 @@ mod sessao;
 mod sobre;
 
 use crate::{
+    barra_de_estado::menu_do_esquema,
     documento::{Documento, NoDisco},
     perfil::{Perfil, gravar_preferencias},
     preferencias::{aplicar_tema, em_uso},
@@ -43,6 +45,7 @@ use gpui_kit::{
     *,
 };
 use openjsoneditor_core::perfil::Leitura;
+pub use pergunta::motivo_de_nao_abrir;
 use rust_i18n::t;
 use sessao::Guardada;
 use std::path::{Path, PathBuf};
@@ -352,6 +355,7 @@ impl Janela {
     fn menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let janela = cx.weak_entity();
         let recentes = self.perfil.recentes().arquivos().to_vec();
+        let validacao = self.abas[self.ativa].validacao.clone();
         Button::new("menu")
             .ghost()
             .small()
@@ -366,8 +370,8 @@ impl Janela {
                 else {
                     return menu;
                 };
-                let (janela, recentes, foco_dos_recentes) =
-                    (janela.clone(), recentes.clone(), foco.clone());
+                let (janela, recentes, validacao, foco_dos_recentes) =
+                    (janela.clone(), recentes.clone(), validacao.clone(), foco.clone());
                 menu.accessibility_label(t!("menu.nome"))
                     .action_context(foco.clone())
                     .menu(t!("menu.nova"), Box::new(Nova))
@@ -399,6 +403,9 @@ impl Janela {
                     .menu(t!("menu.salvar_tudo"), Box::new(SalvarTudo))
                     .separator()
                     .menu(t!("menu.exportar"), Box::new(ExportarImagem))
+                    .submenu(t!("esquema.nome"), window, cx, move |menu, _, cx| {
+                        menu_do_esquema(menu, &validacao, cx)
+                    })
                     .separator()
                     .menu(t!("menu.fechar_aba"), Box::new(FecharAba))
                     .separator()
@@ -603,6 +610,7 @@ impl Render for Janela {
             .child(div().flex_1())
             .child(self.botoes_das_visoes(cx));
         let faixa = self.faixa_do_disco(cx).map(|faixa| div().child(faixa));
+        let lista = aba.violacoes.read(cx).aberta().then(|| div().child(aba.violacoes.clone()));
         let estado = div()
             .flex()
             .child(div().flex_1().min_w_0().child(aba.barra_de_estado.clone()))
@@ -684,6 +692,7 @@ impl Render for Janela {
                         .child(resizable_panel().child(aba.visoes.clone())),
                 ),
             )
+            .children(lista.map(|lista| self.com_foco(Area::Violacoes, lista, window, cx)))
             .child(self.com_foco(Area::Estado, estado, window, cx))
     }
 }

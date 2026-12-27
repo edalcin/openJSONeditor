@@ -6,7 +6,7 @@ description: Estado atual do openJSONeditor e como continuar o trabalho na próx
 
 # Próximos passos
 
-Atualizado em 2026-12-26. O marco 1 foi aceito pelo usuário na versão `0.1.9`, e o marco 2 começou.
+Atualizado em 2026-12-27. O marco 1 foi aceito pelo usuário na versão `0.1.9`, e o marco 2 começou.
 
 ## Onde estamos
 
@@ -31,6 +31,7 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 - ocultar Campos pelo nome da chave: `Dobras` guarda as chaves ocultas, a `projecao` põe a linha "N Campos ocultos" no Nó, e `Alvo::posicao` leva um Campo oculto a essa linha. O painel e o botão estão em `visoes/campos.rs` na `app`, a listagem, em `chaves` na `core`, e a lista por arquivo, em `perfil/por_arquivo.rs`. Em um Documento sem arquivo, ela fica na sessão;
 - as Visões (`visoes.rs` na `app`): uma só entidade, `Visoes`, tem a Seleção, a edição, o menu e a busca, e cada Visão é uma superfície (`visoes/diagrama.rs`, `visoes/arvore.rs` e `visoes/tabela.rs`). `Visoes::em_uso` é a Visão das ações, a última com foco. As linhas da Árvore e da Tabela estão em `arvore` e `tabela` na `core`. Uma célula sem chave não é um item do Documento: a Seleção é o objeto dela, e a coluna fica em `VisaoEmTabela::ausente`. O arranjo por arquivo fica em `perfil/por_arquivo.rs`, que serve a qualquer coisa lembrada por arquivo (`Lembrado`);
 - a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`visoes/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
+- a validação com JSON Schema: `esquema` na `core` lê o schema com todos os `$ref` antes de compilar, sem rede, e devolve as Violações por item. Na `app`, cada aba tem uma `Validacao` (`validacao.rs`), que decide o schema, quando recarregá-lo e quando validar. O resultado fica no `Documento`, de onde o Texto, as Visões e a lista (`violacoes.rs`) o leem. O texto de uma regra nova entra em `explicar`, em `violacoes.rs`. A barra de estado tem o indicador e o menu do schema;
 - o foco por teclado (`janela/foco.rs` na `app`), com as áreas do `F6`, e o contorno da área em foco (`contorno.rs`);
 - a lista de atalhos (`janela/atalhos.rs` na `app`), aberta por `F1`. Um atalho novo entra nela, na [especificação](./especificacao/acessibilidade-e-atalhos.md#atalhos) e no README;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
@@ -44,7 +45,7 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima do marco 2 é a [47](https://github.com/edalcin/openJSONeditor/issues/47), a validação com JSON Schema.
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima do marco 2 é a [48](https://github.com/edalcin/openJSONeditor/issues/48), gerar schema e resolver `$ref`.
 
 Para listar as que estão livres, em ordem:
 
@@ -95,6 +96,8 @@ O protótipo do layout está no branch descartável [`prototype/layout-diagrama`
 - O diálogo do GPUI Kit trata `Enter` antes do botão em foco. `janela::instalar_teclas` anula essa tecla.
 - Trocar o tema do GPUI Kit volta aos tamanhos de letra dele: o do Texto é reaplicado depois.
 - Para testar sem tocar nos dados nem na janela aberta do usuário, trocar `APPDATA` e `LOCALAPPDATA` do processo: a instância única é por pasta de dados locais. Assim, vários cenários rodam em paralelo.
+- O editor do GPUI Kit apaga os sublinhados (`DiagnosticSet`) a cada mudança do Texto: `Documento::sublinhar` os repõe. Ele lê a dica como Markdown.
+- Um cenário de teste que falha deixa o aplicativo aberto, e o executável fica travado: o build falha com "Acesso negado", e os testes seguintes usam o anterior.
 - O GPUI Kit só embute 101 ícones. Um `IconName` fora de `default-icons.txt` compila, mas não aparece.
 - O aplicativo pode ser conferido sem tirar o foco do usuário: `PostMessage` para digitar, UI Automation para ler e clicar, `PrintWindow` para capturar.
 - O gpui só avisa a perda de foco em janela ativa. Para conferir o clique fora de uma edição, enviar antes `WM_NCACTIVATE` e `WM_ACTIVATE` à janela, o que não tira o foco do usuário.

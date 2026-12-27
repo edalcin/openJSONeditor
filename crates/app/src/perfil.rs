@@ -4,8 +4,8 @@ use openjsoneditor_core::{
     arquivo::{self, Motivo, mesmo_caminho},
     dialogo,
     perfil::{
-        ArranjosPorArquivo, EscolhasDaExportacao, Leitura, Ocorrencia, OcultosPorArquivo,
-        Preferencias, Rascunhos, Recentes, Registro, Sessao,
+        ArranjosPorArquivo, EscolhasDaExportacao, EsquemasPorArquivo, Leitura, Ocorrencia,
+        OcultosPorArquivo, Preferencias, Rascunhos, Recentes, Registro, Sessao,
     },
 };
 use std::{
@@ -13,7 +13,8 @@ use std::{
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-/// Recentes, escolhas da exportação, chaves ocultas, arranjo das Visões, sessão, Rascunhos e log.
+/// Recentes, escolhas da exportação, chaves ocultas, arranjo das Visões, schemas associados, sessão,
+/// Rascunhos e log.
 pub fn pasta_local() -> PathBuf {
     pasta_em("LOCALAPPDATA")
 }
@@ -108,6 +109,7 @@ pub struct Perfil {
     exportacao: Arc<Mutex<EscolhasDaExportacao>>,
     ocultos: Arc<Mutex<OcultosPorArquivo>>,
     arranjos: Arc<Mutex<ArranjosPorArquivo>>,
+    esquemas: Arc<Mutex<EsquemasPorArquivo>>,
 }
 
 impl Perfil {
@@ -118,6 +120,7 @@ impl Perfil {
             exportacao: Arc::new(Mutex::new(EscolhasDaExportacao::ler(&local))),
             ocultos: Arc::new(Mutex::new(OcultosPorArquivo::ler(&local))),
             arranjos: Arc::new(Mutex::new(ArranjosPorArquivo::ler(&local))),
+            esquemas: Arc::new(Mutex::new(EsquemasPorArquivo::ler(&local))),
         }
     }
 
@@ -171,6 +174,18 @@ impl Perfil {
         }
     }
 
+    pub fn esquemas(&self) -> MutexGuard<'_, EsquemasPorArquivo> {
+        self.esquemas.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Como [`Self::gravar_recentes`].
+    pub fn gravar_esquemas(&self) {
+        let gravacao = self.esquemas().gravar(&pasta_local(), &pasta_de_recuperacao());
+        if let Err(falha) = gravacao {
+            registrar_falha("gravar os schemas associados", falha.motivo);
+        }
+    }
+
     /// Pasta em que "Abrir" e "Salvar como" começam. Acessa o disco.
     pub fn pasta_inicial(
         &self,
@@ -182,8 +197,8 @@ impl Perfil {
         candidatas.into_iter().flatten().find(|pasta| pasta.is_dir()).or_else(dialogo::documentos)
     }
 
-    /// Apaga recentes, escolhas da exportação, chaves ocultas, arranjo das Visões, sessão, Rascunhos
-    /// e log. Tenta cada um, e devolve a primeira falha.
+    /// Apaga recentes, escolhas da exportação, chaves ocultas, arranjo das Visões, schemas
+    /// associados, sessão, Rascunhos e log. Tenta cada um, e devolve a primeira falha.
     pub fn apagar_dados_locais(&self) -> Result<(), Motivo> {
         let local = pasta_local();
         let resultados = [
@@ -191,6 +206,7 @@ impl Perfil {
             self.exportacao().apagar(&local),
             self.ocultos().apagar(&local),
             self.arranjos().apagar(&local),
+            self.esquemas().apagar(&local),
             Sessao::apagar(&local),
             rascunhos().apagar_todos(),
             REGISTRO.apagar(),

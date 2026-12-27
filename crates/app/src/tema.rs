@@ -86,6 +86,8 @@ pub struct CoresDoDiagrama {
     /// Resultado da busca.
     pub achado: Hsla,
     pub fundo_do_achado: Hsla,
+    /// O que não cumpre o schema.
+    pub violacao: Hsla,
     cabecalho_da_raiz: Hsla,
     cabecalhos: [Hsla; 8],
 }
@@ -112,6 +114,7 @@ impl CoresDoDiagrama {
             destaque: cor(cores.destaque),
             achado: cor(cores.achado),
             fundo_do_achado: cor(cores.fundo_do_achado),
+            violacao: tema.danger,
             cabecalho_da_raiz,
             cabecalhos: match em_uso(cx).cores_por_chave {
                 true => cores.cabecalhos.map(cor),

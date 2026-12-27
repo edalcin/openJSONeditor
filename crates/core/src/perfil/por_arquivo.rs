@@ -1,4 +1,4 @@
-//! O que se lembra de cada arquivo: as chaves ocultas e o arranjo das Visões.
+//! O que se lembra de cada arquivo: as chaves ocultas, o arranjo das Visões e o schema.
 
 use super::{gravar_objeto, ignorar_ausente, ler_objeto};
 use crate::{
@@ -34,6 +34,7 @@ pub struct PorArquivo<T>(Vec<(PathBuf, T)>);
 /// Chaves que o Diagrama não mostra em cada arquivo.
 pub type OcultosPorArquivo = PorArquivo<ChavesOcultas>;
 pub type ArranjosPorArquivo = PorArquivo<Arranjo>;
+pub type EsquemasPorArquivo = PorArquivo<Associacao>;
 
 impl<T: Lembrado> PorArquivo<T> {
     /// Um arquivo ausente ou inválido vale como nada lembrado.
@@ -102,6 +103,35 @@ pub(super) fn ler_chaves(chaves: &Value) -> ChavesOcultas {
         .map(ToOwned::to_owned)
         .collect::<std::collections::BTreeSet<_>>()
         .into()
+}
+
+/// O schema que o usuário escolheu para um Documento.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Associacao {
+    /// Ausente se vale o que o próprio Documento declara.
+    pub esquema: Option<PathBuf>,
+    /// A validação está desligada, com ou sem um schema escolhido.
+    pub desligada: bool,
+}
+
+impl Lembrado for Associacao {
+    const ARQUIVO: &str = "esquemas.json";
+
+    fn escrever(&self) -> Map<String, Value> {
+        // Um caminho que não é Unicode válido não cabe em JSON.
+        let esquema = self.esquema.as_ref().and_then(|esquema| esquema.to_str());
+        Map::from_iter([
+            ("esquema".into(), json!(esquema)),
+            ("desligada".into(), json!(self.desligada)),
+        ])
+    }
+
+    fn ler(itens: &Value) -> Self {
+        Self {
+            esquema: itens["esquema"].as_str().map(Into::into),
+            desligada: itens["desligada"].as_bool().unwrap_or(false),
+        }
+    }
 }
 
 /// Visões ligadas e as divisórias entre elas. Há sempre pelo menos uma.

@@ -4872,7 +4872,7 @@ dependencies = [
 
 [[package]]
 name = "openjsoneditor"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "async-channel",
  "gpui-base",
@@ -4888,7 +4888,7 @@ dependencies = [
 
 [[package]]
 name = "openjsoneditor-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "icu_normalizer",
  "jsonschema",

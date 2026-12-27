@@ -27,35 +27,51 @@ const PROFUNDIDADE_DO_ESQUEMA: usize = 128;
 const REMOTA: &str = "openjsoneditor:remota";
 
 /// Palavras cujo valor é um mapa de nomes para schemas.
-const MAPAS: [&str; 6] =
+pub(super) const MAPAS: [&str; 6] =
     ["$defs", "definitions", "dependencies", "dependentSchemas", "patternProperties", "properties"];
 /// Palavras cujo valor é um dado, e não um schema.
-const DADOS: [&str; 4] = ["const", "default", "enum", "examples"];
+pub(super) const DADOS: [&str; 4] = ["const", "default", "enum", "examples"];
 
-struct Arquivo {
-    origem: Origem,
-    conteudo: Conteudo,
+pub(super) struct Arquivo {
+    pub(super) origem: Origem,
+    pub(super) conteudo: Conteudo,
+    pub(super) versao: Draft,
     valor: Value,
 }
 
 /// Uma referência escrita em um dos arquivos.
-struct Referencia {
-    arquivo: usize,
+pub(super) struct Referencia {
+    pub(super) arquivo: usize,
     /// Do objeto que a contém, e a palavra dela.
-    ponteiro: String,
-    palavra: &'static str,
+    pub(super) ponteiro: String,
+    pub(super) palavra: &'static str,
     escrita: String,
     /// Sem o fragmento.
-    alvo: String,
-    fragmento: Option<String>,
+    pub(super) alvo: String,
+    pub(super) fragmento: Option<String>,
+}
+
+/// Um nome que uma referência pode usar no lugar do ponteiro.
+pub(super) struct Ancora {
+    pub(super) lugar: (usize, String),
+    pub(super) dinamica: bool,
+}
+
+/// Se a versão é das que anulam o que está ao lado de um `$ref`.
+pub(super) fn antigo(versao: Draft) -> bool {
+    matches!(versao, Draft::Draft4 | Draft::Draft6 | Draft::Draft7)
 }
 
 pub(super) struct Carga<'a> {
     fonte: &'a Fonte<'a>,
-    arquivos: Vec<Arquivo>,
+    /// A do schema de onde a leitura começou.
+    pub(super) uri: String,
+    pub(super) arquivos: Vec<Arquivo>,
     /// Onde está o schema de cada URI: o arquivo e o ponteiro nele.
-    recursos: HashMap<String, (usize, String)>,
-    referencias: Vec<Referencia>,
+    pub(super) recursos: HashMap<String, (usize, String)>,
+    /// Por URI e nome.
+    pub(super) ancoras: HashMap<(String, String), Ancora>,
+    pub(super) referencias: Vec<Referencia>,
     /// Pasta de cada `$id` remoto que é de um arquivo local.
     pastas: Vec<(String, PathBuf)>,
     pub(super) lidos: Vec<Origem>,
@@ -78,8 +94,10 @@ impl<'a> Carga<'a> {
     pub(super) fn nova(fonte: &'a Fonte<'a>) -> Self {
         Self {
             fonte,
+            uri: String::new(),
             arquivos: Vec::new(),
             recursos: HashMap::new(),
+            ancoras: HashMap::new(),
             referencias: Vec::new(),
             pastas: Vec::new(),
             lidos: Vec::new(),
@@ -92,17 +110,7 @@ impl<'a> Carga<'a> {
         &mut self,
         origem: &Origem,
     ) -> Result<(String, Value, Recursos), Problema> {
-        let uri = match origem {
-            Origem::Arquivo(caminho) => endereco::do_caminho(caminho),
-            Origem::Aba(numero) => format!("aba:///{numero}"),
-        };
-        let uri = resolver(&uri, "").map_or(uri, |(uri, _)| uri);
-        self.ler(origem.clone(), uri.clone()).map_err(|motivo| Problema {
-            origem: origem.clone(),
-            trecho: None,
-            motivo: MotivoDoProblema::Acesso(motivo),
-        })??;
-        self.seguir_referencias()?;
+        self.ler_tudo(origem)?;
         self.conferir()?;
         let mut recursos: HashMap<String, Value> = HashMap::from([(REMOTA.into(), true.into())]);
         for (uri, (arquivo, ponteiro)) in &self.recursos {
@@ -110,7 +118,23 @@ impl<'a> Carga<'a> {
                 recursos.insert(uri.clone(), valor.clone());
             }
         }
-        Ok((uri, self.arquivos[0].valor.clone(), Recursos(recursos)))
+        Ok((self.uri.clone(), self.arquivos[0].valor.clone(), Recursos(recursos)))
+    }
+
+    /// Lê o schema e tudo o que ele referencia, sem conferir as regras.
+    pub(super) fn ler_tudo(&mut self, origem: &Origem) -> Result<(), Problema> {
+        let uri = match origem {
+            Origem::Arquivo(caminho) => endereco::do_caminho(caminho),
+            Origem::Aba(numero) => format!("aba:///{numero}"),
+        };
+        let uri = resolver(&uri, "").map_or(uri, |(uri, _)| uri);
+        self.uri = uri.clone();
+        self.ler(origem.clone(), uri).map_err(|motivo| Problema {
+            origem: origem.clone(),
+            trecho: None,
+            motivo: MotivoDoProblema::Acesso(motivo),
+        })??;
+        self.seguir_referencias()
     }
 
     /// Lê um arquivo e anota o que ele declara e referencia. A falha de fora é a do acesso.
@@ -155,7 +179,13 @@ impl<'a> Carga<'a> {
             }
         }
         self.recursos.insert(uri.clone(), (arquivo, String::new()));
-        let mut leitura = Leitura { arquivo, versao, ids: Vec::new(), referencias: Vec::new() };
+        let mut leitura = Leitura {
+            arquivo,
+            versao,
+            ids: Vec::new(),
+            ancoras: Vec::new(),
+            referencias: Vec::new(),
+        };
         let resultado = leitura.percorrer(&mut valor, &mut String::new(), &uri, false);
         if let Err((ponteiro, escrita)) = resultado {
             let trecho = trecho_de(&conteudo, &ponteiro);
@@ -170,8 +200,12 @@ impl<'a> Carga<'a> {
             }
             self.recursos.entry(id).or_insert((arquivo, ponteiro));
         }
+        for (uri, nome, ponteiro, dinamica) in leitura.ancoras {
+            let ancora = Ancora { lugar: (arquivo, ponteiro), dinamica };
+            self.ancoras.entry((uri, nome)).or_insert(ancora);
+        }
         self.referencias.extend(leitura.referencias);
-        self.arquivos.push(Arquivo { origem, conteudo, valor });
+        self.arquivos.push(Arquivo { origem, conteudo, versao, valor });
         Ok(())
     }
 
@@ -254,7 +288,7 @@ impl<'a> Carga<'a> {
         });
     }
 
-    fn problema_em(
+    pub(super) fn problema_em(
         &self,
         referencia: usize,
         motivo: impl FnOnce(String) -> MotivoDoProblema,
@@ -314,7 +348,7 @@ impl<'a> Carga<'a> {
 }
 
 /// As URIs dos próprios padrões, que o validador já conhece.
-fn do_padrao(uri: &str) -> bool {
+pub(super) fn do_padrao(uri: &str) -> bool {
     Draft::from_schema_uri(uri) != Draft::Unknown
         || uri.starts_with("https://json-schema.org/draft/2019-09/meta/")
         || uri.starts_with("https://json-schema.org/draft/2020-12/meta/")
@@ -344,6 +378,8 @@ struct Leitura {
     arquivo: usize,
     versao: Draft,
     ids: Vec<(String, String)>,
+    /// URI, nome, ponteiro e se é dinâmica.
+    ancoras: Vec<(String, String, String, bool)>,
     referencias: Vec<Referencia>,
 }
 
@@ -392,21 +428,29 @@ impl Leitura {
         ponteiro: &str,
         base: &mut String,
     ) -> Result<(), (String, String)> {
-        let antigo = matches!(self.versao, Draft::Draft4 | Draft::Draft6 | Draft::Draft7);
         // Até o draft 7, um `$ref` anula o que está ao lado dele.
-        let com_ref = antigo && itens.get("$ref").is_some_and(Value::is_string);
+        let com_ref = antigo(self.versao) && itens.get("$ref").is_some_and(Value::is_string);
         let palavra = self.versao.id_keyword();
         if !com_ref && let Some(Value::String(id)) = itens.get_mut(palavra) {
             *id = endereco::tolerar(id);
             let invalida = || (format!("{ponteiro}/{palavra}"), id.clone());
             let (uri, fragmento) = resolver(base, id).ok_or_else(invalida)?;
             // Só com o fragmento, é o nome antigo de uma âncora.
-            if fragmento.is_none_or(|fragmento| fragmento.is_empty()) || uri != *base {
+            let nome = fragmento.filter(|fragmento| !fragmento.is_empty());
+            if nome.is_none() || uri != *base {
                 self.ids.push((uri.clone(), ponteiro.to_owned()));
                 *base = uri;
             }
+            if let Some(nome) = nome {
+                self.ancoras.push((base.clone(), nome, ponteiro.to_owned(), false));
+            }
         }
-        for palavra in ["$ref", "$dynamicRef"] {
+        for (palavra, dinamica) in [("$anchor", false), ("$dynamicAnchor", true)] {
+            if let Some(Value::String(nome)) = itens.get(palavra) {
+                self.ancoras.push((base.clone(), nome.clone(), ponteiro.to_owned(), dinamica));
+            }
+        }
+        for palavra in ["$ref", "$dynamicRef", "$recursiveRef"] {
             let Some(Value::String(referencia)) = itens.get_mut(palavra) else { continue };
             let escrita = std::mem::take(referencia);
             *referencia = endereco::tolerar(&escrita);

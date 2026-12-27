@@ -39,6 +39,11 @@ pub(super) fn tolerar(referencia: &str) -> String {
     tolerada
 }
 
+/// Um fragmento sem escapes, como parte de uma referência.
+pub(super) fn no_fragmento(fragmento: &str) -> String {
+    escapar(fragmento, &[LIVRES, b"/$&'()*+,;=:@!?"])
+}
+
 /// A URI de um caminho absoluto.
 pub(super) fn do_caminho(caminho: &Path) -> String {
     let caminho = caminho.to_string_lossy().replace('\\', "/");

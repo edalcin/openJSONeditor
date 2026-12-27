@@ -137,6 +137,7 @@ fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
                     codificacao: rascunho.codificacao,
                     base: rascunho.base,
                     rascunho: Some(nome),
+                    criado: false,
                 };
                 return Ok(Lida { texto: Some(texto), origem, vista, esquema_em_aba });
             }
@@ -151,6 +152,7 @@ fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
             codificacao: Default::default(),
             base: None,
             rascunho: None,
+            criado: false,
         };
         return Ok(Lida { texto: None, origem, vista, esquema_em_aba });
     };
@@ -162,6 +164,7 @@ fn ler(aba: AbaGuardada) -> Result<Lida, PathBuf> {
                 codificacao: lido.codificacao,
                 base: Some(versao),
                 rascunho: None,
+                criado: false,
             };
             Ok(Lida { texto: Some(lido.texto), origem, vista, esquema_em_aba })
         }

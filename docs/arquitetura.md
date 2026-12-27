@@ -79,7 +79,7 @@ C4Component
 | tabela | lógica pura | Linhas, colunas e células da **Tabela**, o tipo de um valor novo em cada coluna e o array que ela mostra para uma Seleção |
 | chaves | lógica pura | Nomes de chave do Documento, com a contagem, para escolher os **Campos ocultos** |
 | exportação | lógica pura | SVG próprio, e PNG pelo `resvg`, que lê as fontes instaladas no Windows |
-| JSON Schema | lógica pura | Leitura do schema com seus `$ref`, e **Violações**; o carregador de arquivos entra como parâmetro. No marco 2, também a geração de schema e a resolução de `$ref` |
+| JSON Schema | lógica pura | Leitura do schema com seus `$ref`, e **Violações**; o carregador de arquivos entra como parâmetro. Também gera um schema e resolve os `$ref`, em um texto novo escrito a partir do original, para manter a ordem e os números como estão |
 | arquivos | mundo externo | Leitura, codificação, gravação segura, comparação com o disco e vigia das pastas |
 | instância | mundo externo | Primeira execução, ou entrega dos caminhos à que já existe |
 | diálogo | mundo externo | "Abrir" do Windows, onde salvar uma imagem e a pasta Documentos |

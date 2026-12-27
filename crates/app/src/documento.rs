@@ -69,6 +69,8 @@ pub struct Origem {
     pub base: Option<Versao>,
     /// Nome do Rascunho de onde o Texto veio.
     pub rascunho: Option<String>,
+    /// O aplicativo criou o Texto, que ainda não está em nenhum arquivo.
+    pub criado: bool,
 }
 
 pub struct Documento {
@@ -264,7 +266,7 @@ impl Documento {
         let destaque =
             texto.update(cx, |texto, cx| texto.create_range_decorations_collection(Vec::new(), cx));
         // O que veio de um Rascunho ainda não está no arquivo.
-        let versao = u64::from(origem.rascunho.is_some());
+        let versao = u64::from(origem.rascunho.is_some() || origem.criado);
         let mut dobras = Dobras::default();
         dobras.ocultar(ocultas);
         let mut documento = Self {

@@ -1302,3 +1302,40 @@ violacao:
   outra:
     pt-BR: "%{mensagem}"
     en: "%{mensagem}"
+criacao:
+  gerar:
+    pt-BR: "Gerar schema deste Documento"
+    en: "Generate a schema from this document"
+  resolver:
+    pt-BR: "Resolver os $ref deste Documento"
+    en: "Resolve the $refs in this document"
+  gerando:
+    pt-BR: "Gerando o schema…"
+    en: "Generating the schema…"
+  resolvendo:
+    pt-BR: "Resolvendo os $ref…"
+    en: "Resolving the $refs…"
+  nao_gerou:
+    pt-BR: "O schema não foi gerado"
+    en: "The schema was not generated"
+  nao_resolveu:
+    pt-BR: "Os $ref não foram resolvidos"
+    en: "The $refs were not resolved"
+  grande:
+    pt-BR: "O resultado passaria de 50 MB. Nada foi aberto."
+    en: "The result would be larger than 50 MB. Nothing was opened."
+  profundo:
+    pt-BR: "O resultado teria mais de 512 níveis de objetos e arrays. Nada foi aberto."
+    en: "The result would have more than 512 levels of objects and arrays. Nothing was opened."
+  sem_referencia:
+    pt-BR: "Este Documento não tem $ref."
+    en: "This document has no $ref."
+  interna:
+    pt-BR: "Aconteceu uma falha inesperada. Nada foi aberto."
+    en: "Something unexpected went wrong. Nothing was opened."
+  uma_remota:
+    pt-BR: "1 $ref remoto ficou como estava, porque o aplicativo não acessa a rede."
+    en: "1 remote $ref was kept, because the app does not use the network."
+  remotas:
+    pt-BR: "%{quantas} $ref remotos ficaram como estavam, porque o aplicativo não acessa a rede."
+    en: "%{quantas} remote $refs were kept, because the app does not use the network."

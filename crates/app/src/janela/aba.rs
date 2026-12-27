@@ -48,8 +48,27 @@ impl Aba {
             codificacao: Default::default(),
             base: None,
             rascunho: None,
+            criado: false,
         };
         Self::com(DOCUMENTO_NOVO.into(), origem, Vista::default(), window, cx)
+    }
+
+    /// Documento sem arquivo com um Texto que o aplicativo criou.
+    pub(super) fn criada(
+        texto: String,
+        numero: usize,
+        window: &mut Window,
+        cx: &mut Context<Janela>,
+    ) -> Self {
+        let origem = Origem {
+            arquivo: None,
+            numero,
+            codificacao: Default::default(),
+            base: None,
+            rascunho: None,
+            criado: true,
+        };
+        Self::com(texto, origem, Vista::default(), window, cx)
     }
 
     pub(super) fn com(

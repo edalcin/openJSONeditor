@@ -3,7 +3,7 @@
 
 use crate::{
     documento::Documento,
-    validacao::{Pedido, Situacao, Validacao, abertos},
+    validacao::{Criacao, Pedido, Situacao, Validacao, abertos},
     violacoes::{explicar_problema, nome_da_origem},
 };
 use gpui_kit::{
@@ -44,6 +44,26 @@ impl BarraDeEstado {
             cx.observe(&validacao, |_, _, cx| cx.notify()),
         ];
         Self { documento, validacao, _mudancas: mudancas }
+    }
+
+    /// O Documento que está sendo criado a partir deste.
+    fn criando(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let mensagem: SharedString = match self.validacao.read(cx).criando()? {
+            Criacao::Esquema => t!("criacao.gerando"),
+            Criacao::SemReferencias => t!("criacao.resolvendo"),
+        }
+        .into();
+        let anuncio = LiveRegion::new("anuncio-da-criacao", mensagem.clone());
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1()
+                .child(Icon::new(IconName::LoaderCircle).xsmall())
+                .child(mensagem)
+                .child(anuncio.absolute().size_0().overflow_hidden()),
+        )
     }
 
     /// O resultado da validação. Ausente sem schema.
@@ -257,6 +277,7 @@ impl Render for BarraDeEstado {
         let anuncio = LiveRegion::new("anuncio", mensagem.clone());
         let barra = StatusBar::new()
             .h(px(28.))
+            .children(self.criando(cx))
             .children(self.indicador(cx))
             .right(self.botao_do_esquema(cx));
         match conteudo {
@@ -271,7 +292,7 @@ impl Render for BarraDeEstado {
     }
 }
 
-/// Itens para escolher o schema do Documento, na barra de estado e no menu principal.
+/// Itens para escolher o schema do Documento e para criar outro a partir dele, na barra de estado e no menu principal.
 pub fn menu_do_esquema(
     menu: PopupMenu,
     validacao: &Entity<Validacao>,
@@ -310,12 +331,26 @@ pub fn menu_do_esquema(
             }
         })
     };
+    let criar = |nome: SharedString, criacao| {
+        let validacao = validacao.clone();
+        PopupMenuItem::new(nome).disabled(!atual.pode_criar(cx)).on_click(move |_, _, cx| {
+            validacao.update(cx, |validacao, cx| validacao.criar(criacao, cx));
+        })
+    };
+    let gerar = criar(t!("criacao.gerar").into(), Criacao::Esquema);
+    let resolver = criar(t!("criacao.resolver").into(), Criacao::SemReferencias);
     let alternar = item(t!("esquema.validar").into(), |validacao, cx| {
         validacao.ligar(validacao.desligada(), cx);
     });
-    menu.separator().item(alternar.checked(!atual.desligada())).item(abrir).item(
-        item(t!("esquema.remover").into(), Validacao::desassociar).disabled(!atual.associada()),
-    )
+    menu.separator()
+        .item(alternar.checked(!atual.desligada()))
+        .item(abrir)
+        .item(
+            item(t!("esquema.remover").into(), Validacao::desassociar).disabled(!atual.associada()),
+        )
+        .separator()
+        .item(gerar)
+        .item(resolver)
 }
 
 pub fn motivo_do_erro(tipo: TipoDeErro) -> SharedString {

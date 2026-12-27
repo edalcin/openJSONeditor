@@ -398,10 +398,16 @@ fn schema_declarado_no_documento() {
     assert_eq!(declarado(r#""../ç/a b.json""#, documento), arquivo(r"C:\ç\a b.json"));
     assert_eq!(declarado(r#""file:///D:/x/a%20b.json""#, None), arquivo(r"D:\x\a b.json"));
     assert_eq!(declarado(r#""D:\\x\\a.json""#, None), arquivo(r"D:\x\a.json"));
-    let url = "https://json-schema.org/draft/2020-12/schema";
+    let url = "https://exemplo.org/s.json";
     let remoto = Some(EsquemaDeclarado::Remoto(url.into()));
     assert_eq!(declarado(&format!("\"{url}\""), documento), remoto);
     assert_eq!(declarado(r#""./a.json""#, None), None);
+    // Este é um schema, e não um Documento que tem um.
+    for versao in
+        ["https://json-schema.org/draft/2020-12/schema", "http://json-schema.org/draft-07/schema#"]
+    {
+        assert_eq!(declarado(&format!("\"{versao}\""), documento), None);
+    }
     assert_eq!(declarado("1", documento), None);
 }
 

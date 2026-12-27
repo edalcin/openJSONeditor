@@ -14,7 +14,7 @@ Três ferramentas: validar, gerar schema e resolver `$ref`. Nenhuma acessa a red
 - O schema é um arquivo no disco ou uma aba aberta, inclusive não salva. Para usar um schema colado, cola-se em uma aba nova.
 - O schema é escolhido pelo botão à direita na barra de estado, que mostra o nome do schema em uso, ou por "JSON Schema" no menu principal: um arquivo, ou uma das abas abertas. O mesmo menu abre o schema, liga ou desliga a validação e remove a associação. Escolher um schema liga a validação.
 - A associação (caminho do **Documento** e caminho do schema) fica no perfil. Não se guarda cópia do schema. Uma aba sem arquivo usada como schema é lembrada na sessão e, depois de salva, vale o arquivo dela.
-- **`$schema` do Documento** com caminho local (relativo ao Documento ou `file://`) associa sozinho quando não há associação manual, que prevalece. Com URL `https`, há só uma indicação discreta de schema remoto não carregado, sem **Violação**. Um caminho de rede (`\\servidor\pasta`) conta como remoto, a não ser no compartilhamento em que o Documento está: só tentar abri-lo já faria o Windows se identificar ao servidor. O usuário ainda pode escolher um schema na rede.
+- **`$schema` do Documento** com caminho local (relativo ao Documento ou `file://`) associa sozinho quando não há associação manual, que prevalece. Com URL `https`, há só uma indicação discreta de schema remoto não carregado, sem **Violação**. A URL de uma versão do JSON Schema não conta: ela diz que o Documento é um schema. Um caminho de rede (`\\servidor\pasta`) conta como remoto, a não ser no compartilhamento em que o Documento está: só tentar abri-lo já faria o Windows se identificar ao servidor. O usuário ainda pode escolher um schema na rede.
 - **Versões:** drafts 4, 6, 7, 2019-09 e 2020-12, escolhidos pelo `$schema` do próprio schema. Sem declaração, vale 2020-12. Uma versão desconhecida também vale como 2020-12, com um **Aviso**.
 - Uma mudança no schema, na aba dele ou por outro programa, revalida o Documento.
 
@@ -35,17 +35,30 @@ Três ferramentas: validar, gerar schema e resolver `$ref`. Nenhuma acessa a red
 - **Schema ausente, com Erro ou inválido:** o indicador mostra o problema e leva ao trecho dele no schema, e o Documento fica sem marcas.
 - Pode ser desligada por Documento. O perfil lembra disso e mantém a associação.
 
+## Criar um Documento a partir deste
+
+- "Gerar schema deste Documento" e "Resolver os $ref deste Documento" ficam no menu do schema, na barra de estado e no menu principal. Com **Erro**, ficam desabilitadas.
+- As duas rodam em segundo plano, com o andamento na barra de estado, uma por vez em cada aba. Fechar a aba cancela.
+- O resultado abre em uma aba nova não salva, com recuo de dois espaços e sem comentários. As chaves seguem a ordem do original. O Documento de origem não muda, nem o schema associado a ele.
+- Se o resultado passar de 50 MB ou de 512 níveis, a ação para com aviso e nada é aberto. Entre 5 e 50 MB, valem os [limites de tamanho](./documento.md#limites-de-tamanho).
+
 ## Gerar schema
 
-- Draft 2020-12, com tipos inferidos, em uma aba nova não salva.
+- Draft 2020-12, com tipos inferidos. Um número escrito sem fração nem expoente é `integer`; se há dos dois, vale `number`.
 - Em objetos, as chaves presentes vão em `required`.
 - Itens de array são fundidos em um só schema, com a união das chaves; `required` só leva as presentes em todos os itens. Tipos diferentes viram uma lista de tipos.
+- Um array vazio não ganha `items`.
 - Sem `examples`, `enum` nem formatos.
+- Um schema tem cerca do dobro dos níveis do Documento, e só é aceito para validar com até 128. O de um Documento com mais de uns 60 níveis abre, mas não serve à validação.
 
 ## Resolver `$ref`
 
-- O resultado abre em uma aba nova não salva. Recursões ficam como `$ref`.
-- Se passar de 50 MB, a ação para com aviso e nada é aberto. Entre 5 e 50 MB, valem os [limites de tamanho](./documento.md#limites-de-tamanho).
+- O Documento é tratado como um schema, e cada `$ref` local dá lugar ao que ele aponta. O resultado aceita e recusa o mesmo que o original e não depende de outros arquivos.
+- Recursões ficam como `$ref`. A que vem de outro arquivo ganha um lugar em `$defs` (`definitions` até o draft 7).
+- Um `$ref` remoto fica, com a URL completa, e um aviso diz quantos ficaram.
+- **Regras ao lado do `$ref`:** até o draft 7, ele as anula, e elas saem. Nas versões seguintes, o alvo entra em um `allOf` junto delas. Se ao lado só há anotações, como `title` e `description`, elas substituem as do alvo.
+- `$dynamicRef` e `$recursiveRef` são resolvidos como se o Documento fosse o schema mais externo.
+- Sem nenhum `$ref`, ou se um deles não pode ser lido ou não tem alvo, um aviso diz o motivo e nada é aberto.
 
 ## Crate
 

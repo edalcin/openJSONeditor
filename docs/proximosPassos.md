@@ -32,6 +32,7 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 - as Visões (`visoes.rs` na `app`): uma só entidade, `Visoes`, tem a Seleção, a edição, o menu e a busca, e cada Visão é uma superfície (`visoes/diagrama.rs`, `visoes/arvore.rs` e `visoes/tabela.rs`). `Visoes::em_uso` é a Visão das ações, a última com foco. As linhas da Árvore e da Tabela estão em `arvore` e `tabela` na `core`. Uma célula sem chave não é um item do Documento: a Seleção é o objeto dela, e a coluna fica em `VisaoEmTabela::ausente`. O arranjo por arquivo fica em `perfil/por_arquivo.rs`, que serve a qualquer coisa lembrada por arquivo (`Lembrado`);
 - a exportação em SVG e PNG (`exportacao` na `core`, `janela/exportacao.rs` na `app`), com salvar, copiar, andamento e cancelamento. O que mudar no desenho do Diagrama (`visoes/desenho.rs`) precisa mudar também em `exportacao/svg.rs`;
 - a validação com JSON Schema: `esquema` na `core` lê o schema com todos os `$ref` antes de compilar, sem rede, e devolve as Violações por item. Na `app`, cada aba tem uma `Validacao` (`validacao.rs`), que decide o schema, quando recarregá-lo e quando validar. O resultado fica no `Documento`, de onde o Texto, as Visões e a lista (`violacoes.rs`) o leem. O texto de uma regra nova entra em `explicar`, em `violacoes.rs`. A barra de estado tem o indicador e o menu do schema;
+- gerar um schema e resolver os `$ref` (`esquema/gerar.rs` e `esquema/resolver.rs` na `core`): os dois escrevem um texto novo por `Escrita`, que para nos limites. Na `app`, `Validacao::criar` os roda em segundo plano, e a janela abre o resultado com `Aba::criada`;
 - o foco por teclado (`janela/foco.rs` na `app`), com as áreas do `F6`, e o contorno da área em foco (`contorno.rs`);
 - a lista de atalhos (`janela/atalhos.rs` na `app`), aberta por `F1`. Um atalho novo entra nela, na [especificação](./especificacao/acessibilidade-e-atalhos.md#atalhos) e no README;
 - a atualização pelo aplicativo, na seção Sistema das Configurações (`atualizacao` na `core`, `janela/atualizacao.rs` na `app`): procura, baixa, confere o SHA-256, fecha guardando tudo e reabre na versão nova;
@@ -45,7 +46,7 @@ Marco 1 aceito e marco 2 em implementação. Já existe:
 
 ## Retomar aqui
 
-Implementar uma issue por sessão, na ordem da lista abaixo. A próxima do marco 2 é a [48](https://github.com/edalcin/openJSONeditor/issues/48), gerar schema e resolver `$ref`.
+Implementar uma issue por sessão, na ordem da lista abaixo. A próxima, e última do marco 2, é a [49](https://github.com/edalcin/openJSONeditor/issues/49), a conferência final e a versão `1.0.0`.
 
 Para listar as que estão livres, em ordem:
 

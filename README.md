@@ -100,6 +100,8 @@ O botão **Tabela** mostra embaixo o array de objetos que contém a seleção, c
 
 Associe um schema pelo botão **JSON Schema**, na barra de estado, ou pelo `$schema` do próprio arquivo. O que não cumpre o schema aparece marcado no texto, no diagrama, na árvore e na tabela, e uma lista leva a cada ponto. Valem os drafts 4, 6, 7, 2019-09 e 2020-12, com `$ref` para arquivos locais. Nada é buscado na internet.
 
+O mesmo botão gera um schema a partir do Documento aberto e resolve os `$ref` de um schema, trocando cada um pelo que ele aponta. O resultado abre em uma aba nova.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/validacao-escuro.png">
   <img src="docs/imagens/validacao-claro.png" alt="Documento com quatro violações marcadas no texto e no diagrama, e a lista delas embaixo">
@@ -282,7 +284,7 @@ dotnet wix build instalador/openJSONeditor.wxs -arch x64 -d Versao=0.1.0 -d Exec
 - [x] [Visão em árvore](https://github.com/edalcin/openJSONeditor/issues/45)
 - [x] [Visão em tabela](https://github.com/edalcin/openJSONeditor/issues/46)
 - [x] [Validação com JSON Schema](https://github.com/edalcin/openJSONeditor/issues/47)
-- [ ] [Geração de JSON Schema](https://github.com/edalcin/openJSONeditor/issues/48)
+- [x] [Geração de JSON Schema](https://github.com/edalcin/openJSONeditor/issues/48)
 
 Fora da primeira versão: outros formatos, recursos de nuvem, Linux e macOS.
 

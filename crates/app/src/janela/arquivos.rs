@@ -134,6 +134,7 @@ impl Janela {
                                 codificacao: lido.codificacao,
                                 base: Some(versao),
                                 rascunho: None,
+                                criado: false,
                             };
                             let aba = Aba::com(lido.texto, origem, vista, window, cx);
                             janela.mostrar(aba, window, cx);

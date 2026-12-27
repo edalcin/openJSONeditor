@@ -1,12 +1,21 @@
 //! O que a validação pede à janela: escolher um arquivo, abrir o schema e mostrar a lista.
 
-use super::{Janela, arquivos::pasta_de};
+use super::{Aba, Janela, arquivos::pasta_de};
 use crate::{
     preferencias::{em_uso, identificador},
-    validacao::{Pedido, Validacao, abertos},
+    validacao::{Criacao, Pedido, Validacao, abertos},
+    violacoes::explicar_criacao,
 };
-use gpui_kit::*;
-use openjsoneditor_core::{analise::Trecho, arquivo, dialogo, esquema::Origem};
+use gpui_kit::{
+    component::{WindowExt as _, notification::Notification},
+    *,
+};
+use openjsoneditor_core::{
+    analise::Trecho,
+    arquivo, dialogo,
+    esquema::{FalhaAoCriar, Origem, Resolvido},
+};
+use rust_i18n::t;
 
 impl Janela {
     pub(super) fn atender_ao_esquema(
@@ -21,6 +30,9 @@ impl Janela {
             Pedido::AbrirEsquema(origem, trecho) => {
                 self.abrir_esquema(validacao, origem.clone(), *trecho, window, cx);
             }
+            Pedido::MostrarCriado(criacao, criado) => {
+                self.mostrar_criado(*criacao, criado, window, cx);
+            }
             Pedido::AlternarLista => {
                 let Some(aba) = self.abas.iter().find(|aba| aba.validacao == *validacao) else {
                     return;
@@ -32,6 +44,37 @@ impl Janela {
                     lista.update(cx, |lista, cx| lista.abrir(window, cx));
                 }
             }
+        }
+    }
+
+    /// Abre em uma aba o Documento que o aplicativo criou, ou diz por que ele não foi criado.
+    fn mostrar_criado(
+        &mut self,
+        criacao: Criacao,
+        criado: &Result<Resolvido, FalhaAoCriar>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Resolvido { texto, remotas } = match criado {
+            Ok(criado) => criado,
+            Err(falha) => {
+                let titulo = match criacao {
+                    Criacao::Esquema => t!("criacao.nao_gerou"),
+                    Criacao::SemReferencias => t!("criacao.nao_resolveu"),
+                };
+                let motivo = explicar_criacao(falha);
+                return self.informar(titulo.into(), motivo.into(), window, cx);
+            }
+        };
+        let aba = Aba::criada(texto.clone(), self.numero_livre(cx), window, cx);
+        self.abas.push(aba);
+        self.ativar(self.abas.len() - 1, window, cx);
+        if *remotas > 0 {
+            let aviso = match remotas {
+                1 => t!("criacao.uma_remota"),
+                _ => t!("criacao.remotas", quantas = remotas),
+            };
+            window.push_notification(Notification::warning(aviso), cx);
         }
     }
 

@@ -1,10 +1,13 @@
-//! Validação de um Documento com JSON Schema, sem rede.
+//! JSON Schema, sem rede: validar um Documento, gerar um schema e resolver os `$ref` de outro.
 //!
 //! Quem usa diz como ler cada arquivo, porque o Texto de uma aba aberta vale mais que o disco.
 
 mod carga;
 mod endereco;
+mod escrita;
+mod gerar;
 mod regra;
+mod resolver;
 mod valor;
 
 use crate::{
@@ -13,8 +16,10 @@ use crate::{
     conteudo::{Conteudo, Mudanca, acompanhar},
 };
 use carga::Carga;
+pub use gerar::gerar;
 use jsonschema::{ValidationError, Validator, error::ValidationErrorKind};
 pub use regra::{Regra, TipoPedido};
+pub use resolver::{Resolvido, resolver};
 use std::{
     ops::Range,
     path::{Path, PathBuf},
@@ -27,6 +32,9 @@ pub const VIOLACOES: usize = 1000;
 
 /// Níveis de objetos e arrays de um Documento que pode ser validado.
 pub const PROFUNDIDADE: usize = 512;
+
+/// Bytes de um Documento gerado ou com os `$ref` resolvidos, que podem crescer sem fim.
+pub const CRIADO_MAXIMO: usize = 50 * 1024 * 1024;
 
 /// Pilha da validação, que é recursiva. O Windows só ocupa a parte usada.
 const PILHA: usize = 256 * 1024 * 1024;
@@ -164,6 +172,27 @@ fn com_pilha<T: Send>(executar: impl FnOnce() -> T + Send) -> Option<T> {
     })
 }
 
+/// Por que um Documento novo não foi criado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FalhaAoCriar {
+    Cancelada,
+    /// Passaria de [`CRIADO_MAXIMO`].
+    Grande,
+    /// Passa de [`PROFUNDIDADE`].
+    Profundo,
+    /// Não há `$ref` para resolver.
+    SemReferencia,
+    /// O schema, ou um arquivo que ele referencia, não pôde ser usado.
+    Problema(Problema),
+    Interna,
+}
+
+impl From<Problema> for FalhaAoCriar {
+    fn from(problema: Problema) -> Self {
+        Self::Problema(problema)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FalhaAoValidar {
     Cancelada,
@@ -281,7 +310,8 @@ pub enum EsquemaDeclarado {
 
 impl EsquemaDeclarado {
     /// Um caminho relativo só vale em um Documento com arquivo. Um de rede é remoto, a não ser no
-    /// compartilhamento em que o Documento está.
+    /// compartilhamento em que o Documento está. A URL de uma versão do padrão diz que o Documento é
+    /// um schema, e não que ele tem um.
     pub fn de(conteudo: &Conteudo, caminho: Option<&Path>) -> Option<Self> {
         let raiz = conteudo.estrutura().raiz()?;
         let declarado = Localizador::novo(conteudo).filho(raiz, "$schema")?;
@@ -294,6 +324,9 @@ impl EsquemaDeclarado {
             return None;
         }
         let referencia = endereco::tolerar(escrito.trim());
+        if carga::do_padrao(&referencia) {
+            return None;
+        }
         let declarar = |arquivo: PathBuf| match endereco::e_permitido(&arquivo, caminho) {
             true => Self::Arquivo(arquivo),
             false => Self::Remoto(escrito.clone()),

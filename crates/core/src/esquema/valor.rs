@@ -17,7 +17,7 @@ fn texto(escrito: &str) -> String {
     String::from_utf8_lossy(&sem_escapes(escrito)).into_owned()
 }
 
-fn chave(conteudo: &Conteudo, item: usize) -> String {
+pub(super) fn chave(conteudo: &Conteudo, item: usize) -> String {
     texto(conteudo.chave_escrita(item).expect("todo item de um objeto tem chave"))
 }
 
@@ -99,6 +99,15 @@ impl<'a> Localizador<'a> {
             Filhos::PorChave(filhos) => filhos.get(passo).copied(),
             Filhos::PorIndice(filhos) => filhos.get(passo.parse::<usize>().ok()?).copied(),
         }
+    }
+
+    /// O item apontado, se ele existe.
+    pub(super) fn exato(&mut self, ponteiro: &str) -> Option<usize> {
+        let mut atual = self.conteudo.estrutura().raiz()?;
+        for passo in ponteiro.split('/').skip(1) {
+            atual = self.filho(atual, &passo.replace("~1", "/").replace("~0", "~"))?;
+        }
+        Some(atual)
     }
 
     /// O item apontado ou, se ele não existe, o mais próximo que o conteria.

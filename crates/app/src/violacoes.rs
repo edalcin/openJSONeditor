@@ -21,7 +21,8 @@ use openjsoneditor_core::{
     arquivo::{FalhaAoAbrir, Motivo},
     arvore::alvo_do_item,
     esquema::{
-        MotivoDoProblema, Origem, Problema, Regra, TipoDeAvisoDoEsquema, TipoPedido, Violacao,
+        FalhaAoCriar, MotivoDoProblema, Origem, Problema, Regra, TipoDeAvisoDoEsquema, TipoPedido,
+        Violacao,
     },
 };
 use rust_i18n::t;
@@ -148,6 +149,18 @@ pub fn explicar_problema(problema: &Problema) -> String {
         MotivoDoProblema::Interno => t!("esquema.interno").into(),
     };
     t!("esquema.problema", nome = nome_da_origem(&problema.origem), motivo = motivo).into()
+}
+
+/// Por que um Documento novo não foi criado.
+pub fn explicar_criacao(falha: &FalhaAoCriar) -> String {
+    match falha {
+        FalhaAoCriar::Grande => t!("criacao.grande"),
+        FalhaAoCriar::Profundo => t!("criacao.profundo"),
+        FalhaAoCriar::SemReferencia => t!("criacao.sem_referencia"),
+        FalhaAoCriar::Problema(problema) => return explicar_problema(problema),
+        FalhaAoCriar::Cancelada | FalhaAoCriar::Interna => t!("criacao.interna"),
+    }
+    .into()
 }
 
 fn explicar_aviso(tipo: &TipoDeAvisoDoEsquema) -> String {

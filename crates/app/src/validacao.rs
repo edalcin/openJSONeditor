@@ -6,7 +6,10 @@ use openjsoneditor_core::{
     analise::Trecho,
     arquivo::{self, Conferencia, FalhaAoAbrir, Motivo, Versao, mesmo_caminho},
     conteudo::Conteudo,
-    esquema::{Esquema, EsquemaDeclarado, FalhaAoValidar, Origem, Problema, Violacoes},
+    esquema::{
+        Esquema, EsquemaDeclarado, FalhaAoCriar, FalhaAoValidar, Origem, Problema, Resolvido,
+        Violacoes, gerar, resolver,
+    },
     perfil::Associacao,
     projecao::TAMANHO_FLUIDO,
 };
@@ -151,6 +154,17 @@ pub enum Pedido {
     EscolherArquivo,
     AbrirEsquema(Origem, Option<Trecho>),
     AlternarLista,
+    /// Mostrar o Documento criado, ou por que ele não foi.
+    MostrarCriado(Criacao, Result<Resolvido, FalhaAoCriar>),
+}
+
+/// Um Documento novo que sai deste.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Criacao {
+    /// Um schema que o descreve.
+    Esquema,
+    /// Ele, com os `$ref` resolvidos.
+    SemReferencias,
 }
 
 pub struct Validacao {
@@ -169,6 +183,8 @@ pub struct Validacao {
     falha: Option<FalhaAoValidar>,
     /// A versão em validação e o sinal de cancelamento. Há no máximo uma.
     em_andamento: Option<(Arc<Conteudo>, Arc<AtomicBool>)>,
+    /// O Documento em criação e o sinal de cancelamento. Há no máximo um.
+    criando: Option<(Criacao, Arc<AtomicBool>)>,
     _mudancas: Subscription,
 }
 
@@ -202,6 +218,7 @@ impl Validacao {
             validado: None,
             falha: None,
             em_andamento: None,
+            criando: None,
             _mudancas: mudancas,
         }
     }
@@ -405,6 +422,57 @@ impl Validacao {
         .detach();
     }
 
+    pub fn criando(&self) -> Option<Criacao> {
+        self.criando.as_ref().map(|(criacao, _)| *criacao)
+    }
+
+    /// O Documento pode dar origem a outro: não tem Erro, e nenhum está sendo criado.
+    pub fn pode_criar(&self, cx: &App) -> bool {
+        self.criando.is_none() && matches!(self.documento.read(cx).analise(), Some(Ok(_)))
+    }
+
+    /// Cria outro Documento em segundo plano. O pedido para o mostrar vem no fim.
+    pub fn criar(&mut self, criacao: Criacao, cx: &mut Context<Self>) {
+        let documento = self.documento.read(cx);
+        let Some(Ok(conteudo)) = documento.analise().filter(|_| self.criando.is_none()) else {
+            return;
+        };
+        let conteudo = conteudo.clone();
+        let origem = match (documento.caminho(), documento.numero()) {
+            (Some(caminho), _) => Origem::Arquivo(caminho.to_owned()),
+            (None, numero) => Origem::Aba(numero.unwrap_or_default()),
+        };
+        let aba = self.documento.entity_id();
+        let abertas = match criacao {
+            Criacao::Esquema => Vec::new(),
+            Criacao::SemReferencias => textos_abertos(cx),
+        };
+        let cancelar = Arc::new(AtomicBool::new(false));
+        self.criando = Some((criacao, cancelar.clone()));
+        let trabalho = cx.background_spawn(async move {
+            match criacao {
+                Criacao::Esquema => {
+                    gerar(&conteudo, &cancelar).map(|texto| Resolvido { texto, remotas: 0 })
+                }
+                Criacao::SemReferencias => {
+                    let fonte = |origem: &Origem| ler(origem, &abertas, Some(aba)).0;
+                    resolver(&origem, &fonte, &cancelar)
+                }
+            }
+        });
+        cx.spawn(async move |validacao, cx| {
+            let criado = trabalho.await;
+            // Falha só se a aba já foi fechada.
+            let _ = validacao.update(cx, |validacao, cx| {
+                validacao.criando = None;
+                cx.emit(Pedido::MostrarCriado(criacao, criado));
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn cancelar(&self) {
         if let Some((_, cancelar)) = &self.em_andamento {
             cancelar.store(true, Ordering::Relaxed);
@@ -548,6 +616,9 @@ impl Validacao {
 impl Drop for Validacao {
     fn drop(&mut self) {
         self.cancelar();
+        if let Some((_, cancelar)) = &self.criando {
+            cancelar.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -555,32 +626,39 @@ fn e_grande(conteudo: &Conteudo) -> bool {
     conteudo.texto().len() > TAMANHO_FLUIDO
 }
 
-/// Lê o schema, com o Texto das abas no lugar do disco. `aba` é a do schema sem arquivo.
+/// O texto de um schema, com o das abas no lugar do disco, e o que foi lido para isso. `aba` é a do
+/// schema sem arquivo.
+fn ler(
+    origem: &Origem,
+    abertas: &[Aberta],
+    aba: Option<EntityId>,
+) -> (Result<String, FalhaAoAbrir>, Option<Lido>) {
+    let (identidade, aberta) = match origem {
+        Origem::Arquivo(caminho) => {
+            let identidade = arquivo::identidade(caminho);
+            let aberta = com_arquivo(abertas, &identidade);
+            (Some(identidade), aberta)
+        }
+        Origem::Aba(_) => (None, abertas.iter().find(|aberta| Some(aberta.id) == aba)),
+    };
+    if let Some(aberta) = aberta {
+        let visto = Visto::Aba(aberta.id, aberta.versao);
+        return (Ok(aberta.texto.to_string()), Some(Lido { identidade, visto }));
+    }
+    let Some(caminho) = identidade else {
+        return (Err(FalhaAoAbrir::Acesso(Motivo::NaoEncontrado)), None);
+    };
+    let leitura = arquivo::abrir(&caminho);
+    let visto = Visto::Disco(leitura.as_ref().ok().map(|(_, versao)| *versao));
+    (leitura.map(|(lido, _)| lido.texto), Some(Lido { identidade: Some(caminho), visto }))
+}
+
 fn carregar_esquema(origem: Origem, abertas: Vec<Aberta>, aba: Option<EntityId>) -> EmUso {
     let lidos = Mutex::new(Vec::new());
     let fonte = |origem: &Origem| {
-        let anotar = |identidade, visto| {
-            let mut lidos = lidos.lock().unwrap_or_else(PoisonError::into_inner);
-            lidos.push(Lido { identidade, visto });
-        };
-        let (identidade, aberta) = match origem {
-            Origem::Arquivo(caminho) => {
-                let identidade = arquivo::identidade(caminho);
-                let aberta = com_arquivo(&abertas, &identidade);
-                (Some(identidade), aberta)
-            }
-            Origem::Aba(_) => (None, abertas.iter().find(|aberta| Some(aberta.id) == aba)),
-        };
-        if let Some(aberta) = aberta {
-            anotar(identidade, Visto::Aba(aberta.id, aberta.versao));
-            return Ok(aberta.texto.to_string());
-        }
-        let Some(caminho) = identidade else {
-            return Err(FalhaAoAbrir::Acesso(Motivo::NaoEncontrado));
-        };
-        let leitura = arquivo::abrir(&caminho);
-        anotar(Some(caminho), Visto::Disco(leitura.as_ref().ok().map(|(_, versao)| *versao)));
-        leitura.map(|(lido, _)| lido.texto)
+        let (texto, lido) = ler(origem, &abertas, aba);
+        lidos.lock().unwrap_or_else(PoisonError::into_inner).extend(lido);
+        texto
     };
     let carregado = Esquema::carregar(&origem, &fonte);
     let lidos = lidos.into_inner().unwrap_or_else(PoisonError::into_inner);

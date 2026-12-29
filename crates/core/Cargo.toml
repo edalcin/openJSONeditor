@@ -17,7 +17,7 @@ icu_normalizer = { version = "2.4.0", default-features = false, features = ["com
 # Grava o PNG em faixas. O `resvg` já a traz.
 png = "0.18.1"
 # Desenha o PNG a partir do SVG. É a mesma versão e os mesmos recursos que o gpui já usa.
-resvg = { version = "0.49.0", default-features = false, features = [
+resvg = { version = "0.51.0", default-features = false, features = [
     "memmap-fonts",
     "system-fonts",
     "text",
